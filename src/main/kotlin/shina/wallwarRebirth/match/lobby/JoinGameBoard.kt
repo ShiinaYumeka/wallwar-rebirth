@@ -56,6 +56,13 @@ class JoinGameBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENER
             }
             Match.adjustMapSize(viewer, delta)
         })
+        if (Match.canConfigureStartingResources()) {
+            setSlot(38, GuiElement(named(Items.CHEST, "初始资源", ChatFormatting.YELLOW, listOf("配置每队开局存入团队仓库的铁锭和铜锭"))) { _, click, _, _ ->
+                if (!click.isLeft || click.shift || !Match.canConfigureStartingResources()) return@GuiElement
+                close()
+                StartingResourcesBoard(viewer).open()
+            })
+        }
         if (Commands.LEVEL_GAMEMASTERS.check(viewer.permissions())) {
             setSlot(42, GuiElement(named(Items.BARRIER, "重置对局", ChatFormatting.RED, listOf("管理员：清空当前对局并返回大厅"))) { _, click, _, _ ->
                 if (!click.isLeft || click.shift) return@GuiElement
@@ -127,7 +134,7 @@ class JoinGameBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENER
         ChatFormatting.AQUA,
         listOf(
             if (Match.worldReady) "点击进入旁观，会退出当前队伍和准备" else "地图尚未生成，点击后将在观察阶段开始时进入场地",
-            "在局内面板可以返回大厅",
+            "打开背包并点击返回大厅",
         ),
     )
 

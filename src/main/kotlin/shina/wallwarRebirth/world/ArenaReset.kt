@@ -1,12 +1,10 @@
 package shina.wallwarRebirth.world
 
-import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap
-import net.minecraft.server.level.ChunkHolder
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.ChunkPos
-import net.minecraft.world.level.chunk.ChunkAccess
+import net.minecraft.world.level.TicketStorage
 import net.minecraft.world.level.chunk.storage.EntityStorage
 import net.minecraft.world.level.chunk.storage.IOWorker
 import net.minecraft.world.level.chunk.storage.SectionStorage
@@ -15,47 +13,39 @@ import net.minecraft.world.level.dimension.DimensionType
 import net.minecraft.world.level.storage.LevelResource
 import org.slf4j.LoggerFactory
 import shina.wallwarRebirth.building.SiteCores
+import shina.wallwarRebirth.rules.MatchRules
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.Collections
-import java.util.IdentityHashMap
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
 import java.util.function.BooleanSupplier
 
 object ArenaReset {
     private val logger = LoggerFactory.getLogger("wallwar-rebirth")
-    private val chunks = Collections.newSetFromMap(IdentityHashMap<ChunkAccess, Boolean>())
+    private var resetting: ServerLevel? = null
 
     @JvmStatic
-    fun condemned(chunk: ChunkAccess): Boolean = chunks.contains(chunk)
-
-    fun holding(): Boolean = chunks.isNotEmpty()
-
-    fun forget(level: ServerLevel) {
-        if (chunks.isEmpty()) return
-        val pending = level.chunkSource.chunkMap.pendingUnloads
-        val source = level.chunkSource
-        chunks.removeIf { chunk ->
-            val pos = chunk.pos
-            if (pending.containsKey(pos.toLong())) return@removeIf false
-            source.getChunkNow(pos.x, pos.z) !== chunk
-        }
-    }
+    fun suppressChunkSave(level: ServerLevel): Boolean = resetting === level
 
     fun wipe(level: ServerLevel): Boolean {
+        if (resetting != null) return false
+        resetting = level
         return try {
-            forget(level)
-            for (core in SiteCores.all().filter { it.level === level }.toList()) core.destroy()
+            check(level.dimension() == MatchRules.DIMENSION && level.players().isEmpty()) {
+                "只能重置已疏散玩家的竞技场"
+            }
+            for (core in SiteCores.inLevel(level)) core.destroy()
             discardCreatures(level)
             val chunkMap = level.chunkSource.chunkMap
+            val positions = unload(level)
+            level.entityManager.saveAll()
+            level.poiManager.flushAll()
             chunkMap.synchronize(true).join()
             val entities = entityRegions(level)
             val poi = poiRegions(level)
             entities.synchronize(true).join()
             poi.synchronize(true).join()
-            val loaded = unload(chunkMap)
-            val positions = LinkedHashSet<ChunkPos>()
-            positions.addAll(loaded)
             val folder = DimensionType.getStorageFolder(level.dimension(), level.server.getWorldPath(LevelResource.ROOT))
             positions.addAll(chunkPositions(folder.resolve("region")))
             positions.addAll(chunkPositions(folder.resolve("entities")))
@@ -66,12 +56,13 @@ object ArenaReset {
             clearPoi(level)
             chunkMap.chunkTypeCache.clear()
             level.chunkSource.clearCache()
-            forget(level)
             logger.info("竞技场已清空 {} 个区块", positions.size)
             true
         } catch (error: Exception) {
             logger.error("重置竞技场失败", error)
             false
+        } finally {
+            resetting = null
         }
     }
 
@@ -84,32 +75,27 @@ object ArenaReset {
         }
     }
 
-    private fun unload(chunkMap: net.minecraft.server.level.ChunkMap): Set<ChunkPos> {
-        val loaded = LinkedHashSet<ChunkPos>()
-        val keep = BooleanSupplier { true }
-        repeat(8) {
-            val holders = holders(chunkMap.updatingChunkMap)
-            if (holders.isEmpty()) return@repeat
-            for ((pos, chunk) in holders) {
-                loaded.add(pos)
-                if (chunk == null) continue
-                chunks.add(chunk)
-                chunk.tryMarkSaved()
+    private fun unload(level: ServerLevel): MutableSet<ChunkPos> {
+        val source = level.chunkSource
+        val map = source.chunkMap
+        val tickets = level.dataStorage.computeIfAbsent(TicketStorage.TYPE)
+        val positions = LinkedHashSet<ChunkPos>()
+        val budget = BooleanSupplier { true }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        do {
+            // 由票据管理器降级区块，区块的卸载队列和票据状态才会一起更新。
+            tickets.removeTicketIf({ _, _ -> true }, null)
+            source.runDistanceManagerUpdates()
+            for (holder in map.updatingChunkMap.values) positions.add(holder.pos)
+            for (holder in map.pendingUnloads.values) positions.add(holder.pos)
+            map.processUnloads(budget)
+            source.runDistanceManagerUpdates()
+            if (map.updatingChunkMap.isEmpty() && map.pendingUnloads.isEmpty() && !source.hasActiveTickets()) {
+                return positions
             }
-            for ((pos, _) in holders) chunkMap.toDrop.add(pos.toLong())
-            chunkMap.processUnloads(keep)
-            chunkMap.promoteChunkMap()
-        }
-        return loaded
-    }
-
-    private fun holders(map: Long2ObjectLinkedOpenHashMap<*>): List<Pair<ChunkPos, ChunkAccess?>> {
-        val result = ArrayList<Pair<ChunkPos, ChunkAccess?>>(map.size)
-        for (entry in map.long2ObjectEntrySet()) {
-            val holder = entry.value as? ChunkHolder ?: continue
-            result.add(ChunkPos(entry.longKey) to holder.latestChunk)
-        }
-        return result
+            if (!source.pollTask()) LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1))
+        } while (System.nanoTime() - deadline < 0)
+        error("竞技场区块卸载超时，仍有 ${map.updatingChunkMap.size} 个已加载区块和 ${map.pendingUnloads.size} 个待卸载区块")
     }
 
     private fun entityRegions(level: ServerLevel): SimpleRegionStorage {
@@ -133,9 +119,8 @@ object ArenaReset {
     private fun erase(storage: SimpleRegionStorage, positions: Collection<ChunkPos>) {
         if (positions.isEmpty()) return
         val futures = positions.map { pos ->
-            storage.write(pos, IOWorker.STORE_EMPTY).exceptionally { error ->
-                logger.warn("删除区块 {} 失败: {}", pos, error.toString())
-                null
+            storage.write(pos, IOWorker.STORE_EMPTY).whenComplete { _, error ->
+                if (error != null) logger.warn("删除区块 {} 失败", pos, error)
             }
         }
         CompletableFuture.allOf(*futures.toTypedArray()).join()

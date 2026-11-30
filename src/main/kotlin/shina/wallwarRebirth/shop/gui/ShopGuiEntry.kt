@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.shop.gui
 
+import shina.wallwarRebirth.shop.ShopPurchase
+
 import eu.pb4.sgui.api.ClickType
 import eu.pb4.sgui.api.elements.GuiElementInterface
 import eu.pb4.sgui.api.gui.GuiInterface
@@ -85,27 +87,10 @@ class ShopGuiEntry(shopItem: ShopItemWithIndex, private val gui: ShopGui) : GuiE
             return
         }
 
-        val deductResult = tryDeduct(item.costs)
-        if (deductResult !is MaterialConsumeAccess.DeductResult.Success) return
-
-        try {
-            val breakdown = deductResult.breakdown
-                ?: MaterialConsumeAccess.DeductBreakdown(emptyMap(), emptyMap())
-            viewModel.executeBuying(item, clickType, deductResult.teamRepoSuffix, breakdown)
-            player.playNotifySound(
-                SoundEvents.NOTE_BLOCK_PLING.value(),
-                SoundSource.PLAYERS,
-                0.7f,
-                1.6f
-            )
-        } catch (_: Exception) {
-            player.sendSystemMessage(
-                component {
-                    text("购买失败") formatted ChatFormatting.RED
-                }
-            )
-            playFailSound()
-            return
-        }
+        val receipt = ShopPurchase.run(this, item.costs) { payment ->
+            viewModel.executeBuying(item, clickType, payment.teamRepoSuffix)
+        } ?: return
+        viewModel.reportBought(item, receipt.breakdown ?: MaterialConsumeAccess.DeductBreakdown(emptyMap(), emptyMap()))
+        player.playNotifySound(SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.7f, 1.6f)
     }
 }

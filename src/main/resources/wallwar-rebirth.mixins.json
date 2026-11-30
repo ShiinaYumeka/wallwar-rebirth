@@ -4,7 +4,6 @@
   "package": "shina.wallwarRebirth.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "AbstractArrowAccess",
     "AbstractContainerMenuMixin",
     "AbstractArrowKnockbackMixin",
     "ChunkMapAccess",
@@ -17,7 +16,6 @@
     "LivingEntityEmptyTeamMixin",
     "CrafterBlockEntityMixin",
     "ResultSlotMixin",
-    "ServerChunkCacheAccess",
     "ServerGamePacketListenerMixin",
     "ServerPlayerDropMixin",
     "ServerPlayerGameModeMixin",
@@ -25,6 +23,7 @@
     "CreeperAccess",
     "CreeperExplodeMixin",
     "EvokerFangsMixin",
+    "SummonedDeathLogMixin",
     "SummonedMobTargetMixin",
     "WindChargedMobEffectMixin",
     "BlockBreakProgressMixin",

@@ -2,6 +2,7 @@ package shina.wallwarRebirth.monster
 
 import eu.pb4.polymer.core.api.entity.PolymerEntity
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
@@ -18,6 +19,7 @@ class SummonedMiner(type: EntityType<out SummonedMiner>, level: Level) : Zombie(
     override var kindId: String = Monsters.MINER.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
+    internal val defense = MinerDefense(this)
 
     init {
         SummonedGear.applyStats(this, Monsters.MINER, fill = true)
@@ -48,8 +50,14 @@ class SummonedMiner(type: EntityType<out SummonedMiner>, level: Level) : Zombie(
     }
 
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean {
+        val canDefend = !Match.frozen(level)
+        val breakawayFrom = if (canDefend) defense.prepareBreakaway(level, source, amount) else null
         val hurt = super.hurtServer(level, source, amount)
-        if (hurt && amount > 0f) mind.onDamaged(level, source)
+        if (breakawayFrom != null && (!hurt || !isAlive)) defense.cancelKnockbackSuppression()
+        if (hurt && amount > 0f) {
+            mind.onDamaged(level, source)
+            if (canDefend && isAlive) defense.afterHit(level, source, breakawayFrom)
+        }
         return hurt
     }
 
@@ -67,9 +75,32 @@ class SummonedMiner(type: EntityType<out SummonedMiner>, level: Level) : Zombie(
     }
 
     override fun customServerAiStep(level: ServerLevel) {
-        if (Match.frozen(level)) return
+        if (Match.frozen(level)) {
+            defense.endBreakaway()
+            return
+        }
         super.customServerAiStep(level)
-        shina.wallwarRebirth.monster.ai.MinerZombieAi.tick(this, level)
+        if (!defense.tickBreakaway(level)) shina.wallwarRebirth.monster.ai.MinerZombieAi.tick(this, level)
+    }
+
+    override fun tick() {
+        defense.restoreTravelFacing()
+        super.tick()
+        defense.applyCounterFacing()
+    }
+
+    override fun canCollideWith(entity: Entity): Boolean =
+        !(defense.breakingAway && entity is ServerPlayer) && super.canCollideWith(entity)
+
+    override fun isPushable(): Boolean = !defense.breakingAway && super.isPushable()
+
+    override fun push(entity: Entity) {
+        if (defense.breakingAway && entity is ServerPlayer) return
+        super.push(entity)
+    }
+
+    override fun knockback(strength: Double, x: Double, z: Double) {
+        if (!defense.suppressesKnockback) super.knockback(strength, x, z)
     }
 
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {

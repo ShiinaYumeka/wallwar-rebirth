@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.shop.gui
 
+import shina.wallwarRebirth.shop.ShopPurchase
+
 import eu.pb4.sgui.api.elements.GuiElementInterface
 import eu.pb4.sgui.api.gui.SimpleGui
 import shina.wallwarRebirth.gui.ItemStackBuilder
@@ -81,10 +83,7 @@ class BranchGroupGUI(
             return
         }
 
-        val deductResult = tryDeduct(item.costs)
-        if (deductResult !is MaterialConsumeAccess.DeductResult.Success) return
-
-        executeOnBuyCommands(item, deductResult)
+        ShopPurchase.run(this, item.costs) { payment -> executeOnBuyCommands(item, payment) } ?: return
         if (branchGroup.closeOnBuy) {
             this.close()
             onClose?.invoke()

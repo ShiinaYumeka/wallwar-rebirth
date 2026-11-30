@@ -61,6 +61,9 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var diffuse: ItemStack = ItemStack.EMPTY
     var gunner: UUID? = null
     var healAge: Int = 0
+    internal var baseLastStandLevel = 0
+    internal var baseLastStandDrainAge = 0
+    internal val baseLastStandRecipients = HashSet<UUID>()
     var releaseCount: Int = 0
     var lastHurtAge: Int = -1
     var wallHealedGameTime: Long = -1L
@@ -72,6 +75,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     internal var dropModulesOnRemove = false
     internal var commandPost = false
     internal var commandOwner: UUID? = null
+    internal var edgarBarracks = false
     internal var echoing = false
     val partPositions: MutableList<BlockPos> = ArrayList()
     internal val coveredBelow: MutableList<CoveredBlock> = ArrayList()
@@ -127,7 +131,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
                 produced = true
                 val hit = rolled(level, mineral)
                 if (hit) {
-                    val stack = ItemStack(mineral.item, mineral.count)
+                    val stack = ItemStack(mineral.item, outputCount(mineral))
                     if (buildingId == Buildings.BASE.id || buildingId == Buildings.MINERAL_REACTOR.id) {
                         TeamWarehouses.acceptAll(team, stack)
                     } else {
@@ -139,18 +143,27 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             }
         }
         if (produced || age % 20 == 0) setChanged()
+        BaseLastStand.tick(this, level)
+        if (isRemoved) return
         BuildingCombat.tick(this, level)
         HealthBars.tick(this, level, definition)
     }
 
-    fun assign(definition: BuildingDefinition, replace: Boolean, teamName: String, facing: Direction, raised: Boolean = false): String? {
+    fun assign(
+        definition: BuildingDefinition,
+        replace: Boolean,
+        teamName: String,
+        facing: Direction,
+        raised: Boolean = false,
+        initialLevel: Int = 1,
+    ): String? {
         if (!replace && buildingId.isNotEmpty()) return "已经选定"
         val world = level as? ServerLevel ?: return "这个位置不能放置"
         if (definition.category == BuildingCategory.WONDER && wonderOnMap(world)) return "全图已经有一座奇观"
         if (definition.teamUnique && SuperWeapons.placed(world, teamName, definition.id, this)) {
             return "本队已有一座${definition.displayName}"
         }
-        val lift = if (raised) 0 else BuildingStyles.coreLift(world, definition, 1, facing)
+        val lift = if (raised) 0 else BuildingStyles.coreLift(world, definition, initialLevel, facing)
         val origin = if (lift > 0) blockPos.above(lift) else blockPos
         if (world.isOutsideBuildHeight(origin)) return "这个位置不能放置"
         val arena = MatchPlacement.rejection(world, origin, definition, facing, teamName)
@@ -161,14 +174,14 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             world,
             origin,
             definition,
-            1,
+            initialLevel,
             facing,
             except = if (lift > 0) blockPos else null,
         )
         if (style != null) return style
         if (lift > 0) {
             val moved = raiseCore(world, lift) ?: return "这个位置不能放置"
-            val error = moved.assign(definition, replace, teamName, facing, raised = true)
+            val error = moved.assign(definition, replace, teamName, facing, raised = true, initialLevel = initialLevel)
             if (error != null) {
                 world.setBlock(moved.blockPos, Blocks.AIR.defaultBlockState(), CLEAR_MOVED)
                 return error
@@ -177,14 +190,15 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             return null
         }
         buildingId = definition.id
-        buildingLevel = 1
-        health = definition.maxHealth(1)
+        buildingLevel = initialLevel
+        health = definition.maxHealth(initialLevel)
         team = teamName
         this.facing = facing.serializedName
         age = 0
         fallAge = 0
         actionAge = BuildingCombat.initialActionAge(definition)
-        weaponCooldown = if (definition.teamUnique) SuperWeapons.cooldownTicks(definition, 1) else 0
+        weaponCooldown = if (definition.teamUnique) SuperWeapons.cooldownTicks(definition, initialLevel) else 0
+        edgarBarracks = false
         producedMonster = defaultMonster(definition)
         marching = true
         holding = false
@@ -268,6 +282,9 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         buildingLevel = 1
         health = Buildings.BASE.maxHealth(1)
         team = teamName
+        baseLastStandLevel = 0
+        baseLastStandDrainAge = 0
+        baseLastStandRecipients.clear()
         this.facing = facing.serializedName
         partPositions.clear()
         coveredBelow.clear()
@@ -346,6 +363,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
 
 
     override fun setLevel(level: Level) {
+        if (this.level !== level) SiteCores.remove(this)
         super.setLevel(level)
         if (!level.isClientSide) SiteCores.add(this)
     }
@@ -370,6 +388,10 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             return false
         }
         val world = level as? ServerLevel ?: return false
+        if (!BuildingStyles.hasUpgradeLayout(world, definition, next.toLevel)) {
+            player.sendSystemMessage(Component.literal("缺少升级所需的建筑样式"))
+            return false
+        }
         InventoryCosts.take(player, storage, warehouse, next.costs)
         if (buildingId == Buildings.WALL.id) {
             ProfessionEffects.refundWallUpgrade(player, next.costs)
@@ -515,12 +537,12 @@ enum class ModuleSlot(val item: Item) {
 
 internal fun MineralOutput.describeBase(): String = describe(baseTicks)
 
-internal fun MineralOutput.describe(ticks: Int, percent: Int = chancePercent): String {
+internal fun MineralOutput.describe(ticks: Int, percent: Int = chancePercent, amount: Int = count): String {
     val every = "每 ${SiteCoreBlockEntity.secondsText(ticks)}"
     val odds = when {
         percent > 0 -> "有 $percent% 概率 "
         chance <= 1 -> ""
         else -> "有 1/$chance 概率 "
     }
-    return if (odds.isEmpty()) "$every $count 个" else "$every $odds$count 个"
+    return if (odds.isEmpty()) "$every $amount 个" else "$every $odds$amount 个"
 }

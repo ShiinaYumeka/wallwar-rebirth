@@ -4,9 +4,11 @@ import eu.pb4.polymer.resourcepack.api.PolymerResourcePackUtils
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents
 import shina.wallwarRebirth.bootstrap.LiveTargetWorld
 import shina.wallwarRebirth.building.ModSites
 import shina.wallwarRebirth.building.SiteBuildingQuery
+import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.command.WallwarCommands
 import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.contract.WallwarTeams
@@ -48,6 +50,7 @@ class WallwarRebirth : ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register { server ->
             Match.stop(server)
         }
+        ServerWorldEvents.UNLOAD.register { _, level -> SiteCores.clear(level) }
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             dispatcher.register(WallwarCommands.root.node)
         }

@@ -133,8 +133,9 @@ object SuperWeaponAim {
     fun settle(server: MinecraftServer) {
         for (id in sessions.keys.toList()) {
             val player = server.playerList.getPlayer(id)
-            if (player == null) {
+            if (player == null || !Match.isArena(player.level())) {
                 sessions.remove(id)
+                Targeting.setAiming(id, false)
                 continue
             }
             val session = sessions[id] ?: continue

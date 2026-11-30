@@ -43,7 +43,7 @@ public abstract class ChunkMapMixin implements ChunkTracking {
 
     @Inject(method = "save(Lnet/minecraft/world/level/chunk/ChunkAccess;)Z", at = @At("HEAD"), cancellable = true)
     private void wallwar$skipResetChunk(ChunkAccess chunk, CallbackInfoReturnable<Boolean> cir) {
-        if (!ArenaReset.condemned(chunk)) return;
+        if (!ArenaReset.suppressChunkSave(this.level)) return;
         chunk.tryMarkSaved();
         cir.setReturnValue(false);
     }

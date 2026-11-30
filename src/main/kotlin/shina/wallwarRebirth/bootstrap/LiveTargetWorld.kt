@@ -49,8 +49,7 @@ object LiveTargetWorld : TargetWorld {
             if (living.level() !== level) return@mapNotNull null
             ActorTarget(living, unit.summonedTeam)
         }
-        coreCache = SiteCores.all().mapNotNull { core ->
-            if (core.level !== level || core.isRemoved) return@mapNotNull null
+        coreCache = SiteCores.inLevel(level).map { core ->
             val definition = Buildings.byId(core.buildingId)
             CoreTarget(
                 entityId = core.blockPos.hashCode(),

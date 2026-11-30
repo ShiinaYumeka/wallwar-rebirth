@@ -20,6 +20,9 @@ internal fun SiteCoreBlockEntity.diamondPercent(mineral: MineralOutput): Int {
     return if (SiteCores.hasLiveWorkshop(world, team)) MatchRules.WORKSHOP_DIAMOND_PERCENT else mineral.chancePercent
 }
 
+internal fun SiteCoreBlockEntity.outputCount(mineral: MineralOutput): Int =
+    if (BaseLastStand.active(this)) 2 else mineral.count
+
 internal fun SiteCoreBlockEntity.insert(stack: ItemStack): ItemStack {
     val remaining = stack.copy()
     for (slot in 0 until storage.containerSize) {
@@ -62,7 +65,7 @@ internal fun SiteCoreBlockEntity.storedProduceCycle() {
     for (mineral in definition.minerals()) {
         if (intervalOf(mineral) == null) continue
         if (!rolled(world, mineral, diamondPercent(mineral))) continue
-        TeamWarehouses.acceptAll(team, ItemStack(mineral.item, mineral.count))
+        TeamWarehouses.acceptAll(team, ItemStack(mineral.item, outputCount(mineral)))
     }
     setChanged()
 }
@@ -88,7 +91,7 @@ internal fun SiteCoreBlockEntity.storedProductionLines(): List<Pair<String, Bool
         val text = when {
             !unlocked -> "${mineral.name}：${mineral.describeBase()}"
             interval == null -> "${mineral.name}：不生成"
-            else -> "${mineral.name}：${mineral.describe(interval, diamondPercent(mineral))}"
+            else -> "${mineral.name}：${mineral.describe(interval, diamondPercent(mineral), outputCount(mineral))}"
         }
         text to (unlocked && interval != null)
     }

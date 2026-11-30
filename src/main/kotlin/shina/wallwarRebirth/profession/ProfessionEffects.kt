@@ -49,34 +49,11 @@ object ProfessionEffects {
             if (member.swordPassiveReadyAt <= now) {
                 Classes.applySwordEnchants(player, stack)
                 member.swordPassiveReadyAt = now + MatchRules.SWORDSMAN_PASSIVE_COOLDOWN_TICKS
-                val seconds = MatchRules.SWORDSMAN_PASSIVE_COOLDOWN_TICKS / MatchRules.TICKS_PER_SECOND
-                player.sendSystemMessage(
-                    Component.literal("这把剑带有亡灵杀手 II 和节肢杀手 II，被动冷却 $seconds 秒"),
-                )
                 MatchPersistence.save(player.level().server)
-            } else {
-                player.sendSystemMessage(
-                    Component.literal("${Classes.swordPassiveStatus(member.swordPassiveReadyAt, now)}，这把剑没有附魔"),
-                )
             }
         }
         if (!player.inventory.add(stack)) player.drop(stack, false)
         return true
-    }
-
-    fun tickSwordsmanPassive(server: net.minecraft.server.MinecraftServer) {
-        if (!Match.isFight()) return
-        val now = server.overworld().gameTime
-        var dirty = false
-        for (player in server.playerList.players) {
-            val member = Match.member(player.uuid) ?: continue
-            if (!Classes.isSwordsman(member.classLocked, member.classId)) continue
-            if (member.swordPassiveReadyAt !in 1..now) continue
-            member.swordPassiveReadyAt = 0
-            dirty = true
-            player.sendSystemMessage(Component.literal("被动技能已就绪"))
-        }
-        if (dirty) MatchPersistence.save(server)
     }
 
     fun refundIfBastionWall(player: ServerPlayer, item: BaseShopItem) {
@@ -123,6 +100,13 @@ object ProfessionEffects {
         if (!definition.defensive) return null
         if (site.team.isEmpty() || site.isAlly(player)) return null
         return site
+    }
+
+    fun targetCore(player: ServerPlayer, context: UseOnContext?, definition: BuildingDefinition): SiteCoreBlockEntity? {
+        val level = player.level()
+        if (!Match.isArena(level) || context == null || context.level !== level) return null
+        val site = level.getBlockEntity(context.clickedPos) as? SiteCoreBlockEntity ?: return null
+        return site.takeIf { !it.isRemoved && it.health > 0 && it.buildingId == definition.id }
     }
 
     fun championArmed(player: ServerPlayer): Boolean {
@@ -194,53 +178,12 @@ object ProfessionEffects {
                 merged[part.item] = if (old == null) part else ItemAmount(part.item, old.count + part.count, part.name)
             }
         }
-        add(purchase(definition))
+        add(definition.purchaseCosts)
         for ((toLevel, costs) in definition.upgrades) {
             if (toLevel <= level) add(costs)
         }
         return merged.values.toList()
     }
-
-    private fun purchase(definition: BuildingDefinition): List<ItemAmount> = when (definition.id) {
-        Buildings.WALL.id -> listOf(ingot(Items.COPPER_INGOT, MatchRules.WALL_PRICE_COPPER, "铜锭"))
-        Buildings.TOWER.id -> listOf(ingot(Items.COPPER_INGOT, MatchRules.TOWER_PRICE_COPPER, "铜锭"))
-        Buildings.TESLA.id -> listOf(ingot(Items.COPPER_INGOT, MatchRules.TESLA_PRICE_COPPER, "铜锭"))
-        Buildings.BARRACKS.id -> listOf(ingot(Items.IRON_INGOT, MatchRules.BARRACKS_PRICE_IRON, "铁锭"))
-        Buildings.CANNON.id -> listOf(
-            ingot(Items.COPPER_INGOT, MatchRules.CANNON_PRICE_COPPER, "铜锭"),
-        )
-        Buildings.RELAY.id -> listOf(
-            ingot(Items.IRON_INGOT, MatchRules.RELAY_PRICE_IRON, "铁锭"),
-            ingot(Items.COPPER_INGOT, MatchRules.RELAY_PRICE_COPPER, "铜锭"),
-        )
-        Buildings.FARMLAND.id -> listOf(
-            ingot(Items.IRON_INGOT, MatchRules.FARMLAND_PRICE_IRON, "铁锭"),
-            ingot(Items.COPPER_INGOT, MatchRules.FARMLAND_PRICE_COPPER, "铜锭"),
-        )
-        Buildings.PILLAGER.id -> listOf(ingot(Items.IRON_INGOT, MatchRules.PILLAGER_TOWER_PRICE_IRON, "铁锭"))
-        Buildings.WORKSHOP.id -> listOf(
-            ingot(Items.DIAMOND, MatchRules.WORKSHOP_PRICE_DIAMOND, "钻石"),
-            ingot(Items.LAPIS_LAZULI, MatchRules.WORKSHOP_PRICE_LAPIS, "青金石"),
-        )
-        Buildings.CRYSTAL_FURNACE.id -> listOf(
-            ingot(Items.IRON_INGOT, MatchRules.CRYSTAL_FURNACE_PRICE_IRON, "铁锭"),
-            ingot(Items.COPPER_INGOT, MatchRules.CRYSTAL_FURNACE_PRICE_COPPER, "铜锭"),
-        )
-        Buildings.GUIDED_CANNON.id -> listOf(
-            ingot(Items.COPPER_INGOT, MatchRules.GUIDED_CANNON_PRICE_COPPER, "铜锭"),
-            ingot(Items.IRON_INGOT, MatchRules.GUIDED_CANNON_PRICE_IRON, "铁锭"),
-            ingot(Items.DIAMOND, MatchRules.GUIDED_CANNON_PRICE_DIAMOND, "钻石"),
-        )
-        Buildings.TELEPORT_SPIRE.id -> listOf(
-            ingot(Items.IRON_INGOT, MatchRules.TELEPORT_SPIRE_PRICE_IRON, "铁锭"),
-            ingot(Items.COPPER_INGOT, MatchRules.TELEPORT_SPIRE_PRICE_COPPER, "铜锭"),
-            ingot(Items.DIAMOND, MatchRules.TELEPORT_SPIRE_PRICE_DIAMOND, "钻石"),
-        )
-        Buildings.QUAKE.id -> listOf(ingot(Items.DIAMOND, MatchRules.QUAKE_PRICE_DIAMOND, "钻石"))
-        else -> emptyList()
-    }
-
-    private fun ingot(item: Item, count: Int, name: String): ItemAmount = ItemAmount(item, count, name)
 
     private fun share(costs: List<ItemAmount>, num: Int, den: Int): List<ItemAmount> =
         costs.map { ItemAmount(it.item, (it.count * num + den - 1) / den, it.name) }.filter { it.count > 0 }

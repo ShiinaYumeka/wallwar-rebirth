@@ -12,7 +12,9 @@ import shina.wallwarRebirth.item.PlunderBannerItem
 
 object PlunderBannerInventory {
     fun tick(server: MinecraftServer) {
-        for (player in server.playerList.players) sync(player)
+        for (player in server.playerList.players) {
+            if (Match.phase != Match.Phase.SETTLE || Match.isArena(player.level())) sync(player)
+        }
     }
 
     private fun sync(player: ServerPlayer) {

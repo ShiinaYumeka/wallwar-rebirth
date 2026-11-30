@@ -81,6 +81,7 @@ data class BuildingDefinition(
     val requiresWorkshop: Boolean = false,
     val teamUnique: Boolean = false,
     val neutral: Boolean = false,
+    val purchaseCosts: List<ItemAmount> = emptyList(),
 ) {
     fun categoryText(): String = if (defensive) "${category.label}（防御）" else category.label
 

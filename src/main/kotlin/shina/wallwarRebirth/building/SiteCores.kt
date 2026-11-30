@@ -3,37 +3,47 @@ package shina.wallwarRebirth.building
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
+import java.util.IdentityHashMap
 
 object SiteCores {
-    private val cores = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SiteCoreBlockEntity, Boolean>())
+    private val byLevel = IdentityHashMap<Level, MutableMap<BlockPos, SiteCoreBlockEntity>>()
 
     fun add(core: SiteCoreBlockEntity) {
-        cores.add(core)
+        val level = core.level ?: return
+        byLevel.getOrPut(level) { HashMap() }[core.blockPos] = core
     }
 
     fun remove(core: SiteCoreBlockEntity) {
-        cores.remove(core)
+        val level = core.level ?: return
+        val cores = byLevel[level] ?: return
+        if (cores[core.blockPos] === core) cores.remove(core.blockPos)
+        if (cores.isEmpty()) byLevel.remove(level)
     }
 
-    fun all(): List<SiteCoreBlockEntity> {
-        cores.removeIf { it.isRemoved }
-        return ArrayList(cores)
-    }
-
-    fun find(level: Level, pos: BlockPos): SiteCoreBlockEntity? {
-        for (core in cores) {
-            if (core.isRemoved || core.level !== level || core.blockPos != pos) continue
-            return core
+    fun all(): List<SiteCoreBlockEntity> =
+        buildList {
+            for (cores in byLevel.values) for (core in cores.values) {
+                if (!core.isRemoved) add(core)
+            }
         }
-        return null
+
+    fun clear(level: Level) {
+        byLevel.remove(level)
     }
+
+    fun inLevel(level: Level): List<SiteCoreBlockEntity> =
+        byLevel[level]?.values?.filterNot { it.isRemoved }.orEmpty()
+
+    fun find(level: Level, pos: BlockPos): SiteCoreBlockEntity? =
+        byLevel[level]?.get(pos)?.takeUnless { it.isRemoved }
 
     fun ownsBlock(level: Level, pos: BlockPos): Boolean =
-        cores.any { it.level === level && !it.isRemoved && (it.blockPos == pos || pos in it.partPositions) }
+        byLevel[level]?.values?.any { !it.isRemoved && (it.blockPos == pos || pos in it.partPositions) } == true
 
     fun insideBuilding(level: Level, pos: BlockPos): Boolean {
-        for (core in all()) {
-            if (core.level !== level || core.isRemoved || core.buildingId.isEmpty()) continue
+        val cores = byLevel[level] ?: return false
+        for (core in cores.values) {
+            if (core.isRemoved || core.buildingId.isEmpty()) continue
             if (core.encloses(pos)) return true
         }
         return false
@@ -41,12 +51,11 @@ object SiteCores {
 
     fun hasLiveWorkshop(level: ServerLevel, team: String): Boolean {
         if (team.isEmpty()) return false
-        return all().any { core ->
-            core.level === level &&
-                !core.isRemoved &&
+        return byLevel[level]?.values?.any { core ->
+            !core.isRemoved &&
                 core.buildingId == Buildings.WORKSHOP.id &&
                 core.team == team &&
                 core.health > 0
-        }
+        } == true
     }
 }

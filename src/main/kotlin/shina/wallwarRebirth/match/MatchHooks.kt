@@ -15,6 +15,7 @@ import net.minecraft.tags.BlockTags
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.animal.Animal
 import net.minecraft.world.entity.monster.Monster
 import net.minecraft.world.entity.player.Player
@@ -32,10 +33,14 @@ import net.minecraft.world.level.block.LevelEvent
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams
 import shina.wallwarRebirth.building.*
+import shina.wallwarRebirth.combat.FriendlyFire
 import shina.wallwarRebirth.item.BuildingCoreItem
 import shina.wallwarRebirth.item.ShopTnt
 import shina.wallwarRebirth.item.SummonEggItem
 import shina.wallwarRebirth.monster.SummonedUnit
+import shina.wallwarRebirth.monster.SummonedZombie
+import shina.wallwarRebirth.profession.EdgarZombies
+import shina.wallwarRebirth.profession.SkillCooldownDisplay
 import shina.wallwarRebirth.world.SurfaceOres
 import java.util.*
 
@@ -69,8 +74,10 @@ object MatchHooks {
             Match.tick(server)
             FarmlandWork.tickPlayerHarvests(server)
         }
+        ServerTickEvents.END_WORLD_TICK.register(BuildingOwnershipParticles::tick)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> Match.onJoin(handler.player) }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, server ->
+            SkillCooldownDisplay.disconnect(handler.player)
             CannonCrew.disconnect(handler.player)
             SuperWeaponAim.disconnect(handler.player)
             Match.onLeave(server)
@@ -87,7 +94,11 @@ object MatchHooks {
         ServerLivingEntityEvents.ALLOW_DEATH.register { entity, _, _ ->
             if (entity is ServerPlayer) {
                 val member = Match.member(entity.uuid)
-                if (member != null) member.championFastRespawn = ProfessionEffects.championArmed(entity)
+                if (member != null) {
+                    val armed = ProfessionEffects.championArmed(entity)
+                    member.championFastRespawn = armed
+                    if (armed) entity.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY)
+                }
                 BoundItems.stash(entity)
                 MatchMenu.stripOnDeath(entity)
             }
@@ -95,12 +106,11 @@ object MatchHooks {
         }
         ServerLivingEntityEvents.AFTER_DEATH.register { entity, _ ->
             QuakeWeapon.clear(entity)
+            if (entity is SummonedZombie) EdgarZombies.forget(entity)
         }
         ServerLivingEntityEvents.ALLOW_DAMAGE.register { entity, source, _ ->
-            if (Match.phase != Match.Phase.SETTLE) return@register true
-            val attacker = source.entity as? ServerPlayer
-            if (Match.isArena(entity.level())) return@register false
-            attacker == null || !Match.restricted(attacker)
+            if (FriendlyFire.blocked(entity, source)) return@register false
+            Match.phase != Match.Phase.SETTLE || !Match.isArena(entity.level())
         }
         PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
             if (player !is ServerPlayer) return@register true
@@ -140,7 +150,8 @@ object MatchHooks {
             if (CannonCrew.busy(player)) return@register InteractionResult.FAIL
             val held = player.getItemInHand(hand)
             if (world.getBlockEntity(hit.blockPos) is SiteCoreBlockEntity &&
-                (held.`is`(ModItems.SKILL_CONQUEROR) || held.`is`(ModItems.SKILL_BASTION))
+                (held.`is`(ModItems.SKILL_CONQUEROR) || held.`is`(ModItems.SKILL_BASTION) ||
+                    held.`is`(ModItems.SKILL_FARMER) || held.`is`(ModItems.SKILL_CARPENTER))
             ) {
                 val result = Match.useSkill(player, held, UseOnContext(player, hand, hit))
                 if (result != InteractionResult.PASS) return@register result

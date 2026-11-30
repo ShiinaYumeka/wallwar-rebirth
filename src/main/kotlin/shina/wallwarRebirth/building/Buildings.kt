@@ -62,6 +62,7 @@ object Buildings {
     )
 
     val WALL = BuildingDefinition(
+        purchaseCosts = listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.WALL_PRICE_COPPER, "铜锭")),
         id = "wall",
         displayName = "城墙",
         category = BuildingCategory.NORMAL,
@@ -82,6 +83,7 @@ object Buildings {
     )
 
     val TOWER = BuildingDefinition(
+        purchaseCosts = listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TOWER_PRICE_COPPER, "铜锭")),
         id = "tower",
         displayName = "弩架",
         category = BuildingCategory.NORMAL,
@@ -94,7 +96,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.TOWER_HEALTH,
         icon = Items.CROSSBOW,
-        summary = "每隔 2 秒，向 16 格内的敌人射出箭矢速度为 2/3/4 的箭矢，造成 4/6/8 点伤害",
+        summary = "每隔 1 秒，向 16 格内视线畅通的敌人射出箭矢。1/2/3 级箭速为 2/3/4，箭矢基础伤害为 2。",
         footprint = Footprint.SQUARE_1,
         details = listOf(
             LevelNote(1, towerNote(0)),
@@ -107,6 +109,7 @@ object Buildings {
     )
 
     val TESLA = BuildingDefinition(
+        purchaseCosts = listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TESLA_PRICE_COPPER, "铜锭")),
         id = "tesla",
         displayName = "特斯拉塔",
         category = BuildingCategory.NORMAL,
@@ -132,6 +135,7 @@ object Buildings {
     )
 
     val BARRACKS = BuildingDefinition(
+        purchaseCosts = listOf(ItemAmount(Items.IRON_INGOT, MatchRules.BARRACKS_PRICE_IRON, "铁锭")),
         id = "barracks",
         displayName = "兵营",
         category = BuildingCategory.NORMAL,
@@ -154,7 +158,7 @@ object Buildings {
         details = listOf(
             LevelNote(
                 1,
-                "僵尸和蜘蛛 ${MatchRules.ZOMBIE_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒，骷髅 ${MatchRules.SKELETON_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒，尸壳、骷髅死士、苦力怕和僵尸战士同样是 ${MatchRules.ZOMBIE_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒但要 2 级兵营，高压苦力怕 ${MatchRules.CHARGED_CREEPER_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒但要 3 级兵营，矿工僵尸 ${MatchRules.MINER_ZOMBIE_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒但要 2 级兵营，铁傀儡 ${MatchRules.GOLEM_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒，村民 ${MatchRules.VILLAGER_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒但要 2 级兵营",
+                "1 级：僵尸、蜘蛛 15 秒，骷髅 30 秒。2 级解锁：尸壳、重甲尸壳、苦力怕、僵尸战士 20 秒，骷髅死士 15 秒，矿工僵尸 60 秒，村民 30 秒。3 级解锁：高压苦力怕、铁傀儡 30 秒。",
             ),
             LevelNote(2, "产出速度加快 50%，间隔变为原来的 2/3"),
             LevelNote(3, "产出速度加快 100%，间隔变为原来的一半"),
@@ -164,6 +168,9 @@ object Buildings {
     )
 
     val CANNON = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.COPPER_INGOT, MatchRules.CANNON_PRICE_COPPER, "铜锭"),
+        ),
         id = "cannon",
         displayName = "炮台",
         category = BuildingCategory.NORMAL,
@@ -189,6 +196,10 @@ object Buildings {
     )
 
     val RELAY = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.IRON_INGOT, MatchRules.RELAY_PRICE_IRON, "铁锭"),
+            ItemAmount(Items.COPPER_INGOT, MatchRules.RELAY_PRICE_COPPER, "铜锭"),
+        ),
         id = "relay",
         displayName = "传输装置",
         category = BuildingCategory.NORMAL,
@@ -203,6 +214,10 @@ object Buildings {
     )
 
     val FARMLAND = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.IRON_INGOT, MatchRules.FARMLAND_PRICE_IRON, "铁锭"),
+            ItemAmount(Items.COPPER_INGOT, MatchRules.FARMLAND_PRICE_COPPER, "铜锭"),
+        ),
         id = "farmland",
         displayName = "农田",
         category = BuildingCategory.NORMAL,
@@ -217,6 +232,10 @@ object Buildings {
     )
 
     val WORKSHOP = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.DIAMOND, MatchRules.WORKSHOP_PRICE_DIAMOND, "钻石"),
+            ItemAmount(Items.LAPIS_LAZULI, MatchRules.WORKSHOP_PRICE_LAPIS, "青金石"),
+        ),
         id = "workshop",
         displayName = "晶核工坊",
         category = BuildingCategory.NORMAL,
@@ -232,33 +251,26 @@ object Buildings {
         realWorldParts = true,
     )
 
+    private val crystalFurnaceCosts = listOf(
+        ItemAmount(Items.IRON_INGOT, MatchRules.CRYSTAL_FURNACE_COST_PER_METAL, "铁锭"),
+        ItemAmount(Items.COPPER_INGOT, MatchRules.CRYSTAL_FURNACE_COST_PER_METAL, "铜锭"),
+    )
+
     val CRYSTAL_FURNACE = BuildingDefinition(
+        purchaseCosts = crystalFurnaceCosts,
         id = "crystal_furnace",
         displayName = "晶化反应炉",
         category = BuildingCategory.NORMAL,
         maxLevel = 3,
         structure = { level -> WallwarMod.idOf("building/crystal_furnace/level_$level") },
         upgrades = listOf(
-            UpgradeCost(
-                2,
-                listOf(
-                    ItemAmount(Items.IRON_INGOT, MatchRules.CRYSTAL_FURNACE_UPGRADE_IRON, "铁锭"),
-                    ItemAmount(Items.COPPER_INGOT, MatchRules.CRYSTAL_FURNACE_UPGRADE_COPPER, "铜锭"),
-                ),
-            ),
-            UpgradeCost(
-                3,
-                listOf(
-                    ItemAmount(Items.IRON_INGOT, MatchRules.CRYSTAL_FURNACE_UPGRADE_IRON, "铁锭"),
-                    ItemAmount(Items.COPPER_INGOT, MatchRules.CRYSTAL_FURNACE_UPGRADE_COPPER, "铜锭"),
-                    ItemAmount(Items.DIAMOND, MatchRules.CRYSTAL_FURNACE_UPGRADE_DIAMOND, "钻石"),
-                ),
-            ),
+            UpgradeCost(2, crystalFurnaceCosts),
+            UpgradeCost(3, crystalFurnaceCosts),
         ),
         production = emptyList(),
         healthByLevel = List(3) { MatchRules.CRYSTAL_FURNACE_HEALTH },
         icon = Items.FURNACE,
-        summary = "开启后自动从本队团队仓库扣料，铜锭和铁锭各 10 个一批，每 20 秒转化一次。成功得到 1 个钻石；失败时一半得到 4 个红石，一半得到 4 个青金石。产物进入团队仓库，放不下就作废。关闭后不再开始新批次，正在转化的那批会做完。成功率 20/30/40%。每队不限制座数。",
+        summary = "每 20 秒转化合计 8 个铁锭和铜锭，优先各取 4 个。每批产出 4 个红石和 4 个青金石，成功时额外产出 1 个钻石。",
         details = listOf(
             LevelNote(1, furnaceNote(0)),
             LevelNote(2, furnaceNote(1)),
@@ -270,6 +282,11 @@ object Buildings {
     )
 
     val GUIDED_CANNON = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.COPPER_INGOT, MatchRules.GUIDED_CANNON_PRICE_COPPER, "铜锭"),
+            ItemAmount(Items.IRON_INGOT, MatchRules.GUIDED_CANNON_PRICE_IRON, "铁锭"),
+            ItemAmount(Items.DIAMOND, MatchRules.GUIDED_CANNON_PRICE_DIAMOND, "钻石"),
+        ),
         id = "guided_cannon",
         displayName = "晶核制导炮",
         category = BuildingCategory.SUPERWEAPON,
@@ -279,17 +296,13 @@ object Buildings {
             UpgradeCost(
                 2,
                 listOf(
-                    ItemAmount(Items.COPPER_INGOT, MatchRules.GUIDED_CANNON_UPGRADE_COPPER, "铜锭"),
-                    ItemAmount(Items.IRON_INGOT, MatchRules.GUIDED_CANNON_UPGRADE_IRON, "铁锭"),
-                    ItemAmount(Items.DIAMOND, MatchRules.GUIDED_CANNON_UPGRADE_DIAMOND, "钻石"),
+                    ItemAmount(Items.DIAMOND, MatchRules.SUPER_WEAPON_UPGRADE_DIAMOND, "钻石"),
                 ),
             ),
             UpgradeCost(
                 3,
                 listOf(
-                    ItemAmount(Items.COPPER_INGOT, MatchRules.GUIDED_CANNON_UPGRADE_COPPER, "铜锭"),
-                    ItemAmount(Items.IRON_INGOT, MatchRules.GUIDED_CANNON_UPGRADE_IRON, "铁锭"),
-                    ItemAmount(Items.DIAMOND, MatchRules.GUIDED_CANNON_UPGRADE_DIAMOND, "钻石"),
+                    ItemAmount(Items.DIAMOND, MatchRules.SUPER_WEAPON_UPGRADE_DIAMOND, "钻石"),
                 ),
             ),
         ),
@@ -310,29 +323,13 @@ object Buildings {
     )
 
     val TELEPORT_SPIRE = BuildingDefinition(
+        purchaseCosts = GUIDED_CANNON.purchaseCosts,
         id = "teleport_spire",
         displayName = "传送尖塔",
         category = BuildingCategory.SUPERWEAPON,
         maxLevel = 3,
         structure = { level -> WallwarMod.idOf("building/teleport_spire/level_$level") },
-        upgrades = listOf(
-            UpgradeCost(
-                2,
-                listOf(
-                    ItemAmount(Items.IRON_INGOT, MatchRules.TELEPORT_SPIRE_UPGRADE_IRON, "铁锭"),
-                    ItemAmount(Items.COPPER_INGOT, MatchRules.TELEPORT_SPIRE_UPGRADE_COPPER, "铜锭"),
-                    ItemAmount(Items.DIAMOND, MatchRules.TELEPORT_SPIRE_UPGRADE_DIAMOND, "钻石"),
-                ),
-            ),
-            UpgradeCost(
-                3,
-                listOf(
-                    ItemAmount(Items.IRON_INGOT, MatchRules.TELEPORT_SPIRE_UPGRADE_IRON, "铁锭"),
-                    ItemAmount(Items.COPPER_INGOT, MatchRules.TELEPORT_SPIRE_UPGRADE_COPPER, "铜锭"),
-                    ItemAmount(Items.DIAMOND, MatchRules.TELEPORT_SPIRE_UPGRADE_DIAMOND, "钻石"),
-                ),
-            ),
-        ),
+        upgrades = GUIDED_CANNON.upgrades,
         production = emptyList(),
         healthByLevel = List(3) { MatchRules.TELEPORT_SPIRE_HEALTH },
         icon = Items.AMETHYST_SHARD,
@@ -350,6 +347,7 @@ object Buildings {
     )
 
     val QUAKE = BuildingDefinition(
+        purchaseCosts = listOf(ItemAmount(Items.DIAMOND, MatchRules.QUAKE_PRICE_DIAMOND, "钻石")),
         id = "quake",
         displayName = "晶震装置",
         category = BuildingCategory.NORMAL,
@@ -378,6 +376,7 @@ object Buildings {
     )
 
     val PILLAGER = BuildingDefinition(
+        purchaseCosts = listOf(ItemAmount(Items.IRON_INGOT, MatchRules.PILLAGER_TOWER_PRICE_IRON, "铁锭")),
         id = "pillager",
         displayName = "掠夺者哨塔",
         category = BuildingCategory.NORMAL,
@@ -396,7 +395,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.PILLAGER_TOWER_HEALTH,
         icon = Items.WHITE_BANNER,
-        summary = "生产规则与兵营相同。商店不出售这些唤灵。2 级产出间隔变为原来的 2/3，3 级变为原来的一半。1 级可生产掠夺者（15 秒）。2 级解锁卫道士、幻术师（15 秒）。3 级解锁唤魔者、劫掠兽（30 秒）。",
+        summary = "生产规则与兵营相同。商店不出售这些唤灵。2 级产出间隔变为原来的 2/3，3 级变为原来的一半。固守时生产间隔延长 50%。1 级可生产掠夺者（15 秒）。2 级解锁卫道士、幻术师（20 秒）。3 级解锁唤魔者、劫掠兽（30 秒）。",
         details = listOf(
             LevelNote(
                 1,

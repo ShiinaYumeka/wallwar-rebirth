@@ -5,7 +5,6 @@ import eu.pb4.sgui.api.elements.GuiElement
 import eu.pb4.sgui.api.elements.GuiElementInterface
 import net.minecraft.ChatFormatting
 import net.minecraft.core.component.DataComponents
-import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerPlayer
@@ -13,6 +12,7 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import shina.wallwarRebirth.WallwarMod
+import shina.wallwarRebirth.building.BuildingDefinition
 import shina.wallwarRebirth.building.BuildingMenus
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.ModuleSlot
@@ -157,69 +157,19 @@ object BaseShop {
         )
         Page.BASE, Page.WAREHOUSE -> emptyList()
         Page.BUILDING -> listOf(
-            listing(
-                0,
-                0,
-                ItemStack(ModItems.CORE_RELAY),
-                mapOf(
-                    WallwarMod.idOf("iron") to MatchRules.RELAY_PRICE_IRON,
-                    WallwarMod.idOf("copper") to MatchRules.RELAY_PRICE_COPPER,
-                ),
-            ),
-            listing(
-                1,
-                0,
-                ItemStack(ModItems.CORE_FARMLAND),
-                mapOf(
-                    WallwarMod.idOf("iron") to MatchRules.FARMLAND_PRICE_IRON,
-                    WallwarMod.idOf("copper") to MatchRules.FARMLAND_PRICE_COPPER,
-                ),
-            ),
-            listing(0, 1, ItemStack(ModItems.CORE_BARRACKS), iron(MatchRules.BARRACKS_PRICE_IRON)),
-            listing(1, 1, ItemStack(ModItems.CORE_PILLAGER), iron(MatchRules.PILLAGER_TOWER_PRICE_IRON)),
-            listing(
-                2,
-                1,
-                ItemStack(ModItems.CORE_WORKSHOP),
-                mapOf(
-                    WallwarMod.idOf("diamond") to MatchRules.WORKSHOP_PRICE_DIAMOND,
-                    WallwarMod.idOf("lapis") to MatchRules.WORKSHOP_PRICE_LAPIS,
-                ),
-            ),
-            listing(
-                3,
-                1,
-                ItemStack(ModItems.CORE_CRYSTAL_FURNACE),
-                mapOf(
-                    WallwarMod.idOf("iron") to MatchRules.CRYSTAL_FURNACE_PRICE_IRON,
-                    WallwarMod.idOf("copper") to MatchRules.CRYSTAL_FURNACE_PRICE_COPPER,
-                ),
-            ),
-            listing(0, 2, ItemStack(ModItems.CORE_WALL), copper(MatchRules.WALL_PRICE_COPPER)),
-            listing(1, 2, ItemStack(ModItems.CORE_TOWER), copper(MatchRules.TOWER_PRICE_COPPER)),
-            listing(2, 2, ItemStack(ModItems.CORE_TESLA), copper(MatchRules.TESLA_PRICE_COPPER)),
-            listing(0, 3, ItemStack(ModItems.CORE_CANNON), copper(MatchRules.CANNON_PRICE_COPPER)),
-            listing(1, 3, ItemStack(ModItems.CORE_QUAKE), diamond(MatchRules.QUAKE_PRICE_DIAMOND)),
-            listing(
-                0,
-                4,
-                ItemStack(ModItems.CORE_GUIDED_CANNON),
-                mapOf(
-                    WallwarMod.idOf("copper") to MatchRules.GUIDED_CANNON_PRICE_COPPER,
-                    WallwarMod.idOf("iron") to MatchRules.GUIDED_CANNON_PRICE_IRON,
-                    WallwarMod.idOf("diamond") to MatchRules.GUIDED_CANNON_PRICE_DIAMOND,
-                ),
-            ),
-            listing(
-                1,
-                4,
-                ItemStack(ModItems.CORE_TELEPORT_SPIRE),
-                mapOf(
-                    WallwarMod.idOf("iron") to MatchRules.TELEPORT_SPIRE_PRICE_IRON,
-                    WallwarMod.idOf("copper") to MatchRules.TELEPORT_SPIRE_PRICE_COPPER,
-                    WallwarMod.idOf("diamond") to MatchRules.TELEPORT_SPIRE_PRICE_DIAMOND,
-                ),
-            ),
+            building(0, 0, ModItems.CORE_RELAY, Buildings.RELAY),
+            building(1, 0, ModItems.CORE_FARMLAND, Buildings.FARMLAND),
+            building(0, 1, ModItems.CORE_BARRACKS, Buildings.BARRACKS),
+            building(1, 1, ModItems.CORE_PILLAGER, Buildings.PILLAGER),
+            building(2, 1, ModItems.CORE_WORKSHOP, Buildings.WORKSHOP),
+            building(3, 1, ModItems.CORE_CRYSTAL_FURNACE, Buildings.CRYSTAL_FURNACE),
+            building(0, 2, ModItems.CORE_WALL, Buildings.WALL),
+            building(1, 2, ModItems.CORE_TOWER, Buildings.TOWER),
+            building(2, 2, ModItems.CORE_TESLA, Buildings.TESLA),
+            building(0, 3, ModItems.CORE_CANNON, Buildings.CANNON),
+            building(1, 3, ModItems.CORE_QUAKE, Buildings.QUAKE),
+            building(0, 4, ModItems.CORE_GUIDED_CANNON, Buildings.GUIDED_CANNON),
+            building(1, 4, ModItems.CORE_TELEPORT_SPIRE, Buildings.TELEPORT_SPIRE),
             listing(0, 5, ItemStack(ModItems.REINFORCE), lapis(MatchRules.MODULE_LAPIS)),
             listing(1, 5, ItemStack(ModItems.REINFORCE_TWO), lapis(MatchRules.MODULE_TWO_LAPIS)),
             listing(2, 5, ItemStack(ModItems.DIFFUSION), lapis(MatchRules.MODULE_DIFFUSION_LAPIS)),
@@ -229,20 +179,27 @@ object BaseShop {
     private fun tool(row: Int, column: Int, item: Item, material: String, cost: Int, count: Int = 1, requiresWorkshop: Boolean = false) =
         listing(row, column, ItemStack(item, count), mapOf(WallwarMod.idOf(material) to cost), requiresWorkshop)
 
-    private fun iron(count: Int) = mapOf(WallwarMod.idOf("iron") to count)
-
-    private fun copper(count: Int) = mapOf(WallwarMod.idOf("copper") to count)
+    private fun building(row: Int, column: Int, item: Item, definition: BuildingDefinition): Listing {
+        val costs = definition.purchaseCosts.associate { cost ->
+            val material = when (cost.item) {
+                Items.COPPER_INGOT -> "copper"
+                Items.IRON_INGOT -> "iron"
+                Items.DIAMOND -> "diamond"
+                Items.LAPIS_LAZULI -> "lapis"
+                else -> error("Unsupported building currency: ${cost.item}")
+            }
+            WallwarMod.idOf(material) to cost.count
+        }
+        return listing(row, column, ItemStack(item), costs)
+    }
 
     private fun lapis(count: Int) = mapOf(WallwarMod.idOf("lapis") to count)
 
-    private fun diamond(count: Int) = mapOf(WallwarMod.idOf("diamond") to count)
-
     private fun listing(row: Int, column: Int, stack: ItemStack, costs: Map<Identifier, Int>, requiresWorkshop: Boolean = false): Listing {
-        val id = BuiltInRegistries.ITEM.getKey(stack.item)
         val item = BaseShopItem(
             stack,
             costs,
-            listOf("give @s $id ${stack.count}"),
+            emptyList(),
             true,
             0,
             false,
@@ -253,6 +210,15 @@ object BaseShop {
 }
 
 private data class Listing(val row: Int, val column: Int, val item: BaseShopItem, val requiresWorkshop: Boolean = false)
+
+private fun deliverOffer(player: ServerPlayer, item: BaseShopItem, materialSuffix: Component?) {
+    if (!ProfessionEffects.givePurchased(player, item)) {
+        val stack = item.icon.copy()
+        player.inventory.add(stack)
+        check(stack.isEmpty) { "无法把商品放入背包" }
+    }
+    if (!item.hideBuyText) player.sendSystemMessage(ProfessionEffects.boughtMessage(item, materialSuffix))
+}
 
 private class PageGui(
     session: ShopSession,
@@ -404,14 +370,8 @@ private class Offer(
     }
 
     override fun executeBuying(item: BaseShopItem, gui: ShopGui, clickType: ClickType, materialSuffix: Component?) {
-        if (workshopLock(gui) != null) return
-        val player = gui.player
-        if (ProfessionEffects.givePurchased(player, item)) {
-            if (!item.hideBuyText) player.sendSystemMessage(ProfessionEffects.boughtMessage(item, materialSuffix))
-        } else {
-            super.executeBuying(item, gui, clickType, materialSuffix)
-        }
-        ProfessionEffects.refundIfBastionWall(player, item)
+        check(workshopLock(gui) == null)
+        deliverOffer(gui.player, item, materialSuffix)
     }
 
     private fun workshopLock(gui: ShopGui?): String? {
@@ -472,14 +432,9 @@ private class BuildingOffer(
     }
 
     override fun executeBuying(item: BaseShopItem, gui: ShopGui, clickType: ClickType, materialSuffix: Component?) {
-        if (lockReason(gui) != null) return
-        val player = gui.player
-        if (ProfessionEffects.givePurchased(player, item)) {
-            if (!item.hideBuyText) player.sendSystemMessage(ProfessionEffects.boughtMessage(item, materialSuffix))
-        } else {
-            super.executeBuying(item, gui, clickType, materialSuffix)
-        }
-        ProfessionEffects.refundIfBastionWall(player, item)
+        check(lockReason(gui) == null)
+        deliverOffer(gui.player, item, materialSuffix)
+        ProfessionEffects.refundIfBastionWall(gui.player, item)
     }
 
     private fun lockReason(gui: ShopGui?): String? {

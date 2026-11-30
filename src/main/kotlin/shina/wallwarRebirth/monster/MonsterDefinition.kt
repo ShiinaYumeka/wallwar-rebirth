@@ -42,10 +42,10 @@ data class MonsterDefinition(
 ) {
     val productionReady: Boolean get() = cost.isNotEmpty() && baseProductionTicks > 0
 
-    fun productionTicks(barracksLevel: Int): Int = when {
-        barracksLevel >= 3 -> baseProductionTicks / 2
-        barracksLevel == 2 -> baseProductionTicks * 2 / 3
-        else -> baseProductionTicks
+    fun productionTicks(barracksLevel: Int, baseTicks: Int = baseProductionTicks): Int = when {
+        barracksLevel >= 3 -> baseTicks / 2
+        barracksLevel == 2 -> baseTicks * 2 / 3
+        else -> baseTicks
     }.coerceAtLeast(1)
 
     fun detailLines(@Suppress("UNUSED_PARAMETER") barracksLevel: Int): List<String> {

@@ -12,6 +12,8 @@ interface TeamMaterialStore {
 
     fun quickPut(stack: ItemStack): ItemStack
 
+    fun checkpoint(): () -> Unit
+
     fun open(player: ServerPlayer) = Unit
 }
 

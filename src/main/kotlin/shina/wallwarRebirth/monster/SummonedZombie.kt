@@ -11,12 +11,16 @@ import net.minecraft.world.entity.monster.zombie.Zombie
 import shina.wallwarRebirth.match.Match
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
+import shina.wallwarRebirth.profession.EdgarZombies
+import java.util.UUID
 import xyz.nucleoid.packettweaker.PacketContext
 
 class SummonedZombie(type: EntityType<out SummonedZombie>, level: Level) : Zombie(type, level), PolymerEntity, SummonedUnit {
     override var kindId: String = Monsters.ZOMBIE.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
+    internal var buildingDamageBonus = 0
+    internal var skillOwner: UUID? = null
 
     init {
         SummonedGear.applyStats(this, Monsters.ZOMBIE, fill = true)
@@ -43,6 +47,7 @@ class SummonedZombie(type: EntityType<out SummonedZombie>, level: Level) : Zombi
 
     override fun remove(reason: RemovalReason) {
         SummonedUnits.remove(this)
+        if (reason.shouldDestroy()) EdgarZombies.forget(this)
         super.remove(reason)
     }
 
@@ -69,11 +74,15 @@ class SummonedZombie(type: EntityType<out SummonedZombie>, level: Level) : Zombi
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {
         super.addAdditionalSaveData(output)
         mind.save(output)
+        output.putInt("BuildingDamageBonus", buildingDamageBonus)
+        skillOwner?.let { output.store("SkillOwner", net.minecraft.core.UUIDUtil.CODEC, it) }
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
         mind.load(input)
+        buildingDamageBonus = input.getIntOr("BuildingDamageBonus", 0)
+        skillOwner = input.read("SkillOwner", net.minecraft.core.UUIDUtil.CODEC).orElse(null)
         SummonedGear.apply(this, this)
     }
 }

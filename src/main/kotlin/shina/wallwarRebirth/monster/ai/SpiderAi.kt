@@ -6,7 +6,7 @@ import shina.wallwarRebirth.monster.SummonedSpider
 /** [shina.wallwarRebirth.targeting.SpiderTargeting] skips walls and still targets quake towers. */
 object SpiderAi {
     fun tick(mob: SummonedSpider, level: ServerLevel) {
-        mob.mind.ignoreDefensiveBuildings = true
+        mob.mind.ignoreWalls()
         mob.mind.tickCombat(level)
     }
 }

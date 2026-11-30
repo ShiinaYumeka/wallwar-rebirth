@@ -49,7 +49,7 @@ internal class ArenaRoutes(
         val probe = BlockPos.MutableBlockPos(x, y, z)
         var state = level.getBlockState(probe)
         while (y > level.minY && (state.`is`(BlockTags.LOGS) || state.`is`(BlockTags.LEAVES))) {
-            probe.setY(--y)
+            probe.y = --y
             state = level.getBlockState(probe)
         }
         height[cell] = y

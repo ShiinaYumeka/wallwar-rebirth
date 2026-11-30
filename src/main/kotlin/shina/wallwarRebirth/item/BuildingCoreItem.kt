@@ -25,7 +25,9 @@ import shina.wallwarRebirth.building.reportBuilding
 import shina.wallwarRebirth.item.core.PolymerInteractionType
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.profession.Classes
+import shina.wallwarRebirth.profession.CarpenterTowers
 import shina.wallwarRebirth.profession.CommandPosts
+import shina.wallwarRebirth.rules.MatchRules
 import xyz.nucleoid.packettweaker.PacketContext
 
 class BuildingCoreItem(
@@ -89,7 +91,10 @@ class BuildingCoreItem(
         world.setBlock(feet, ModSites.CORE.defaultBlockState(), Block.UPDATE_ALL)
         val site = world.getBlockEntity(feet) as? SiteCoreBlockEntity
         val facing = Direction.byName(player.direction.serializedName) ?: player.direction
-        val error = site?.assign(definition, false, player.team?.name ?: "", facing)
+        val towerState = if (buildingId == Buildings.TOWER.id) CarpenterTowers.read(context.itemInHand) else null
+        val carpenter = buildingId == Buildings.TOWER.id && Classes.hasProfession(player, Classes.CARPENTER)
+        val initialLevel = maxOf(towerState?.level ?: 1, if (carpenter) MatchRules.CARPENTER_TOWER_LEVEL else 1)
+        val error = site?.assign(definition, false, teamName, facing, initialLevel = initialLevel)
         val placed = placedSite(world, feet, definition.id)
         if (site == null || error != null || placed == null) {
             world.setBlock(feet, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS or Block.UPDATE_SUPPRESS_DROPS)
@@ -97,6 +102,11 @@ class BuildingCoreItem(
             return InteractionResult.FAIL
         }
         if (commandPost) CommandPosts.install(placed, player)
+        if (towerState != null) CarpenterTowers.restore(placed, towerState)
+        if (buildingId == Buildings.BARRACKS.id && Classes.hasProfession(player, Classes.EDGAR)) {
+            placed.edgarBarracks = true
+            placed.setChanged()
+        }
         context.itemInHand.shrink(1)
         BuildingPlacement.spawnAfterPlace(world, placed)
         player.sendSystemMessage(Component.literal("已放置${definition.displayName}"))

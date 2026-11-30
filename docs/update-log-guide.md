@@ -8,8 +8,8 @@
 
 ## 游戏内实现
 
-- 公告数据维护在 [UpdateNotices.kt](../src/main/kotlin/shina/wallwarRebirth/match/lobby/UpdateNotices.kt)。大厅终端的「更新公告」直接打开最新一版，标题采用「1.1.2 更新公告」格式，版本号后保留一个空格。
-- `UpdateNotices.all` 按从旧到新排列。补写现有版本时编辑对应的 `UpdateNotice`，新增版本时追加在末尾。最新公告取列表最后一项，版本号来自 `UpdateNotice.version`。发布时核对 [gradle.properties](../gradle.properties) 中的 `mod_version`。
+- 公告内容按版本维护在 [notices/](../src/main/kotlin/shina/wallwarRebirth/match/lobby/notices)。大厅终端的「更新公告」直接打开最新一版，标题采用「1.1.2 更新公告」格式，版本号后保留一个空格。
+- 补写现有版本时编辑对应文件，例如 `UpdateNotice112.kt`。新增版本时建立对应文件，并把它追加到 [UpdateNotices.all](../src/main/kotlin/shina/wallwarRebirth/match/lobby/UpdateNotices.kt) 的末尾。列表按从旧到新排列。发布时核对 [gradle.properties](../gradle.properties) 中的 `mod_version`。
 - 每个版本通过 `UpdateNotice.icon` 选用一个与其他版本不同的物品图标。优先选能代表本版主要内容的物品。同一图标显示在历史列表中，也显示在该版本每一页最上方正中。
 - 一张主题卡片对应一个 `UpdateEntry`。`item` 是主题图标，`title` 是卡片名称，`lore` 的每个字符串是鼠标悬停时单独显示的一行。主题图标优先沿用对应面板或游戏内物品，例如城墙用石砖，特斯拉塔用避雷针，破坏手用经验瓶。
 - 单版本每页显示36张主题卡片，超过时自动分页，底部箭头循环切换。「历次更新公告」单页列出最近36个版本，顺序从新到旧。

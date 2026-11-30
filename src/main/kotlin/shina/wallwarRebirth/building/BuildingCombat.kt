@@ -5,11 +5,10 @@ import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.core.particles.SculkChargeParticleOptions
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.tags.BlockTags
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.LivingEntity
-import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.monster.ModMonsters
@@ -25,6 +24,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object BuildingCombat {
+    internal fun attackRange(site: SiteCoreBlockEntity): Double = when (site.buildingId) {
+        Buildings.TESLA.id -> teslaRange(site)
+        Buildings.QUAKE.id -> MatchRules.QUAKE_RANGE
+        Buildings.TOWER.id -> MatchRules.TOWER_RANGE[(site.buildingLevel - 1).coerceIn(0, MatchRules.TOWER_RANGE.lastIndex)]
+        Buildings.CANNON.id -> MatchRules.CANNON_RANGE
+        else -> 0.0
+    }
+
     fun initialActionAge(definition: BuildingDefinition): Int = when (definition.id) {
         Buildings.TOWER.id -> MatchRules.TOWER_INTERVAL.first()
         Buildings.TESLA.id -> MatchRules.TESLA_INTERVAL.first()
@@ -82,7 +89,7 @@ object BuildingCombat {
 
     private fun tickTower(site: SiteCoreBlockEntity, level: ServerLevel) {
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.TOWER_RANGE.lastIndex)
-        val range = MatchRules.TOWER_RANGE[index]
+        val range = attackRange(site)
         val target = nearestTarget(site, level, range)
         TowerCrossbows.aim(site, level, target)
         val baseInterval = MatchRules.TOWER_INTERVAL[index]
@@ -96,7 +103,7 @@ object BuildingCombat {
 
     private fun tickTesla(site: SiteCoreBlockEntity, level: ServerLevel) {
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.TESLA_DAMAGE.lastIndex)
-        val range = teslaRange(site)
+        val range = attackRange(site)
         val origin = Vec3.atCenterOf(site.blockPos)
         val target = teslaTarget(site, level, origin, range)
         val interval = MatchRules.TESLA_INTERVAL[index]
@@ -248,11 +255,7 @@ object BuildingCombat {
         ) { canSee(site, level, it) }
 
     private fun shoot(site: SiteCoreBlockEntity, level: ServerLevel, target: LivingEntity, speed: Float) {
-        val origin = Vec3(
-            site.blockPos.x + 0.5,
-            site.blockPos.y + 1.0 + MatchRules.TOWER_MUZZLE_ABOVE,
-            site.blockPos.z + 0.5,
-        )
+        val origin = towerOrigin(site)
         val aim = target.eyePosition.subtract(origin)
         if (aim.lengthSqr() < 1.0e-6) return
         val direction = aim.normalize()
@@ -299,47 +302,26 @@ object BuildingCombat {
         distance: Double,
     ): Vec3? {
         var traveled = 0.0
-        var cursor = origin
         while (traveled < distance) {
-            cursor = cursor.add(direction.scale(0.25))
-            traveled += 0.25
-            val pos = BlockPos.containing(cursor)
-            if (owns(site, level, pos)) continue
-            val state = level.getBlockState(pos)
-            if (collisionEmpty(level, pos, state)) return cursor
-            if (state.`is`(BlockTags.PLANKS)) {
-                level.destroyBlock(pos, true)
-                return null
-            }
-            return null
+            traveled = min(traveled + 0.25, distance)
+            val cursor = origin.add(direction.scale(traveled))
+            if (!owns(site, level, BlockPos.containing(cursor))) return cursor
         }
-        return cursor
+        return null
     }
 
     private fun canSee(site: SiteCoreBlockEntity, level: ServerLevel, target: LivingEntity): Boolean {
-        val origin = Vec3(
-            site.blockPos.x + 0.5,
-            site.blockPos.y + 1.0 + MatchRules.TOWER_MUZZLE_ABOVE,
-            site.blockPos.z + 0.5,
-        )
+        val origin = towerOrigin(site)
         val end = target.eyePosition
-        val reach = target.boundingBox.clip(origin, end).orElse(end)
-        val span = reach!!.subtract(origin)
-        val distance = span.length()
-        if (distance < 1.0e-4) return true
-        var cursor = origin
-        var traveled = 0.0
-        while (traveled + 1.0e-4 < distance) {
-            val advance = min(0.25, distance - traveled)
-            cursor = cursor.add(span.scale(advance / distance))
-            traveled += advance
-            if (target.boundingBox.contains(cursor.x, cursor.y, cursor.z)) return true
-            val pos = BlockPos.containing(cursor)
-            if (owns(site, level, pos)) continue
-            if (!collisionEmpty(level, pos, level.getBlockState(pos))) return false
-        }
-        return true
+        val blocked = BlockGetter.traverseBlocks(origin, end, site, { tower, pos ->
+            if (owns(tower, level, pos)) null
+            else level.getBlockState(pos).getCollisionShape(level, pos).clip(origin, end, pos)?.let { true }
+        }, { false })
+        return !blocked
     }
+
+    private fun towerOrigin(site: SiteCoreBlockEntity): Vec3 =
+        Vec3.atBottomCenterOf(site.blockPos).add(0.0, 1.0 + MatchRules.TOWER_MUZZLE_ABOVE, 0.0)
 
     private fun owns(site: SiteCoreBlockEntity, level: ServerLevel, pos: BlockPos): Boolean {
         if (pos == site.blockPos) return true
@@ -351,9 +333,6 @@ object BuildingCombat {
         }
         return false
     }
-
-    private fun collisionEmpty(level: ServerLevel, pos: BlockPos, state: BlockState): Boolean =
-        state.getCollisionShape(level, pos).isEmpty
 
     private fun hostile(buildingTeam: String, other: String): Boolean = buildingTeam != other
 

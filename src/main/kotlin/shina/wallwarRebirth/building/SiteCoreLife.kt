@@ -1,4 +1,5 @@
 package shina.wallwarRebirth.building
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
 import shina.wallwarRebirth.profession.ProfessionEffects
 
 import net.minecraft.core.BlockPos
@@ -13,6 +14,7 @@ import net.minecraft.world.SimpleContainer
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.LevelEvent
@@ -85,13 +87,15 @@ internal fun SiteCoreBlockEntity.descend(level: ServerLevel, definition: Buildin
 
 internal fun SiteCoreBlockEntity.supportCells(level: ServerLevel): List<BlockPos> {
     val definition = Buildings.byId(buildingId) ?: return emptyList()
+    val floors = Long2IntOpenHashMap().apply { defaultReturnValue(Int.MAX_VALUE) }
+    floors.put(ChunkPos.asLong(blockPos.x, blockPos.z), blockPos.y)
+    for (part in partPositions) {
+        val key = ChunkPos.asLong(part.x, part.z)
+        if (part.y < floors.get(key)) floors.put(key, part.y)
+    }
     val cells = ArrayList<BlockPos>()
     for (column in BuildingFootprints.cells(definition, blockPos, facingDirection())) {
-        var lowest = Int.MAX_VALUE
-        if (blockPos.x == column.x && blockPos.z == column.z) lowest = blockPos.y
-        for (part in partPositions) {
-            if (part.x == column.x && part.z == column.z && part.y < lowest) lowest = part.y
-        }
+        val lowest = floors.get(ChunkPos.asLong(column.x, column.z))
         if (lowest == Int.MAX_VALUE) continue
         val under = BlockPos(column.x, lowest - 1, column.z)
         if (level.isOutsideBuildHeight(under)) return emptyList()
@@ -140,6 +144,7 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     fallAge = 0
     actionAge = from.actionAge
     producedMonster = from.producedMonster
+    edgarBarracks = from.edgarBarracks
     marching = from.marching
     holding = from.holding
     holdEpoch = from.holdEpoch
@@ -154,6 +159,10 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     diffuse = from.diffuse.copy()
     gunner = from.gunner
     healAge = from.healAge
+    baseLastStandLevel = from.baseLastStandLevel
+    baseLastStandDrainAge = from.baseLastStandDrainAge
+    baseLastStandRecipients.clear()
+    baseLastStandRecipients.addAll(from.baseLastStandRecipients)
     releaseCount = from.releaseCount
     lastHurtAge = from.lastHurtAge
     wallHealedGameTime = from.wallHealedGameTime
@@ -242,7 +251,8 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
 internal fun SiteCoreBlockEntity.storedDamageFromMonster(attacker: LivingEntity, attackerTeam: String, amount: Int, struck: BlockPos, attackerName: String) {
     if (attackerTeam == team) return
     if (BuildingStyles.monsterIgnoresPart(this, struck)) return
-    damage(amount, struck, attackerName, attacker)
+    val bonus = (attacker as? shina.wallwarRebirth.monster.SummonedZombie)?.buildingDamageBonus ?: 0
+    damage(amount + bonus, struck, attackerName, attacker)
 }
 
 internal fun SiteCoreBlockEntity.storedDestroy() {

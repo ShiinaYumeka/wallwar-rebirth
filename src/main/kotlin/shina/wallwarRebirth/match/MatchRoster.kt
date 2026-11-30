@@ -9,7 +9,6 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.EquipmentSlot
-import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.GameType
@@ -22,7 +21,6 @@ import shina.wallwarRebirth.util.showTitle
 
 object MatchRoster {
     internal fun offerMenu(player: ServerPlayer) {
-        if (Match.phase == Match.Phase.LOBBY && player.isSpectator) player.setGameMode(GameType.ADVENTURE)
         MatchMenu.give(player)
     }
 
@@ -94,9 +92,13 @@ object MatchRoster {
         player.setGameMode(GameType.SURVIVAL)
         rememberSpawn(player, member.team)
         teleportSpawn(player, member.team)
-        if (!member.ironGiven) {
+        if (!member.kitGiven) {
             giveKit(player)
-            member.ironGiven = true
+            if (Classes.isCommander(member.classLocked, member.classId)) {
+                val stack = CommandPosts.item()
+                if (!player.inventory.add(stack)) player.drop(stack, false)
+            }
+            member.kitGiven = true
         }
         MatchMenu.give(player)
         SkillInventory.offer(player)
@@ -126,21 +128,6 @@ object MatchRoster {
             if (!player.inventory.add(stack)) player.drop(stack, false)
         }
         MatchMenu.give(player)
-    }
-
-    internal fun giveStartIngots(current: MinecraftServer, team: String) {
-        for ((player, member) in onlineTeam(current, team)) {
-            if (Classes.isCommander(member.classLocked, member.classId)) {
-                val stack = CommandPosts.item()
-                if (!player.inventory.add(stack)) player.drop(stack, false)
-            }
-            for (stack in listOf(
-                ItemStack(Items.IRON_INGOT, MatchRules.START_IRON),
-                ItemStack(Items.COPPER_INGOT, MatchRules.START_COPPER),
-            )) {
-                if (!player.inventory.add(stack)) player.drop(stack, false)
-            }
-        }
     }
 
     internal fun rememberSpawn(player: ServerPlayer, team: String) {
@@ -238,16 +225,6 @@ object MatchRoster {
         for (name in listOf(WallwarTeams.RED, WallwarTeams.BLUE)) {
             val team = board.getPlayerTeam(name) ?: continue
             for (entry in team.players.toList()) board.removePlayerFromTeam(entry)
-        }
-    }
-
-    internal fun discardLooseItems(current: MinecraftServer) {
-        for (level in current.allLevels) {
-            val present = ArrayList<ItemEntity>()
-            level.allEntities.forEach { entity ->
-                if (entity is ItemEntity && !entity.isRemoved) present.add(entity)
-            }
-            for (entity in present) entity.discard()
         }
     }
 

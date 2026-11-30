@@ -15,6 +15,7 @@ import net.minecraft.world.scores.PlayerTeam
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.match.BoundItems
 import shina.wallwarRebirth.shop.TeamMaterialStore
+import shina.wallwarRebirth.shop.ShopPurchase
 import shina.wallwarRebirth.shop.TeamStoreLookup
 import shina.wallwarRebirth.shop.TeamStores
 import shina.wallwarRebirth.shop.element.Material
@@ -123,13 +124,14 @@ object TeamWarehouses {
         tag.put("Warehouses", list)
     }
 
-    fun read(tag: CompoundTag, ops: DynamicOps<Tag>) {
-        clear()
+    internal fun decode(tag: CompoundTag, ops: DynamicOps<Tag>): Map<String, SimpleContainer> {
+        val loaded = HashMap<String, SimpleContainer>()
         val list = tag.getListOrEmpty("Warehouses")
         for (index in 0 until list.size) {
             val entry = list.getCompoundOrEmpty(index)
             val team = entry.getStringOr("Team", "")
-            val box = of(team) ?: continue
+            if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) continue
+            val box = loaded.getOrPut(team) { SimpleContainer(SIZE) }
             val items = entry.getListOrEmpty("Items")
             for (itemIndex in 0 until items.size) {
                 val saved = items.getCompoundOrEmpty(itemIndex)
@@ -139,6 +141,12 @@ object TeamWarehouses {
                 if (!stack.isEmpty) box.setItem(slot, stack)
             }
         }
+        return loaded
+    }
+
+    internal fun restore(loaded: Map<String, SimpleContainer>) {
+        clear()
+        boxes.putAll(loaded)
     }
 
     private fun store(team: PlayerTeam): TeamMaterialStore? {
@@ -148,6 +156,8 @@ object TeamWarehouses {
 }
 
 private class ChestStore(private val box: SimpleContainer) : TeamMaterialStore {
+    override fun checkpoint(): () -> Unit = ShopPurchase.checkpoint(box)
+
     override fun countMaterialAmount(material: Material): Int {
         var total = 0
         for (slot in 0 until box.containerSize) {

@@ -6,9 +6,11 @@ import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.ai.goal.FloatGoal
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.monster.ai.PillagerAi
 import xyz.nucleoid.packettweaker.PacketContext
 
 class SummonedPillager(type: EntityType<out SummonedPillager>, level: Level) :
@@ -18,6 +20,7 @@ class SummonedPillager(type: EntityType<out SummonedPillager>, level: Level) :
     override var kindId: String = Monsters.PILLAGER.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
+    internal val crossbowAi = PillagerAi(this)
 
     init {
         SummonedGear.applyStats(this, Monsters.PILLAGER, fill = true)
@@ -28,13 +31,12 @@ class SummonedPillager(type: EntityType<out SummonedPillager>, level: Level) :
     override fun getPolymerEntityType(context: PacketContext): EntityType<*> = EntityType.PILLAGER
 
     override fun registerGoals() {
-        super.registerGoals()
-        targetSelector.removeAllGoals { true }
+        goalSelector.addGoal(0, FloatGoal(this))
     }
 
     override fun performRangedAttack(target: LivingEntity, power: Float) {
         val world = level() as? ServerLevel ?: return
-        mind.shoot(world, target)
+        crossbowAi.fire(world, target)
     }
 
     override fun canJoinRaid(): Boolean = false
@@ -66,21 +68,25 @@ class SummonedPillager(type: EntityType<out SummonedPillager>, level: Level) :
     override fun dropCustomDeathLoot(level: ServerLevel, source: DamageSource, recentlyHit: Boolean) {}
 
     override fun customServerAiStep(level: ServerLevel) {
-        if (Match.frozen(level)) return
+        if (Match.frozen(level)) {
+            crossbowAi.cancelCharge()
+            navigation.stop()
+            return
+        }
         super.customServerAiStep(level)
-        
-        shina.wallwarRebirth.monster.ai.PillagerAi.tick(this, level)
+        crossbowAi.tick(level)
     }
 
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {
         super.addAdditionalSaveData(output)
         mind.save(output)
+        crossbowAi.save(output)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
         mind.load(input)
         SummonedGear.apply(this, this)
-        
+        crossbowAi.load(input)
     }
 }

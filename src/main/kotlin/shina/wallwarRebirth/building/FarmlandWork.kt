@@ -1,6 +1,7 @@
 package shina.wallwarRebirth.building
 
 import net.minecraft.ChatFormatting
+import shina.wallwarRebirth.profession.Classes
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.core.component.DataComponents
@@ -194,6 +195,8 @@ object FarmlandWork {
         return true
     }
 
+    fun clearPlayerHarvests() = playerHarvests.clear()
+
     fun tickPlayerHarvests(server: MinecraftServer) {
         val jobs = playerHarvests.values.iterator()
         while (jobs.hasNext()) {
@@ -219,7 +222,9 @@ object FarmlandWork {
                 jobs.remove()
                 if (harvest(level, job.plot)) {
                     player.mainHandItem.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
-                    Block.popResource(level, pos, ItemStack(Items.WHEAT))
+                    val bonus = Classes.hasProfession(player, Classes.FARMER) &&
+                        level.random.nextFloat() < MatchRules.FARMER_EXTRA_WHEAT_CHANCE
+                    Block.popResource(level, pos, ItemStack(Items.WHEAT, if (bonus) 2 else 1))
                     showHarvestProgress(job)
                 }
             } else if (job.elapsedTicks % 2 == 0) {
@@ -252,12 +257,15 @@ object FarmlandWork {
         return true
     }
 
-    fun grow(site: SiteCoreBlockEntity, level: ServerLevel) {
+    fun grow(site: SiteCoreBlockEntity, level: ServerLevel, stages: Int = 1): Boolean {
+        var grew = false
         for (pos in site.partPositions) {
             val crop = cropOf(level, pos) ?: continue
             if (crop.age >= crop.block.maxAge) continue
-            show(level, pos, crop.block.getStateForAge(crop.age + 1))
+            show(level, pos, crop.block.getStateForAge((crop.age + stages).coerceAtMost(crop.block.maxAge)))
+            grew = true
         }
+        return grew
     }
 
     fun deposit(site: SiteCoreBlockEntity, unit: SummonedVillager): Boolean {

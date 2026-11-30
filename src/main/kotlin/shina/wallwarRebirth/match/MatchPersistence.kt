@@ -3,8 +3,6 @@ package shina.wallwarRebirth.match
 import net.minecraft.core.BlockPos
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
-import net.minecraft.nbt.NbtAccounter
-import net.minecraft.nbt.NbtIo
 import net.minecraft.nbt.NbtOps
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.item.ItemStack
@@ -23,9 +21,12 @@ object MatchPersistence {
     internal fun save(current: MinecraftServer) {
         val tag = CompoundTag()
         tag.putString("Phase", Match.phase.name)
+        tag.putBoolean("ResetPending", Match.resetPending)
         tag.putBoolean("WorldReady", Match.worldReady)
         tag.putBoolean("TestMode", Match.testMode)
         tag.putInt("MapSize", Match.mapSize)
+        tag.putInt("StartingIron", Match.startingResources.iron)
+        tag.putInt("StartingCopper", Match.startingResources.copper)
         tag.putLong("TerrainSeed", Match.terrainSeed)
         tag.putLong("RedBase", Match.redBase.asLong())
         tag.putLong("BlueBase", Match.blueBase.asLong())
@@ -44,9 +45,14 @@ object MatchPersistence {
             entry.putBoolean("Ready", member.ready)
             entry.putBoolean("Spectating", member.spectating)
             entry.putBoolean("Started", member.started)
-            entry.putBoolean("IronGiven", member.ironGiven)
+            entry.putBoolean("KitGiven", member.kitGiven)
             entry.putInt("RespawnAt", member.respawnAt)
             entry.putBoolean("ChampionFastRespawn", member.championFastRespawn)
+            val zombies = ListTag()
+            for (id in member.edgarZombies) {
+                zombies.add(CompoundTag().also { it.putString("Id", id.toString()) })
+            }
+            entry.put("EdgarZombies", zombies)
             entry.putBoolean("PendingReset", member.pendingReset)
             entry.putInt("HeldLevel", member.heldLevel)
             entry.putFloat("HeldProgress", member.heldProgress)
@@ -60,31 +66,18 @@ object MatchPersistence {
         }
         tag.put("Members", list)
         TeamWarehouses.write(tag, ops)
-        val path = file(current)
-        java.nio.file.Files.createDirectories(path.parent)
-        NbtIo.writeCompressed(tag, path)
+        MatchSaveFile.write(file(current), tag)
     }
 
     internal fun load(current: MinecraftServer) {
-        val path = file(current)
-        if (!java.nio.file.Files.exists(path)) return
-        val tag = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap())
-        Match.phase = runCatching { Match.Phase.valueOf(tag.getStringOr("Phase", Match.Phase.LOBBY.name)) }.getOrDefault(Match.Phase.LOBBY)
-        Match.worldReady = tag.getBooleanOr("WorldReady", false)
-        Match.testMode = tag.getBooleanOr("TestMode", false)
+        val tag = MatchSaveFile.read(file(current)) ?: return
+        val phase = runCatching { Match.Phase.valueOf(tag.getStringOr("Phase", Match.Phase.LOBBY.name)) }
+            .getOrDefault(Match.Phase.LOBBY)
         val loadedSize = tag.getIntOr("MapSize", MatchRules.MAP_SIZE)
         val inRange = loadedSize in MatchRules.minimumMapSize()..MatchRules.maximumMapSize()
         val stepped = (loadedSize - MatchRules.MAP_SIZE) % MatchRules.MAP_SIZE_STEP == 0
-        Match.mapSize = if (inRange && stepped) loadedSize else MatchRules.MAP_SIZE
-        Match.terrainSeed = tag.getLongOr("TerrainSeed", 0L)
-        if (Match.terrainSeed != 0L) MatchWorld.reseed(current, Match.terrainSeed)
-        Match.redBase = BlockPos.of(tag.getLongOr("RedBase", 0L))
-        Match.blueBase = BlockPos.of(tag.getLongOr("BlueBase", 0L))
-        Match.redSpawn = readSpawn(tag, "RedSpawn")
-        Match.blueSpawn = readSpawn(tag, "BlueSpawn")
-        Match.members.clear()
         val ops = current.registryAccess().createSerializationContext(NbtOps.INSTANCE)
-        TeamWarehouses.read(tag, ops)
+        val members = LinkedHashMap<UUID, Match.Member>()
         val list = tag.getListOrEmpty("Members")
         for (index in list.indices) {
             val entry = list.getCompoundOrEmpty(index)
@@ -98,9 +91,14 @@ object MatchPersistence {
             member.ready = entry.getBooleanOr("Ready", false)
             member.spectating = entry.getBooleanOr("Spectating", false)
             member.started = entry.getBooleanOr("Started", false)
-            member.ironGiven = entry.getBooleanOr("IronGiven", false)
+            member.kitGiven = entry.getBooleanOr("KitGiven", entry.getBooleanOr("IronGiven", false))
             member.respawnAt = entry.getIntOr("RespawnAt", 0)
             member.championFastRespawn = entry.getBooleanOr("ChampionFastRespawn", false)
+            val zombies = entry.getListOrEmpty("EdgarZombies")
+            for (zombieIndex in zombies.indices) {
+                val saved = zombies.getCompoundOrEmpty(zombieIndex).getStringOr("Id", "")
+                runCatching { UUID.fromString(saved) }.getOrNull()?.let { member.edgarZombies.add(it) }
+            }
             member.pendingReset = entry.getBooleanOr("PendingReset", false)
             member.heldLevel = entry.getIntOr("HeldLevel", 0)
             member.heldProgress = entry.getFloatOr("HeldProgress", 0f)
@@ -114,8 +112,27 @@ object MatchPersistence {
                 }
             }
             member.heldItems = stacks
-            Match.members[id] = member
+            members[id] = member
         }
+        val warehouses = TeamWarehouses.decode(tag, ops)
+        val seed = tag.getLongOr("TerrainSeed", 0L)
+        if (seed != 0L) MatchWorld.reseed(current, seed)
+        Match.terrainSeed = seed
+        Match.worldReady = tag.getBooleanOr("WorldReady", false)
+        Match.testMode = tag.getBooleanOr("TestMode", false)
+        Match.mapSize = if (inRange && stepped) loadedSize else MatchRules.MAP_SIZE
+        Match.startingResources = StartingResources(
+            tag.getIntOr("StartingIron", MatchRules.START_IRON),
+            tag.getIntOr("StartingCopper", MatchRules.START_COPPER),
+        ).withinCapacity()
+        Match.redBase = BlockPos.of(tag.getLongOr("RedBase", 0L))
+        Match.blueBase = BlockPos.of(tag.getLongOr("BlueBase", 0L))
+        Match.redSpawn = readSpawn(tag, "RedSpawn")
+        Match.blueSpawn = readSpawn(tag, "BlueSpawn")
+        TeamWarehouses.restore(warehouses)
+        Match.members.clear()
+        Match.members.putAll(members)
+        Match.restorePhase(phase, tag.getBooleanOr("ResetPending", false))
     }
 
     internal fun writeSpawn(tag: CompoundTag, key: String, spawn: Match.Spawn) {

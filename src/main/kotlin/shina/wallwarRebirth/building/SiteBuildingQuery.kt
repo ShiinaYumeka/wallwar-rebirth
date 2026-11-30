@@ -11,8 +11,7 @@ import kotlin.math.ceil
 
 object SiteBuildingQuery : BuildingQuery {
     override fun cores(level: ServerLevel): List<CoreView> =
-        SiteCores.all().mapNotNull { core ->
-            if (core.level !== level || core.isRemoved) return@mapNotNull null
+        SiteCores.inLevel(level).map { core ->
             val definition = Buildings.byId(core.buildingId)
             CoreView(
                 pos = core.blockPos,
@@ -40,8 +39,7 @@ object SiteBuildingQuery : BuildingQuery {
                 ),
             )
         }
-        for (core in SiteCores.all()) {
-            if (core.level !== level) continue
+        for (core in SiteCores.inLevel(level)) {
             add(core, core.blockPos)
             for (part in core.partPositions) {
                 if (!BuildingStyles.monsterIgnoresPart(core, part)) add(core, part)

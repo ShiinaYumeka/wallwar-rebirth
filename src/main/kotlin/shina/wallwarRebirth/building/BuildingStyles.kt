@@ -91,6 +91,12 @@ object BuildingStyles {
         return null
     }
 
+    internal fun hasUpgradeLayout(level: ServerLevel, definition: BuildingDefinition, rank: Int): Boolean =
+        usesCoreOnlyLayout(definition) || load(level, definition, rank) != null
+
+    private fun usesCoreOnlyLayout(definition: BuildingDefinition): Boolean =
+        definition.id == Buildings.TOWER.id || definition.id == Buildings.CANNON.id
+
     fun coreLift(
         level: ServerLevel,
         definition: BuildingDefinition,
@@ -118,9 +124,14 @@ object BuildingStyles {
         previousParts: List<BlockPos>,
         remember: (BlockPos, BlockState) -> Unit = { _, _ -> },
     ): List<BlockPos> {
+        val loaded = load(level, definition, rank)
+        if (loaded == null) {
+            if (usesCoreOnlyLayout(definition)) clearOwned(level, origin, previousParts)
+            setCoreForm(level, origin, definition)
+            return emptyList()
+        }
         clearOwned(level, origin, previousParts)
         setCoreForm(level, origin, definition)
-        val loaded = load(level, definition, rank) ?: return emptyList()
         val rotation = rotation(definition, loaded.axis, facing)
         val placed = ArrayList<BlockPos>()
         for (piece in loaded.pieces) {

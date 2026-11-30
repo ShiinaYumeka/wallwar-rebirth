@@ -25,7 +25,8 @@ object Targeting {
     fun canTargetPlayer(player: Player): Boolean =
         !player.isSpectator && !player.isCreative && !isAiming(player.uuid)
 
-    fun canSeek(entity: LivingEntity): Boolean = entity.isAlive && !entity.isInvisible
+    fun canSeek(entity: LivingEntity): Boolean =
+        entity.isAlive && (entity !is Player || (canTargetPlayer(entity) && !entity.isInvisible))
 
     fun distanceToBox(origin: Vec3, box: AABB): Double {
         val dx = if (origin.x in box.minX..box.maxX) 0.0 else origin.x.coerceIn(box.minX, box.maxX) - origin.x

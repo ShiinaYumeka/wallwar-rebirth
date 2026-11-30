@@ -99,7 +99,7 @@ object CommandPosts {
         site.destroy()
         val stack = item()
         if (!player.inventory.add(stack)) player.drop(stack, false)
-        return Classes.Cast("兵营已回收，可以重新放置", now + MatchRules.COMMANDER_SKILL_COOLDOWN_TICKS)
+        return Classes.Cast(null, now + MatchRules.COMMANDER_SKILL_COOLDOWN_TICKS)
     }
 
     private fun holds(player: ServerPlayer): Boolean {

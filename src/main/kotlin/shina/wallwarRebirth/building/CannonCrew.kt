@@ -102,6 +102,7 @@ object CannonCrew {
         site.gunner = null
         sneakArmed.remove(id)
         val player = level.server.playerList.getPlayer(id) ?: return
+        if (player.level() !== level) return
         release(site, level, player)
     }
 

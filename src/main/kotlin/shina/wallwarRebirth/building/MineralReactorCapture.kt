@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.building
 
+import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.network.chat.Component
@@ -10,13 +11,15 @@ import net.minecraft.sounds.SoundSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.pathfinder.Path
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.util.playNotifySound
+import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.MonsterRules
 import shina.wallwarRebirth.monster.SummonedEscape
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.util.playNotifySound
+import shina.wallwarRebirth.util.showTitle
 import java.util.UUID
 
 object MineralReactorCapture {
@@ -185,6 +188,32 @@ object MineralReactorCapture {
         site.setChanged()
         val player = level.server.playerList.getPlayer(job.playerId)
         player?.sendSystemMessage(Component.literal("已占领矿物反应堆"))
+        announceCapture(level, site.blockPos, job.team)
+    }
+
+    private fun announceCapture(level: ServerLevel, pos: BlockPos, team: String) {
+        val color = level.server.scoreboard.getPlayerTeam(team)?.color ?: ChatFormatting.WHITE
+        val title = Component.literal("${team}已占领").withStyle(color)
+        for (viewer in level.players()) {
+            val location = captureLocation(pos, viewer.team?.name)
+            viewer.showTitle(title, Component.literal("${location}矿物反应堆"))
+        }
+    }
+
+    private fun captureLocation(pos: BlockPos, viewerTeam: String?): String {
+        val blue = viewerTeam == WallwarTeams.BLUE
+        val origin = if (blue) Match.blueBase else Match.redBase
+        val other = if (blue) Match.redBase else Match.blueBase
+        // Facing the other base, the left vector in Minecraft's XZ plane is (dz, -dx).
+        val left = (other.z - origin.z).toLong() * (pos.x - origin.x) -
+            (other.x - origin.x).toLong() * (pos.z - origin.z)
+        val side = when {
+            left > 0 -> "左侧"
+            left < 0 -> "右侧"
+            else -> return ""
+        }
+        val base = if (blue || viewerTeam == WallwarTeams.RED) "己方基地" else "红队基地"
+        return "$base${side}的"
     }
 
     private fun cancel(pos: BlockPos, villager: SummonedVillager?, message: String) {

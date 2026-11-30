@@ -7,9 +7,7 @@ import net.minecraft.tags.BlockTags
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.player.Player
-import net.minecraft.world.entity.projectile.arrow.AbstractArrow
 import net.minecraft.world.entity.projectile.arrow.Arrow
-import shina.wallwarRebirth.mixin.AbstractArrowAccess
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.level.storage.ValueInput
@@ -31,8 +29,7 @@ class TowerArrow(type: EntityType<out TowerArrow>, level: Level) : Arrow(type, l
     override fun getTypeName(): Component = EntityType.ARROW.description
 
     fun setPierceHits(hits: Int) {
-        val base: AbstractArrow = this
-        (base as AbstractArrowAccess).wallwarSetPierceLevel((hits - 1).toByte())
+        setPierceLevel((hits - 1).toByte())
     }
 
     override fun canHitEntity(target: Entity): Boolean {

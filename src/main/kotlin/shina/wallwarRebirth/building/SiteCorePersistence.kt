@@ -3,6 +3,7 @@ package shina.wallwarRebirth.building
 import com.mojang.serialization.Codec
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.core.UUIDUtil
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
@@ -68,6 +69,7 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     output.putBoolean("Marching", marching)
     output.putBoolean("CommandPost", commandPost)
     output.putString("CommandOwner", commandOwner?.toString() ?: "")
+    output.putBoolean("EdgarBarracks", edgarBarracks)
     output.putBoolean("Holding", holding)
     output.putInt("HoldEpoch", holdEpoch)
     output.putBoolean("HasHoldAnchor", holdAnchor != null)
@@ -86,6 +88,11 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     output.store("Diffuse", ItemStack.OPTIONAL_CODEC, diffuse)
     output.putString("Gunner", gunner?.toString() ?: "")
     output.putInt("HealAge", healAge)
+    if (baseLastStandLevel > 0) {
+        output.putInt("BaseLastStandLevel", baseLastStandLevel)
+        output.putInt("BaseLastStandDrainAge", baseLastStandDrainAge)
+        output.store("BaseLastStandRecipients", UUIDUtil.CODEC.listOf(), baseLastStandRecipients.toList())
+    }
     output.putInt("ReleaseCount", releaseCount)
     output.putInt("LastHurtAge", lastHurtAge)
     output.putLong("WallHealedGameTime", wallHealedGameTime)
@@ -133,6 +140,7 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     marching = input.getBooleanOr("Marching", true)
     commandPost = input.getBooleanOr("CommandPost", false)
     commandOwner = input.getStringOr("CommandOwner", "").takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+    edgarBarracks = input.getBooleanOr("EdgarBarracks", false)
     holding = input.getBooleanOr("Holding", false)
     holdEpoch = input.getIntOr("HoldEpoch", 0)
     holdAnchor = if (input.getBooleanOr("HasHoldAnchor", false)) {
@@ -154,6 +162,10 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     diffuse = input.read("Diffuse", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY) ?: ItemStack.EMPTY
     gunner = input.getStringOr("Gunner", "").takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     healAge = input.getIntOr("HealAge", 0)
+    baseLastStandLevel = input.getIntOr("BaseLastStandLevel", 0)
+    baseLastStandDrainAge = input.getIntOr("BaseLastStandDrainAge", 0)
+    baseLastStandRecipients.clear()
+    input.read("BaseLastStandRecipients", UUIDUtil.CODEC.listOf()).orElse(null)?.let(baseLastStandRecipients::addAll)
     releaseCount = input.getIntOr("ReleaseCount", 0)
     lastHurtAge = input.getIntOr("LastHurtAge", -1)
     wallHealedGameTime = input.getLongOr("WallHealedGameTime", -1L)

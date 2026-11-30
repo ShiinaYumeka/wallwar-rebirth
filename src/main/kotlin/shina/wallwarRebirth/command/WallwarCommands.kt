@@ -196,7 +196,10 @@ object WallwarCommands {
 
     private fun CommandContext.resetMatch(): Int {
         val player = context.source.player
-        Match.reset(player)
+        if (!Match.reset(player)) {
+            context.source.sendFailure(Component.literal("对局重置失败，请查看服务器日志"))
+            return 0
+        }
         if (player == null) context.source.sendSystemMessage(Component.literal("对局已重置"))
         return Command.SINGLE_SUCCESS
     }

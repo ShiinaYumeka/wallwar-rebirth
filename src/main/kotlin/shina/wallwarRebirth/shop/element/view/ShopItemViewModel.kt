@@ -32,9 +32,11 @@ class ShopItemViewModel(private val shopItem: ShopItemWithIndex, private val gui
         item: BaseShopItem,
         clickType: ClickType,
         materialSuffix: Component? = null,
-        deductBreakdown: DeductBreakdown = DeductBreakdown(emptyMap(), emptyMap()),
     ) {
         shopItem.executeBuying(item, gui, clickType, materialSuffix)
+    }
+
+    fun reportBought(item: BaseShopItem, deductBreakdown: DeductBreakdown) {
         if (shopItem is TypedShopItem) {
             ShopHooks.onBought(
                 gui.session,

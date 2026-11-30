@@ -15,10 +15,16 @@ object CounterTargeting {
         radius: Double,
         self: LivingEntity,
         source: LivingEntity?,
+        redirect: (LivingEntity) -> LivingEntity = { it },
     ): LivingEntity? {
         val enemies = ArrayList<ActorTarget>()
         enemies.addAll(world.players(level).filter { inReach(origin, team, radius, it, source) })
-        enemies.addAll(world.summons(level).filter { it.entity !== self && inReach(origin, team, radius, it, source) })
+        enemies.addAll(world.summons(level).asSequence()
+            .map { actor ->
+                val target = redirect(actor.entity)
+                if (target === actor.entity) actor else ActorTarget(target, actor.team)
+            }
+            .filter { it.entity !== self && inReach(origin, team, radius, it, source) })
         if (enemies.isEmpty()) return null
         if (source != null && enemies.any { it.entity === source }) return source
         return enemies.minWithOrNull(
@@ -30,7 +36,7 @@ object CounterTargeting {
 
     private fun inReach(origin: Vec3, team: String, radius: Double, actor: ActorTarget, source: LivingEntity?): Boolean =
         actor.entity.isAlive &&
-            (!actor.entity.isInvisible || actor.entity === source) &&
+            (actor.entity === source || Targeting.canSeek(actor.entity)) &&
             Targeting.hostile(team, actor.team) &&
             origin.distanceTo(actor.entity.position()) <= radius
 }

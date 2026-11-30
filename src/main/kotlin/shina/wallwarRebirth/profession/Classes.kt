@@ -12,8 +12,10 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.context.UseOnContext
 import shina.wallwarRebirth.building.Buildings
+import shina.wallwarRebirth.building.FarmlandWork
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.item.ModItems
+import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.min
@@ -26,8 +28,9 @@ object Classes {
     const val CONQUEROR = "conqueror"
     const val CHAMPION = "champion"
     const val COMMANDER = "commander"
-
-    val selectable = listOf(MINER, WRECKER, BASTION, SWORDSMAN, CONQUEROR, CHAMPION, COMMANDER)
+    const val EDGAR = "edgar"
+    const val FARMER = "farmer"
+    const val CARPENTER = "carpenter"
 
     data class Spec(
         val id: String,
@@ -84,8 +87,8 @@ object Classes {
             "冠军",
             { ModItems.SKILL_CHAMPION },
             Items.GOLDEN_APPLE,
-            "穿着一整套钻石护甲时，复活时间减半，受到的非玩家伤害减半，对唤灵的伤害增加 50%，挖掘建筑的伤害翻倍，生命上限变为 40，不会被击退。",
-            "加冕：回满饱食度；穿着整套钻石护甲时额外回满饱和度并清除所有状态效果（冷却：90s）",
+            "穿齐钻石护甲时，复活时间减半，所受非玩家伤害降低30%，对非玩家生物增伤30%，挖掘建筑伤害翻倍，生命上限为40点，免疫击退，死亡时失去钻石头盔。",
+            "加冕：回满饱食度；穿齐钻石护甲时额外回满饱和度、清除所有状态效果并恢复20点生命（冷却90秒）。",
         ),
         Spec(
             COMMANDER,
@@ -95,7 +98,33 @@ object Classes {
             "开局获得一座 3 级兵营但不能再购买或放置新的兵营。打到这座兵营的伤害按 2 倍转到我方基地，兵营本身不扣血。",
             "调度：若这座兵营当前满血，则回收并可以重新放置（冷却：30s)",
         ),
+        Spec(
+            EDGAR,
+            "埃德加博士",
+            { ModItems.SKILL_EDGAR },
+            Items.ROTTEN_FLESH,
+            "你放置的兵营生产普通僵尸的基础间隔为10秒，其召唤的普通僵尸对建筑额外造成1点伤害。",
+            "僵尸援军：在脚下召唤1只跟随自己的普通僵尸，最多同时存活3只（冷却60秒）。",
+        ),
+        Spec(
+            FARMER,
+            "农户",
+            { ModItems.SKILL_FARMER },
+            Items.WHEAT,
+            "用锄头成功收割农田小麦时，有50%概率额外掉落1个小麦。",
+            "催熟：右键农田核心，使该农田的小麦立即生长4个阶段（冷却60秒）。",
+        ),
+        Spec(
+            CARPENTER,
+            "木匠",
+            { ModItems.SKILL_CARPENTER },
+            Items.WOODEN_AXE,
+            "你放置的新弩架直接从2级开始。",
+            "拆装：右键己方弩架核心，将其回收为核心物品（冷却30秒）。",
+        ),
     )
+
+    val selectable = specs.map { it.id }
 
     private val byId = specs.associateBy { it.id }
 
@@ -122,7 +151,12 @@ object Classes {
 
     fun isCommander(classLocked: Boolean, classId: String): Boolean = isClass(classLocked, classId, COMMANDER)
 
-    class Cast(val message: String?, val readyAt: Long?)
+    fun hasProfession(player: ServerPlayer, id: String): Boolean {
+        val member = Match.member(player.uuid) ?: return false
+        return isClass(member.classLocked, member.classId, id)
+    }
+
+    class Cast(val message: String?, val readyAt: Long?, val cooldownSeconds: Long = 0)
 
     fun useSkill(
         classLocked: Boolean,
@@ -139,45 +173,21 @@ object Classes {
         if (!stack.`is`(spec.item())) return null
         if (!fighting) return Cast("现在不能释放", null)
         if (readyAt > now) {
-            val seconds = ((readyAt - now + 19) / 20).toInt()
-            return Cast("技能冷却还剩 $seconds 秒", null)
+            return Cast(null, null, SkillCooldownDisplay.secondsLeft(readyAt, now))
         }
         return when (classId) {
-            MINER -> haste(now)
-            WRECKER -> wreckerDig(now, player)
-            SWORDSMAN -> sprint(now)
+            MINER -> Cast(null, now + MatchRules.MINER_SKILL_COOLDOWN_TICKS)
+            WRECKER -> Cast(null, now + MatchRules.WRECKER_SKILL_COOLDOWN_TICKS)
+            SWORDSMAN -> Cast(null, now + MatchRules.SWORDSMAN_SKILL_COOLDOWN_TICKS)
             BASTION -> repair(now, context)
             CONQUEROR -> suppress(now, player, context)
             CHAMPION -> crown(now, player)
             COMMANDER -> CommandPosts.reclaim(player, now)
+            EDGAR -> EdgarZombies.summon(player, now)
+            FARMER -> cultivate(now, player, context)
+            CARPENTER -> CarpenterTowers.reclaim(player, context, now)
             else -> null
         }
-    }
-
-    private fun haste(now: Long): Cast {
-        return Cast(
-            "急迫 I 持续 ${MatchRules.MINER_ACTIVE_TICKS / MatchRules.TICKS_PER_SECOND} 秒",
-            now + MatchRules.MINER_SKILL_COOLDOWN_TICKS,
-        )
-    }
-
-    private fun wreckerDig(now: Long, player: ServerPlayer): Cast {
-        val invis = if (SummonedUnits.hasNearbyHostile(player, MatchRules.WRECKER_INVISIBILITY_RANGE)) {
-            "，隐身 ${MatchRules.WRECKER_INVISIBILITY_TICKS / MatchRules.TICKS_PER_SECOND} 秒"
-        } else {
-            "，附近没有敌方唤灵，未隐身"
-        }
-        return Cast(
-            "已清除挖掘疲劳和蓄风$invis",
-            now + MatchRules.WRECKER_SKILL_COOLDOWN_TICKS,
-        )
-    }
-
-    private fun sprint(now: Long): Cast {
-        return Cast(
-            "速度 II 持续 ${MatchRules.SWORDSMAN_ACTIVE_TICKS / MatchRules.TICKS_PER_SECOND} 秒",
-            now + MatchRules.SWORDSMAN_SKILL_COOLDOWN_TICKS,
-        )
     }
 
     private fun repair(now: Long, context: UseOnContext?): Cast? {
@@ -192,16 +202,14 @@ object Classes {
         val heal = max / 2
         site.health = min(max, site.health + heal)
         site.setChanged()
-        return Cast("城墙恢复 $heal 点生命", now + MatchRules.BASTION_SKILL_COOLDOWN_TICKS)
+        return Cast(null, now + MatchRules.BASTION_SKILL_COOLDOWN_TICKS)
     }
 
     private fun suppress(now: Long, player: ServerPlayer, context: UseOnContext?): Cast {
         val site = ProfessionEffects.facingDefense(player, context)
             ?: return Cast("没有面向敌方防御建筑的核心", null)
-        val definition = Buildings.byId(site.buildingId)
         site.damage(MatchRules.CONQUEROR_DAMAGE, site.blockPos, player.scoreboardName, player)
-        val name = definition?.displayName ?: "建筑"
-        return Cast("对${name} 造成 ${MatchRules.CONQUEROR_DAMAGE} 点伤害", now + MatchRules.CONQUEROR_SKILL_COOLDOWN_TICKS)
+        return Cast(null, now + MatchRules.CONQUEROR_SKILL_COOLDOWN_TICKS)
     }
 
     private fun crown(now: Long, player: ServerPlayer): Cast {
@@ -209,11 +217,21 @@ object Classes {
         val food = player.foodData
         food.foodLevel = 20
         if (armed) {
+            ProfessionEffects.syncChampion(player)
             food.setSaturation(20f)
             player.removeAllEffects()
+            player.heal(MatchRules.CHAMPION_CROWN_HEAL)
         }
-        val text = if (armed) "饱食度和饱和度已满，已清除所有状态效果" else "饱食度已满"
-        return Cast(text, now + MatchRules.CHAMPION_SKILL_COOLDOWN_TICKS)
+        return Cast(null, now + MatchRules.CHAMPION_SKILL_COOLDOWN_TICKS)
+    }
+
+    private fun cultivate(now: Long, player: ServerPlayer, context: UseOnContext?): Cast {
+        val site = ProfessionEffects.targetCore(player, context, Buildings.FARMLAND)
+            ?: return Cast("请右键农田核心", null)
+        if (!FarmlandWork.grow(site, player.level(), MatchRules.FARMER_GROWTH_STAGES)) {
+            return Cast("这座农田没有可催熟的小麦", null)
+        }
+        return Cast(null, now + MatchRules.FARMER_SKILL_COOLDOWN_TICKS)
     }
 
     fun applyEffect(player: ServerPlayer, classId: String) {
@@ -245,12 +263,6 @@ object Classes {
     fun applySwordEnchants(player: ServerPlayer, stack: ItemStack) {
         enchant(player, stack, MatchRules.SMITE_PATH, MatchRules.SMITE_LEVEL)
         enchant(player, stack, MatchRules.BANE_OF_ARTHROPODS_PATH, MatchRules.BANE_OF_ARTHROPODS_LEVEL)
-    }
-
-    fun swordPassiveStatus(readyAt: Long, now: Long): String {
-        if (readyAt <= now) return "被动已就绪"
-        val seconds = ((readyAt - now + MatchRules.TICKS_PER_SECOND - 1) / MatchRules.TICKS_PER_SECOND).toInt()
-        return "被动冷却还剩 $seconds 秒"
     }
 
     private fun enchant(player: ServerPlayer, stack: ItemStack, path: String, level: Int) {

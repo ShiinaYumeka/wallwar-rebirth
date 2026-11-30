@@ -26,7 +26,6 @@ import shina.wallwarRebirth.building.SiteCoreBlock
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.mixin.ChunkMapAccess
-import shina.wallwarRebirth.mixin.ServerChunkCacheAccess
 import shina.wallwarRebirth.contract.WallwarTeams
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -49,7 +48,7 @@ object MatchWorld {
         val positions = chunkPositions()
         val source = level.chunkSource
         for (pos in positions) source.addTicketWithRadius(TicketType.FORCED, pos, TICKET_RADIUS)
-        (source as ServerChunkCacheAccess).wallwarRunDistanceManagerUpdates()
+        source.runDistanceManagerUpdates()
         loading = positions
         return true
     }
@@ -58,7 +57,7 @@ object MatchWorld {
         if (loading.isEmpty()) return false
         val level = server.getLevel(MatchRules.DIMENSION) ?: return false
         val source = level.chunkSource
-        (source as ServerChunkCacheAccess).wallwarRunDistanceManagerUpdates()
+        source.runDistanceManagerUpdates()
         return loading.all { source.getChunkNow(it.x, it.z) != null }
     }
 
@@ -67,7 +66,7 @@ object MatchWorld {
         val positions = loading.ifEmpty { chunkPositions() }
         val source = level.chunkSource
         for (pos in positions) source.removeTicketWithRadius(TicketType.FORCED, pos, TICKET_RADIUS)
-        (source as ServerChunkCacheAccess).wallwarRunDistanceManagerUpdates()
+        source.runDistanceManagerUpdates()
         loading = emptyList()
     }
 

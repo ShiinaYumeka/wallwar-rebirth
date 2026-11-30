@@ -19,7 +19,7 @@ object BuildingModuleEffects {
         }
         Buildings.TOWER.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("一支箭最多穿透 3 个敌对目标。")
-            ModuleSlot.SECONDARY -> listOf("射击间隔减少 40%，变为 1.2 秒。")
+            ModuleSlot.SECONDARY -> listOf("射击间隔减少 40%，变为 0.6 秒。")
             ModuleSlot.DIFFUSION -> listOf("一次射出三支箭。")
         }
         Buildings.BARRACKS.id -> when (slot) {

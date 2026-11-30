@@ -163,7 +163,7 @@ private fun costOptions(definition: BuildingDefinition): List<GuideOption> {
     val purchase = if (definition.id == Buildings.BASE.id) {
         listOf("开局由地图放好，每队一座。不能购买、放置或拆除。")
     } else {
-        val costs = purchaseCosts(definition)
+        val costs = definition.purchaseCosts
         if (costs.isEmpty()) listOf("不能购买") else costs.map { "${it.name} ×${it.count}" }
     }
     val options = ArrayList<GuideOption>()
@@ -179,45 +179,6 @@ private fun costOptions(definition: BuildingDefinition): List<GuideOption> {
         )
     }
     return options
-}
-
-private fun purchaseCosts(definition: BuildingDefinition): List<ItemAmount> = when (definition.id) {
-    Buildings.WALL.id -> listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.WALL_PRICE_COPPER, "铜锭"))
-    Buildings.TOWER.id -> listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TOWER_PRICE_COPPER, "铜锭"))
-    Buildings.TESLA.id -> listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TESLA_PRICE_COPPER, "铜锭"))
-    Buildings.BARRACKS.id -> listOf(ItemAmount(Items.IRON_INGOT, MatchRules.BARRACKS_PRICE_IRON, "铁锭"))
-    Buildings.CANNON.id -> listOf(
-        ItemAmount(Items.COPPER_INGOT, MatchRules.CANNON_PRICE_COPPER, "铜锭"),
-    )
-    Buildings.RELAY.id -> listOf(
-        ItemAmount(Items.IRON_INGOT, MatchRules.RELAY_PRICE_IRON, "铁锭"),
-        ItemAmount(Items.COPPER_INGOT, MatchRules.RELAY_PRICE_COPPER, "铜锭"),
-    )
-    Buildings.FARMLAND.id -> listOf(
-        ItemAmount(Items.IRON_INGOT, MatchRules.FARMLAND_PRICE_IRON, "铁锭"),
-        ItemAmount(Items.COPPER_INGOT, MatchRules.FARMLAND_PRICE_COPPER, "铜锭"),
-    )
-    Buildings.PILLAGER.id -> listOf(ItemAmount(Items.IRON_INGOT, MatchRules.PILLAGER_TOWER_PRICE_IRON, "铁锭"))
-    Buildings.WORKSHOP.id -> listOf(
-        ItemAmount(Items.DIAMOND, MatchRules.WORKSHOP_PRICE_DIAMOND, "钻石"),
-        ItemAmount(Items.LAPIS_LAZULI, MatchRules.WORKSHOP_PRICE_LAPIS, "青金石"),
-    )
-    Buildings.CRYSTAL_FURNACE.id -> listOf(
-        ItemAmount(Items.IRON_INGOT, MatchRules.CRYSTAL_FURNACE_PRICE_IRON, "铁锭"),
-        ItemAmount(Items.COPPER_INGOT, MatchRules.CRYSTAL_FURNACE_PRICE_COPPER, "铜锭"),
-    )
-    Buildings.GUIDED_CANNON.id -> listOf(
-        ItemAmount(Items.COPPER_INGOT, MatchRules.GUIDED_CANNON_PRICE_COPPER, "铜锭"),
-        ItemAmount(Items.IRON_INGOT, MatchRules.GUIDED_CANNON_PRICE_IRON, "铁锭"),
-        ItemAmount(Items.DIAMOND, MatchRules.GUIDED_CANNON_PRICE_DIAMOND, "钻石"),
-    )
-    Buildings.TELEPORT_SPIRE.id -> listOf(
-        ItemAmount(Items.IRON_INGOT, MatchRules.TELEPORT_SPIRE_PRICE_IRON, "铁锭"),
-        ItemAmount(Items.COPPER_INGOT, MatchRules.TELEPORT_SPIRE_PRICE_COPPER, "铜锭"),
-        ItemAmount(Items.DIAMOND, MatchRules.TELEPORT_SPIRE_PRICE_DIAMOND, "钻石"),
-    )
-    Buildings.QUAKE.id -> listOf(ItemAmount(Items.DIAMOND, MatchRules.QUAKE_PRICE_DIAMOND, "钻石"))
-    else -> emptyList()
 }
 
 private fun moduleOptions(definition: BuildingDefinition): List<GuideOption> {
@@ -308,7 +269,7 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
         val ticks = MatchRules.CRYSTAL_FURNACE_CONVERT_TICKS
         listOf(
             GuideOption(Items.CLOCK, "转化 ${MatchRules.secondsText(ticks)} 秒", count = wholeSeconds(ticks)),
-            GuideOption(Items.DIAMOND, "成功率 $rate%", count = rate),
+            GuideOption(Items.DIAMOND, "额外产出钻石的概率 $rate%", count = rate),
         )
     }
     Buildings.GUIDED_CANNON.id -> {

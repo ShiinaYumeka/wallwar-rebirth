@@ -188,6 +188,10 @@ private fun supplement(definition: MonsterDefinition): List<String> {
     }
     if (definition.miner) {
         lines.add("挖满 ${MatchRules.MINER_CARGO} 块矿后回本队基地。铁镐加成为对玩家攻击的一部分。交矿卡住时会走近一点，还卡住就换个位置。")
+        lines.add("感知到 16 格内的敌方玩家就会撤退，方块不会阻挡感知。优先选择电塔、晶震装置、弩架、炮台，并在射程内绕塔。")
+        lines.add("无塔时持续拉开距离。撤退途中，敌人进入近战范围且无遮挡时会回身攻击并继续跑。追击者死亡或离开 24 格后恢复工作。")
+        lines.add("被同一名玩家连续近战命中后，会抵消一次击退，快步穿过对方并回身攻击。被远程箭矢命中后，按射手高度和来箭轨迹搭建 2 至 4 格高的木板掩体。")
+        lines.add("木板掩体冷却期间再次中箭，会加速撤退 2 秒。")
     }
     if (definition.sword) lines.add("手持铁剑近战，挥击间隔与僵尸相同，伤害不含铁剑的原版攻击。")
     if (definition.wornArmor && definition.sword) lines.add("一套铁甲提供护甲 ${definition.armor.toInt()}，铁甲和铁剑击杀不掉。")

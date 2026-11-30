@@ -48,16 +48,25 @@ object SummonDefaultTargeting {
         team: String,
         radius: Double,
         self: LivingEntity,
+        redirect: (LivingEntity) -> LivingEntity = { it },
     ): LivingEntity? {
-        val found = world.summons(level).filter { actor ->
-            actor.entity !== self &&
-                Targeting.canSeek(actor.entity) &&
-                Targeting.hostile(team, actor.team) &&
-                origin.distanceTo(actor.entity.position()) <= radius
+        val rangeSq = radius * radius
+        var bestDistance = rangeSq
+        var bestId = Int.MAX_VALUE
+        var best: LivingEntity? = null
+        for ((candidate, candidateTeam) in world.summons(level)) {
+            if (candidate === self || !Targeting.hostile(team, candidateTeam) || !Targeting.canSeek(candidate)) continue
+            val distance = origin.distanceToSqr(candidate.position())
+            if (distance > bestDistance || (distance == bestDistance && candidate.id >= bestId)) continue
+            val target = redirect(candidate)
+            if (target !== candidate &&
+                (target === self || !Targeting.canSeek(target) || origin.distanceToSqr(target.position()) > rangeSq)
+            ) continue
+            bestDistance = distance
+            bestId = candidate.id
+            best = target
         }
-        return found.minWithOrNull(
-            compareBy<ActorTarget> { origin.distanceTo(it.entity.position()) }.thenBy { it.entity.id },
-        )?.entity
+        return best
     }
 
     fun nearestPlayer(

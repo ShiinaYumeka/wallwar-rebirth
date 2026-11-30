@@ -122,14 +122,11 @@ object CrystalFurnaceWork {
     private fun complete(site: SiteCoreBlockEntity, level: ServerLevel) {
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.CRYSTAL_FURNACE_SUCCESS_RATE.lastIndex)
         val rate = MatchRules.CRYSTAL_FURNACE_SUCCESS_RATE[index]
-        val product = if (level.random.nextInt(100) < rate) {
-            ItemStack(Items.DIAMOND, MatchRules.CRYSTAL_FURNACE_SUCCESS_DIAMOND)
-        } else if (level.random.nextBoolean()) {
-            ItemStack(Items.REDSTONE, MatchRules.CRYSTAL_FURNACE_FAIL_REDSTONE)
-        } else {
-            ItemStack(Items.LAPIS_LAZULI, MatchRules.CRYSTAL_FURNACE_FAIL_LAPIS)
+        if (level.random.nextInt(100) < rate) {
+            TeamWarehouses.acceptAll(site.team, ItemStack(Items.DIAMOND, MatchRules.CRYSTAL_FURNACE_SUCCESS_DIAMOND))
         }
-        TeamWarehouses.acceptAll(site.team, product)
+        TeamWarehouses.acceptAll(site.team, ItemStack(Items.REDSTONE, MatchRules.CRYSTAL_FURNACE_REDSTONE))
+        TeamWarehouses.acceptAll(site.team, ItemStack(Items.LAPIS_LAZULI, MatchRules.CRYSTAL_FURNACE_LAPIS))
         clearBatch(site)
         site.setChanged()
     }

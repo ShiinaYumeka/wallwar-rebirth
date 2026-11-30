@@ -87,10 +87,8 @@ object SummonedGear {
             axe.set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
             equip(mob, EquipmentSlot.MAINHAND, axe)
         } else if (definition.usesCrossbow) {
-            val crossbow = ItemStack(Items.CROSSBOW)
-            crossbow.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE)
-            mob.setItemSlot(EquipmentSlot.MAINHAND, crossbow)
-            mob.setDropChance(EquipmentSlot.MAINHAND, 0f)
+            val crossbow = mob.mainHandItem.takeIf { it.`is`(Items.CROSSBOW) } ?: ItemStack(Items.CROSSBOW)
+            equip(mob, EquipmentSlot.MAINHAND, crossbow)
         } else if (definition.bowRange != null && !definition.wornArmor) {
             val bow = ItemStack(Items.BOW)
             bow.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE)

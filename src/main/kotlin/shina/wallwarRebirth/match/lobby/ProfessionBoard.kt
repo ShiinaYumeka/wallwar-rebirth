@@ -21,7 +21,7 @@ class ProfessionBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GEN
 
     private fun paint() {
         fillGlass(this)
-        val slots = (19..25).toList()
+        val slots = (19..25).toList() + (30..32)
         for ((slot, spec) in slots.zip(Classes.specs)) {
             val current = Match.member(viewer.uuid)?.classId == spec.id
             val stack = named(

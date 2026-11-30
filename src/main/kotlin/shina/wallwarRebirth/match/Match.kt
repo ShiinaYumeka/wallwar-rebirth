@@ -10,17 +10,16 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.gamerules.GameRules
-import shina.wallwarRebirth.building.PillagerAura
+import shina.wallwarRebirth.building.SummonedSupportAuras
 import shina.wallwarRebirth.contract.MatchPort
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.profession.Classes
+import shina.wallwarRebirth.profession.SkillCooldownDisplay
 import shina.wallwarRebirth.profession.SkillInventory
 import shina.wallwarRebirth.rules.MatchRules
-import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.util.clearTitle
 import shina.wallwarRebirth.util.showActionBar
 import shina.wallwarRebirth.util.showTitle
-import shina.wallwarRebirth.world.ArenaReset
 import shina.wallwarRebirth.world.MatchWorld
 import java.util.*
 
@@ -43,9 +42,10 @@ object Match : MatchPort {
         var ready: Boolean = false
         var spectating: Boolean = false
         var started: Boolean = false
-        var ironGiven: Boolean = false
+        var kitGiven: Boolean = false
         var respawnAt: Int = 0
         var championFastRespawn: Boolean = false
+        val edgarZombies: MutableSet<UUID> = HashSet()
         var pendingReset: Boolean = false
         var heldItems: List<ItemStack> = emptyList()
         var heldLevel: Int = 0
@@ -53,9 +53,24 @@ object Match : MatchPort {
     }
 
     var phase: Phase = Phase.LOBBY
+        private set
+    internal var resetPending: Boolean = false
+        private set
     var worldReady: Boolean = false
     var testMode: Boolean = false
     var mapSize: Int = MatchRules.MAP_SIZE
+    internal var startingResources = StartingResources()
+
+    internal fun canConfigureStartingResources(): Boolean =
+        phase == Phase.LOBBY && !generating && watchBuildTick < 0
+
+    internal fun configureStartingResources(player: ServerPlayer, resources: StartingResources) {
+        if (!canConfigureStartingResources() || !shina.wallwarRebirth.match.lobby.LobbyTerminal.isLobby(player)) return
+        val updated = resources.withinCapacity()
+        if (startingResources == updated) return
+        startingResources = updated
+        MatchPersistence.save(player.level().server)
+    }
 
     @JvmField
     var terrainSeed: Long = 0
@@ -75,6 +90,16 @@ object Match : MatchPort {
     private val settleAgreed = HashSet<UUID>()
     private val pendingLobby = LinkedHashSet<UUID>()
     internal var server: MinecraftServer? = null
+
+    internal fun restorePhase(savedPhase: Phase, pendingReset: Boolean) {
+        resetPending = pendingReset
+        phase = if (pendingReset) Phase.SETTLE else savedPhase
+    }
+
+    internal fun advancePhase(from: Phase, to: Phase) {
+        check(!resetPending && phase == from)
+        phase = to
+    }
 
     fun attach(current: MinecraftServer) {
         server = current
@@ -97,7 +122,6 @@ object Match : MatchPort {
         }
         val arena = current.getLevel(MatchRules.DIMENSION)
         if (arena != null) {
-            if (ArenaReset.holding()) ArenaReset.forget(arena)
             if (arena.dayTime != MatchRules.DAY_TIME) arena.dayTime = MatchRules.DAY_TIME
             arena.setWeatherParameters(6000, 0, false, false)
         }
@@ -123,13 +147,14 @@ object Match : MatchPort {
         MatchMenu.tick(current)
         CommandInventory.tick(current)
         PlunderBannerInventory.tick(current)
-        PillagerAura.tick()
+        SummonedSupportAuras.tick()
         shina.wallwarRebirth.building.SuperWeaponAim.tick(current)
         shina.wallwarRebirth.building.SuperWeaponSidebar.tick(current)
         if (phase == Phase.SETTLE) tickSettleReset(current)
         if (phase == Phase.FIGHT) {
             SkillInventory.tick(current)
         }
+        SkillCooldownDisplay.tick(current)
     }
 
     override fun isFrozen(level: Level): Boolean = level.dimension() == MatchRules.DIMENSION && phase != Phase.FIGHT
@@ -140,11 +165,7 @@ object Match : MatchPort {
 
     override fun isArena(level: Level): Boolean = level.dimension() == MatchRules.DIMENSION
 
-    fun restricted(player: ServerPlayer): Boolean {
-        if (phase == Phase.FIGHT) return false
-        if (isArena(player.level())) return true
-        return members.containsKey(player.uuid)
-    }
+    fun restricted(player: ServerPlayer): Boolean = frozen(player.level())
 
     fun member(id: UUID): Member? = members[id]
 
@@ -178,7 +199,7 @@ object Match : MatchPort {
             Phase.LOBBY -> player.setGameMode(GameType.ADVENTURE)
             Phase.WATCH -> MatchRoster.teleportThenSpectate(player, team)
             Phase.FIGHT -> {
-                if (!member.ironGiven) MatchRoster.resetVitals(player)
+                if (!member.kitGiven) MatchRoster.resetVitals(player)
                 MatchRoster.enterFight(player, member)
             }
             Phase.SETTLE -> applySettleView(player)
@@ -197,23 +218,21 @@ object Match : MatchPort {
             member.classLocked,
             member.classId,
             member.skillReadyAt,
-            isFight(),
+            isFight() && isGamePlayer(player) && player.isAlive && !player.isSpectator,
             now,
             player,
             stack,
             context,
         ) ?: return net.minecraft.world.InteractionResult.PASS
-        val message = when {
-            cast.message == null -> null
-            Classes.isSwordsman(member.classLocked, member.classId) ->
-                "${cast.message}；${Classes.swordPassiveStatus(member.swordPassiveReadyAt, now)}"
-            else -> cast.message
-        }
-        if (message != null) player.sendSystemMessage(Component.literal(message))
-        if (cast.readyAt != null) {
-            member.skillReadyAt = cast.readyAt
-            Classes.applyEffect(player, member.classId)
-            MatchPersistence.save(player.level().server)
+        when {
+            cast.readyAt != null -> {
+                member.skillReadyAt = cast.readyAt
+                Classes.applyEffect(player, member.classId)
+                SkillCooldownDisplay.used(player, member, now)
+                MatchPersistence.save(player.level().server)
+            }
+            cast.cooldownSeconds > 0 -> SkillCooldownDisplay.warn(player, member, now, cast.cooldownSeconds)
+            cast.message != null -> SkillCooldownDisplay.failed(player, member, now, cast.message)
         }
         return net.minecraft.world.InteractionResult.SUCCESS
     }
@@ -325,12 +344,15 @@ object Match : MatchPort {
     }
 
     fun leaveSpectate(player: ServerPlayer) {
-        members[player.uuid]?.spectating = false
+        val member = members[player.uuid]
+        val teamed = member != null && isTeamed(member)
+        member?.spectating = false
         settleAgreed.remove(player.uuid)
         MatchPersistence.save(player.level().server)
         MatchRoster.sendToLobby(player)
         MatchMenu.give(player)
-        player.sendSystemMessage(Component.literal("已离开旁观"))
+        val text = if (teamed) "已返回大厅" else "已离开旁观"
+        player.sendSystemMessage(Component.literal(text))
     }
 
     fun chooseClass(player: ServerPlayer, classId: String) {
@@ -340,11 +362,7 @@ object Match : MatchPort {
             player.sendSystemMessage(Component.literal("现在不能选择职业"))
             return
         }
-        val member = members[player.uuid]
-        if (member == null || member.team.isEmpty()) {
-            player.sendSystemMessage(Component.literal("先加入队伍"))
-            return
-        }
+        val member = members.getOrPut(player.uuid) { Member(player.uuid) }
         member.classId = chosen
         member.classLocked = true
         member.skillReadyAt = 0
@@ -371,35 +389,14 @@ object Match : MatchPort {
         MatchPersistence.save(player.level().server)
     }
 
-    fun reset(actor: ServerPlayer?) {
-        val current = actor?.level()?.server ?: server ?: return
+    fun reset(actor: ServerPlayer?): Boolean {
+        val current = actor?.level()?.server ?: server ?: return false
         if (actor != null && !Commands.LEVEL_GAMEMASTERS.check(actor.permissions())) {
             actor.sendSystemMessage(Component.literal("只有管理员可以重置"))
-            return
+            return false
         }
-        settleResetAt = -1
-        settleAgreed.clear()
-        testMode = false
-        MatchSurrender.clear()
-        shina.wallwarRebirth.building.CannonCrew.settle(current, false)
-        shina.wallwarRebirth.building.SuperWeaponAim.settle(current)
-        shina.wallwarRebirth.building.QuakeWeapon.clearAll()
-        shina.wallwarRebirth.building.SuperWeaponSidebar.clear(current)
-        val arena = current.getLevel(MatchRules.DIMENSION)
-        pendingLobby.clear()
-        BoundItems.forgetAll()
-        for (player in current.playerList.players.toList()) {
-            if (player.level().dimension() == MatchRules.DIMENSION || members.containsKey(player.uuid)) {
-                MatchRoster.sendToLobby(player)
-            }
-        }
-        MatchRoster.clearScoreboardTeams(current)
-        MatchRoster.discardLooseItems(current)
-        MatchWorld.release(current)
-        if (arena != null && !ArenaReset.wipe(arena)) {
-            actor?.sendSystemMessage(Component.literal("重置地形失败，请看服务器日志"))
-        }
-        phase = Phase.LOBBY
+        val arenaPlayers = current.playerList.players.filter { isArena(it.level()) }
+        restorePhase(Phase.SETTLE, pendingReset = true)
         worldReady = false
         generating = false
         loadDeadline = -1
@@ -408,46 +405,43 @@ object Match : MatchPort {
         readyCountdownSecond = -1
         watchEndsAt = 0
         watchSecond = -1
-        MatchFlow.clearTerrainTitle(current)
-        for (member in members.values) {
-            member.team = ""
-            member.classId = Classes.MINER
-            member.classLocked = true
-            member.skillReadyAt = 0
-            member.swordPassiveReadyAt = 0
-            member.ready = false
-            member.spectating = false
-            member.started = false
-            member.ironGiven = false
-            member.respawnAt = 0
-            member.championFastRespawn = false
-            member.pendingReset = true
-            member.heldItems = emptyList()
-            member.heldLevel = 0
-            member.heldProgress = 0f
+        if (!MatchReset.save(current)) return false
+        settleResetAt = -1
+        settleAgreed.clear()
+        testMode = false
+        pendingLobby.clear()
+        if (!MatchReset.clear(current, members, arenaPlayers)) return false
+        restorePhase(Phase.LOBBY, pendingReset = false)
+        if (!MatchReset.save(current)) {
+            restorePhase(Phase.SETTLE, pendingReset = true)
+            return false
         }
-        for (player in current.playerList.players) {
-            val member = members[player.uuid] ?: continue
-            MatchRoster.applyBodyReset(player, member)
-            player.clearTitle()
+        for (player in arenaPlayers) {
+            player.sendSystemMessage(Component.literal("对局已重置"))
+            MatchRoster.offerMenu(player)
+            if (members.containsKey(player.uuid)) MatchGui.open(player)
         }
-        TeamWarehouses.clear()
-        MatchPersistence.save(current)
-        MatchRoster.broadcast(current, "对局已重置")
-        for (player in MatchRoster.onlineMembers(current)) MatchGui.open(player)
-        for (player in current.playerList.players) MatchRoster.offerMenu(player)
+        return true
     }
 
     fun onJoin(player: ServerPlayer) {
+        val member = members[player.uuid]
+        val arena = isArena(player.level())
+        if (!arena && (phase == Phase.SETTLE || member?.pendingReset == true)) {
+            if (member?.pendingReset == true) {
+                member.pendingReset = false
+                MatchPersistence.save(player.level().server)
+            }
+            return
+        }
         shina.wallwarRebirth.building.CannonCrew.rejoin(player)
         BoundItems.restore(player)
-        val member = members[player.uuid]
         val inThisMatch = inThisMatch(member)
         if (!inThisMatch) {
             val current = player.level().server
             server = current
             if (member != null && MatchRoster.applyBodyReset(player, member)) MatchPersistence.save(current)
-            if (player.level().dimension() != current.overworld().dimension()) {
+            if (arena) {
                 pendingLobby.add(player.uuid)
             } else {
                 MatchRoster.clearArenaRespawn(player)
@@ -474,7 +468,7 @@ object Match : MatchPort {
                         MatchRoster.showRespawnTitle(player, seconds)
                     } else {
                         present.respawnAt = 0
-                        if (!present.ironGiven) MatchRoster.resetVitals(player)
+                        if (!present.kitGiven) MatchRoster.resetVitals(player)
                         MatchRoster.enterFight(player, present)
                     }
                 } else {
@@ -522,6 +516,7 @@ object Match : MatchPort {
     }
 
     fun afterRespawn(player: ServerPlayer) {
+        if (phase == Phase.SETTLE && !isArena(player.level())) return
         BoundItems.restore(player)
         val member = members[player.uuid] ?: return
         member.heldItems = emptyList()
@@ -565,18 +560,18 @@ object Match : MatchPort {
         shina.wallwarRebirth.building.SuperWeaponSidebar.clear(current)
         val winner = if (team == WallwarTeams.RED) WallwarTeams.BLUE else WallwarTeams.RED
         val text = "$winner 获胜"
-        MatchRoster.broadcast(current, text)
         for (member in members.values) {
             member.respawnAt = 0
-            if (member.team == WallwarTeams.RED || member.team == WallwarTeams.BLUE) member.pendingReset = true
+            val online = current.playerList.getPlayer(member.id)
+            if (isTeamed(member) && (online == null || isArena(online.level()))) member.pendingReset = true
         }
         for (player in current.playerList.players) {
+            if (!isArena(player.level())) continue
             val member = members[player.uuid]
             if (member != null) MatchRoster.applyBodyReset(player, member)
+            player.sendSystemMessage(Component.literal(text))
             player.showTitle(Component.literal(text))
-            if (isArena(player.level()) || member != null) {
-                applySettleView(player)
-            }
+            applySettleView(player)
         }
         MatchPersistence.save(current)
     }
@@ -592,29 +587,49 @@ object Match : MatchPort {
             settleAgreed.add(player.uuid)
             true
         }
-        MatchRoster.broadcast(current, settleText(player, agreed))
+        val notice = Component.literal(settleText(player, agreed))
+        for (viewer in current.playerList.players) {
+            if (isArena(viewer.level())) viewer.sendSystemMessage(notice)
+        }
         tickSettleReset(current)
     }
 
     fun settleHint(player: ServerPlayer): String =
         if (player.uuid in settleAgreed) "已同意重置，再点一次取消"
-        else "点击同意重置，达到半数后回到大厅；再点一次取消"
+        else "点击同意重置，场上游戏玩家人数减一同意即重置；再点一次取消"
+
+    @JvmStatic
+    fun canReturnToLobby(player: ServerPlayer): Boolean {
+        if (!isArena(player.level())) return false
+        return when (phase) {
+            Phase.WATCH, Phase.FIGHT -> player.isSpectator && !isGamePlayer(player)
+            Phase.SETTLE -> true
+            Phase.LOBBY -> false
+        }
+    }
+
+    fun isGamePlayer(player: ServerPlayer): Boolean {
+        if (player.level().dimension() != MatchRules.DIMENSION) return false
+        val member = members[player.uuid] ?: return false
+        return isTeamed(member)
+    }
 
     fun needsSettleConsent(player: ServerPlayer): Boolean {
-        return phase == Phase.SETTLE && (inThisMatch(player) || isArena(player.level()))
+        return !resetPending && phase == Phase.SETTLE && isGamePlayer(player)
     }
 
     private fun tickSettleReset(current: MinecraftServer) {
-        if (phase != Phase.SETTLE) return
+        if (phase != Phase.SETTLE || resetPending) return
         val voters = settleVoters(current)
         settleAgreed.retainAll(voters.map { it.uuid }.toSet())
         val done = settleAgreed.size
         val total = voters.size
-        val text = Component.literal("重置同意（$done/$total）")
+        val needed = (total - 1).coerceAtLeast(0)
+        val text = Component.literal("重置同意（$done/$needed）")
         for (player in current.playerList.players) {
             if (needsSettleConsent(player)) player.showActionBar(text)
         }
-        if (voters.isEmpty() || done * 2 >= total) {
+        if (done >= needed) {
             settleResetAt = -1
             reset(null)
         }
@@ -635,6 +650,11 @@ object Match : MatchPort {
     }
 
     private fun applySettleView(player: ServerPlayer) {
+        if (!isArena(player.level())) return
+        if (!isGamePlayer(player) && (player.isSpectator || members[player.uuid]?.spectating == true)) {
+            player.setGameMode(GameType.SPECTATOR)
+            return
+        }
         player.setGameMode(GameType.ADVENTURE)
         val abilities = player.abilities
         abilities.mayfly = true
@@ -647,7 +667,7 @@ object Match : MatchPort {
         member.team == WallwarTeams.RED || member.team == WallwarTeams.BLUE
 
     private fun inThisMatch(member: Member?): Boolean {
-        return !(member == null || phase == Phase.LOBBY) && (isTeamed(member) || member.spectating)
+        return !resetPending && !(member == null || phase == Phase.LOBBY) && (isTeamed(member) || member.spectating)
     }
 
     private fun inThisMatch(player: ServerPlayer): Boolean = inThisMatch(members[player.uuid])
@@ -658,6 +678,7 @@ object Match : MatchPort {
     }
 
     private fun sendIntoSettle(player: ServerPlayer, member: Member) {
+        if (!isArena(player.level())) return
         if (!worldReady) {
             applySettleView(player)
             return
@@ -667,7 +688,6 @@ object Match : MatchPort {
             applySettleView(player)
         } else if (member.spectating) {
             MatchRoster.teleportSpectator(player)
-            applySettleView(player)
         }
     }
 
@@ -678,7 +698,7 @@ object Match : MatchPort {
         for (id in ids) {
             val player = current.playerList.getPlayer(id) ?: continue
             if (inThisMatch(player)) continue
-            if (player.level().dimension() != current.overworld().dimension()) {
+            if (isArena(player.level())) {
                 MatchRoster.sendToLobby(player)
             } else {
                 MatchRoster.clearArenaRespawn(player)

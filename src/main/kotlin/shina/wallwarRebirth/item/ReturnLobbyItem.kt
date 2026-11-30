@@ -14,7 +14,6 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
 import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.rules.MatchRules
 
 class ReturnLobbyItem(
     properties: Properties,
@@ -65,14 +64,7 @@ class ReturnLobbyItem(
         fun isReturn(stack: ItemStack): Boolean = stack.item is ReturnLobbyItem
 
         fun activate(player: ServerPlayer) {
-            if (player.level().dimension() != MatchRules.DIMENSION) return
-            if (Match.phase == Match.Phase.SETTLE) {
-                Match.agreeSettleReset(player)
-                return
-            }
-            val member = Match.member(player.uuid)
-            if (member != null && member.team.isNotEmpty()) return
-            Match.leaveSpectate(player)
+            if (Match.canReturnToLobby(player)) Match.leaveSpectate(player)
         }
     }
 }

@@ -14,12 +14,15 @@ import shina.wallwarRebirth.item.MatchMenuItem
 import shina.wallwarRebirth.item.ModItems
 import shina.wallwarRebirth.item.PortableTerminalItem
 import shina.wallwarRebirth.item.ReturnLobbyItem
+import shina.wallwarRebirth.item.SettleResetItem
 import shina.wallwarRebirth.item.SwitchTeamItem
 import shina.wallwarRebirth.rules.MatchRules
 
 object MatchMenu {
     fun tick(server: MinecraftServer) {
-        for (player in server.playerList.players) give(player)
+        for (player in server.playerList.players) {
+            if (Match.phase != Match.Phase.SETTLE || Match.isArena(player.level())) give(player)
+        }
     }
 
     fun give(player: ServerPlayer) {
@@ -32,17 +35,19 @@ object MatchMenu {
         reconcile(player, { PortableTerminalItem.isTerminal(it) }, !lobby) {
             named(ModItems.TERMINAL, "局内终端", "右键打开局内终端")
         }
-        val settle = !lobby && Match.phase == Match.Phase.SETTLE && Match.needsSettleConsent(player)
-        reconcile(player, { ReturnLobbyItem.isReturn(it) }, settle || (!lobby && !teamed)) {
-            if (settle) named(ModItems.RETURN_LOBBY, "返回大厅", Match.settleHint(player))
-            else named(ModItems.RETURN_LOBBY, "返回大厅", "点击返回大厅，对局继续进行")
+        val wantReturn = Match.canReturnToLobby(player)
+        reconcile(player, { ReturnLobbyItem.isReturn(it) }, wantReturn) {
+            named(ModItems.RETURN_LOBBY, "返回大厅", "打开背包并点击返回大厅，对局继续进行")
         }
-        if (settle || (!lobby && !teamed)) {
-            retitle(player, { ReturnLobbyItem.isReturn(it) }, if (settle) {
-                named(ModItems.RETURN_LOBBY, "返回大厅", Match.settleHint(player))
-            } else {
-                named(ModItems.RETURN_LOBBY, "返回大厅", "点击返回大厅，对局继续进行")
-            })
+        if (wantReturn) {
+            retitle(player, { ReturnLobbyItem.isReturn(it) }, named(ModItems.RETURN_LOBBY, "返回大厅", "打开背包并点击返回大厅，对局继续进行"))
+        }
+        val wantReset = !lobby && Match.needsSettleConsent(player)
+        reconcile(player, { SettleResetItem.isReset(it) }, wantReset) {
+            named(ModItems.SETTLE_RESET, "重置对局", Match.settleHint(player))
+        }
+        if (wantReset) {
+            retitle(player, { SettleResetItem.isReset(it) }, named(ModItems.SETTLE_RESET, "重置对局", Match.settleHint(player)))
         }
         reconcile(player, { SwitchTeamItem.isSwitch(it) }, Match.testMode && teamed) {
             named(ModItems.SWITCH_TEAM, "换队伍", "右键切换到另一队")
@@ -53,7 +58,7 @@ object MatchMenu {
     fun isBound(stack: ItemStack): Boolean = BoundItems.isBound(stack)
 
     fun stripOnDeath(player: Player) {
-        takeMatching(player) { ReturnLobbyItem.isReturn(it) }
+        takeMatching(player) { ReturnLobbyItem.isReturn(it) || SettleResetItem.isReset(it) }
     }
 
     private fun reconcile(

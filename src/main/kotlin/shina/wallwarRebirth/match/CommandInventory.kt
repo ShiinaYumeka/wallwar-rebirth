@@ -11,7 +11,9 @@ import shina.wallwarRebirth.item.CommandItem
 
 object CommandInventory {
     fun tick(server: MinecraftServer) {
-        for (player in server.playerList.players) offer(player)
+        for (player in server.playerList.players) {
+            if (Match.phase != Match.Phase.SETTLE || Match.isArena(player.level())) offer(player)
+        }
     }
 
     fun offer(player: ServerPlayer) {

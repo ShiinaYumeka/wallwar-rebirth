@@ -2,7 +2,6 @@ package shina.wallwarRebirth.mixin;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.TntBlock;
@@ -35,19 +34,6 @@ public class TntBlockMixin {
         }
     }
 
-    @Inject(method = "neighborChanged", at = @At("HEAD"), cancellable = true)
-    private void wallwar$protectNeighborTnt(
-        BlockState state,
-        Level level,
-        BlockPos pos,
-        net.minecraft.world.level.block.Block neighbor,
-        net.minecraft.world.level.redstone.Orientation orientation,
-        boolean moved,
-        CallbackInfo ci
-    ) {
-        if (FarmlandWork.isProtected(level, pos)) ci.cancel();
-    }
-
     @Inject(method = "wasExploded", at = @At("HEAD"), cancellable = true)
     private void wallwar$protectExplodedTnt(
         ServerLevel level,
@@ -56,17 +42,6 @@ public class TntBlockMixin {
         CallbackInfo ci
     ) {
         if (FarmlandWork.isProtected(level, pos)) ci.cancel();
-    }
-
-    @Inject(method = "onProjectileHit", at = @At("HEAD"), cancellable = true)
-    private void wallwar$protectProjectileTnt(
-        Level level,
-        BlockState state,
-        net.minecraft.world.phys.BlockHitResult hit,
-        Projectile projectile,
-        CallbackInfo ci
-    ) {
-        if (FarmlandWork.isProtected(level, hit.getBlockPos())) ci.cancel();
     }
 
     @Inject(
@@ -82,7 +57,6 @@ public class TntBlockMixin {
     ) {
         if (FarmlandWork.isProtected(level, pos)) {
             cir.setReturnValue(false);
-            cir.cancel();
         }
     }
 }

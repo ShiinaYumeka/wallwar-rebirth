@@ -15,6 +15,7 @@ import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.copy.DescriptionStyle
 import shina.wallwarRebirth.copy.GameCopy
 import shina.wallwarRebirth.item.core.PolymerInteractionType
+import shina.wallwarRebirth.profession.Classes
 
 object ModItems {
     @JvmField
@@ -81,10 +82,19 @@ object ModItems {
     val SKILL_CONQUEROR: Item = skill("skill_suppress", "镇压", Items.IRON_AXE, "镇压：对面向 4 格内的敌方防御建筑核心造成 8 点伤害（冷却：90s）")
 
     @JvmField
-    val SKILL_CHAMPION: Item = skill("skill_crown", "加冕", Items.GOLDEN_APPLE, "加冕：回满饱食度；穿着整套钻石护甲时额外回满饱和度并清除所有状态效果（冷却：90s）")
+    val SKILL_CHAMPION: Item = professionSkill("skill_crown", "加冕", Classes.CHAMPION)
 
     @JvmField
     val SKILL_COMMANDER: Item = skill("skill_dispatch", "调度", Items.GOAT_HORN, "调度：若这座兵营当前满血，则回收并可以重新放置（冷却：30s)")
+
+    @JvmField
+    val SKILL_EDGAR: Item = professionSkill("skill_zombie_reinforcements", "僵尸援军", Classes.EDGAR)
+
+    @JvmField
+    val SKILL_FARMER: Item = professionSkill("skill_ripen", "催熟", Classes.FARMER)
+
+    @JvmField
+    val SKILL_CARPENTER: Item = professionSkill("skill_relocate_crossbow", "拆装", Classes.CARPENTER)
 
     @JvmField
     val TERMINAL: Item = register("portable_terminal") { properties ->
@@ -180,12 +190,32 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("点击返回大厅，对局继续进行").withStyle { style ->
+                        Component.literal("打开背包并点击返回大厅，对局继续进行").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
                     )),
                 ),
             polymerItem = Items.OAK_DOOR,
+        )
+    }
+
+    @JvmField
+    val SETTLE_RESET: Item = register("settle_reset") { properties ->
+        SettleResetItem(
+            properties = properties.stacksTo(1)
+                .component(
+                    DataComponents.CUSTOM_NAME,
+                    Component.literal("重置对局").withStyle { style -> style.withItalic(false).withColor(ChatFormatting.WHITE) },
+                )
+                .component(
+                    DataComponents.LORE,
+                    ItemLore(listOf(
+                        Component.literal("点击同意重置，场上游戏玩家人数减一同意即重置；再点一次取消").withStyle { style ->
+                            style.withItalic(false).withColor(ChatFormatting.GRAY)
+                        },
+                    )),
+                ),
+            polymerItem = Items.BARRIER,
         )
     }
 
@@ -288,6 +318,9 @@ object ModItems {
         SKILL_CONQUEROR
         SKILL_CHAMPION
         SKILL_COMMANDER
+        SKILL_EDGAR
+        SKILL_FARMER
+        SKILL_CARPENTER
         REINFORCE
         REINFORCE_TWO
         DIFFUSION
@@ -296,6 +329,7 @@ object ModItems {
         PLUNDER_BANNER
         SWITCH_TEAM
         RETURN_LOBBY
+        SETTLE_RESET
         EGG_ZOMBIE
         EGG_SKELETON
         EGG_GOLEM
@@ -326,6 +360,11 @@ object ModItems {
         CORE_GUIDED_CANNON
         CORE_TELEPORT_SPIRE
         CORE_QUAKE
+    }
+
+    private fun professionSkill(path: String, name: String, classId: String): Item {
+        val spec = Classes.spec(classId)
+        return skill(path, name, spec.icon, spec.active, polymerItem = Items.PAPER)
     }
 
     private fun skill(

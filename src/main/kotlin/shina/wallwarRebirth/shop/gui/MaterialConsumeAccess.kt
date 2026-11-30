@@ -109,7 +109,8 @@ interface MaterialConsumeAccess {
             }
 
             val remaining = amount - deductedFromPlayer
-            if (remaining > 0 && playerTeam != null && considerTeamRepo) {
+            if (remaining > 0) {
+                if (playerTeam == null || !considerTeamRepo) return DeductResult.InsufficientMaterials
                 val repository = TeamStores.find(player, playerTeam)
                     ?: return DeductResult.InsufficientMaterials
                 if (!repository.deductMaterial(material, remaining)) {
@@ -126,32 +127,33 @@ interface MaterialConsumeAccess {
             fromTeamRepoInvalid = fromTeamRepoInvalid.toMap(),
         )
 
-        if (teamRepoUsed.isNotEmpty()) {
-            val shopLines = teamRepoUsed.map { (material, amount) -> material.representativeStack to amount }
-            val materialListSuffix = shopMaterialSuffix(shopLines)
-            val yellowLineStyle = Style.EMPTY.withColor(ChatFormatting.YELLOW).withItalic(false)
-            player.playNotifySound(SoundEvents.CHEST_OPEN, SoundSource.PLAYERS, 1.3f, 1f)
-
-            val level = player.level()
-            val server = level.server
-            player.team?.players.orEmpty().asSequence()
-                .mapNotNull { server.playerList.getPlayerByName(it) }
-                .filter {
-                    it != player && it.level() == level && PlayerShopSettings.of(it).teamRepoNotifyMode.receivesWithdraw()
-                }
-                .forEach { teammate ->
-                    teammate.sendSystemMessage(
-                        component {
-                            empty()
-                            raw(ItemTextComponents.actorDisplayNameWithEntityHover(player))
-                            text(" 使用了团队材料") provide yellowLineStyle
-                            raw(materialListSuffix)
-                        }
-                    )
-                }
-            return DeductResult.Success(materialListSuffix, breakdown)
+        val suffix = if (teamRepoUsed.isEmpty()) null else {
+            shopMaterialSuffix(teamRepoUsed.map { (material, amount) -> material.representativeStack to amount })
         }
-        return DeductResult.Success(null, breakdown)
+        return DeductResult.Success(suffix, breakdown)
+    }
+
+    fun announceTeamDeduction(result: DeductResult.Success) {
+        val materialListSuffix = result.teamRepoSuffix ?: return
+        val player = getPlayer()
+        val level = player.level()
+        val yellowLineStyle = Style.EMPTY.withColor(ChatFormatting.YELLOW).withItalic(false)
+        player.playNotifySound(SoundEvents.CHEST_OPEN, SoundSource.PLAYERS, 1.3f, 1f)
+        player.team?.players.orEmpty().asSequence()
+            .mapNotNull { level.server.playerList.getPlayerByName(it) }
+            .filter {
+                it != player && it.level() == level && PlayerShopSettings.of(it).teamRepoNotifyMode.receivesWithdraw()
+            }
+            .forEach { teammate ->
+                teammate.sendSystemMessage(
+                    component {
+                        empty()
+                        raw(ItemTextComponents.actorDisplayNameWithEntityHover(player))
+                        text(" 使用了团队材料") provide yellowLineStyle
+                        raw(materialListSuffix)
+                    },
+                )
+            }
     }
 
     fun notifyNotEnoughMaterial(costs: Map<Identifier, Int>) {

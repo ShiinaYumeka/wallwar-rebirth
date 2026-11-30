@@ -12,6 +12,7 @@ import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.monster.MonsterDefinition
 import shina.wallwarRebirth.monster.Monsters
 import shina.wallwarRebirth.monster.Summoning
+import shina.wallwarRebirth.monster.SummonedZombie
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.max
@@ -43,6 +44,15 @@ private fun producerOf(site: SiteCoreBlockEntity): Producer? = when (site.buildi
 }
 
 object BarracksWork {
+    fun productionTicks(site: SiteCoreBlockEntity, definition: MonsterDefinition): Int {
+        val base = if (enhances(site, definition)) MatchRules.EDGAR_ZOMBIE_PRODUCTION_TICKS else definition.baseProductionTicks
+        val interval = definition.productionTicks(site.buildingLevel, base)
+        return if (site.buildingId == Buildings.PILLAGER.id && site.holding) (interval * 3 + 1) / 2 else interval
+    }
+
+    fun enhances(site: SiteCoreBlockEntity, definition: MonsterDefinition): Boolean =
+        site.edgarBarracks && site.buildingId == Buildings.BARRACKS.id && definition.id == Monsters.ZOMBIE.id
+
     fun tick(site: SiteCoreBlockEntity, level: ServerLevel) {
         val producer = producerOf(site) ?: return
         val current = Monsters.byId(site.producedMonster)
@@ -72,7 +82,7 @@ object BarracksWork {
         val costs = definition.cost.map { ItemAmount(it.item, it.count, it.name) }
         val warehouse = TeamWarehouses.of(site.team)
         if (!InventoryCosts.hasAll(site.barracksMaterials, warehouse, costs)) return
-        val interval = definition.productionTicks(site.buildingLevel)
+        val interval = productionTicks(site, definition)
         site.actionAge = IntervalGate.advance(site.actionAge, interval, counting = true)
         if (!IntervalGate.due(site.actionAge, interval)) return
         val count = definition.batch.coerceAtLeast(1)
@@ -217,6 +227,9 @@ object BarracksWork {
             swift = producer?.applySwift == true && !site.reinforce.isEmpty,
             home = if (producer?.bindHome == true) site.blockPos.immutable() else null,
         ) ?: return null
+        if (mob is SummonedZombie && enhances(site, definition)) {
+            mob.buildingDamageBonus = MatchRules.EDGAR_ZOMBIE_BUILDING_BONUS
+        }
         if (producer?.plated == true && !site.reinforce.isEmpty) {
             mob.getAttribute(Attributes.ARMOR)?.baseValue = MatchRules.PILLAGER_REINFORCE_ARMOR
         }

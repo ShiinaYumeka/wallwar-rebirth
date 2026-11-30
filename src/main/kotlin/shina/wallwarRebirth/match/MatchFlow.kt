@@ -5,7 +5,6 @@ import net.minecraft.server.MinecraftServer
 import shina.wallwarRebirth.building.CannonCrew
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.rules.MatchRules
-import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.util.clearTitle
 import shina.wallwarRebirth.util.showActionBar
 import shina.wallwarRebirth.util.showTitle
@@ -145,7 +144,7 @@ object MatchFlow {
         Match.redSpawn = built.redSpawn
         Match.blueSpawn = built.blueSpawn
         Match.worldReady = true
-        Match.phase = Match.Phase.WATCH
+        Match.advancePhase(Match.Phase.LOBBY, Match.Phase.WATCH)
         Match.watchEndsAt = current.tickCount + MatchRules.WATCH_TICKS
         Match.watchSecond = -1
         for (member in Match.members.values) member.started = false
@@ -154,13 +153,10 @@ object MatchFlow {
             val member = Match.members[player.uuid] ?: continue
             if (member.team == WallwarTeams.RED || member.team == WallwarTeams.BLUE) {
                 MatchRoster.teleportThenSpectate(player, member.team)
-            } else if (member.spectating) {
-                MatchRoster.teleportSpectator(player)
-            } else {
-                continue
+                player.closeContainer()
             }
-            player.closeContainer()
         }
+        admitWaitingSpectators(current)
         showWatchRemaining(current, MatchRules.WATCH_TICKS)
         MatchRoster.broadcast(current, "地图已准备好")
         MatchWorld.release(current)
@@ -182,12 +178,25 @@ object MatchFlow {
         for (player in MatchRoster.onlineMembers(current)) MatchGui.open(player)
     }
 
+    internal fun admitWaitingSpectators(current: MinecraftServer) {
+        if (!Match.worldReady) return
+        for (player in current.playerList.players) {
+            val member = Match.members[player.uuid] ?: continue
+            if (!member.spectating) continue
+            if (member.team == WallwarTeams.RED || member.team == WallwarTeams.BLUE) continue
+            if (Match.isArena(player.level())) continue
+            MatchRoster.teleportSpectator(player)
+            MatchMenu.give(player)
+            player.closeContainer()
+        }
+    }
+
     internal fun beginFight(current: MinecraftServer) {
         if (Match.phase != Match.Phase.WATCH) return
         Match.watchEndsAt = 0
         Match.watchSecond = -1
-        Match.phase = Match.Phase.FIGHT
-        TeamWarehouses.clear()
+        Match.advancePhase(Match.Phase.WATCH, Match.Phase.FIGHT)
+        Match.startingResources.stockWarehouses()
         for ((player, member) in MatchRoster.onlineTeam(current, WallwarTeams.RED) + MatchRoster.onlineTeam(current, WallwarTeams.BLUE)) {
             member.classLocked = true
             member.respawnAt = 0
@@ -195,8 +204,7 @@ object MatchFlow {
             player.clearTitle()
             MatchRoster.enterFight(player, member)
         }
-        MatchRoster.giveStartIngots(current, WallwarTeams.RED)
-        MatchRoster.giveStartIngots(current, WallwarTeams.BLUE)
+        admitWaitingSpectators(current)
         MatchRoster.broadcast(current, "战斗开始")
         MatchPersistence.save(current)
     }
