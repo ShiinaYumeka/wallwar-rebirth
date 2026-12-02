@@ -23,6 +23,7 @@ object SummonDefaultTargeting {
     ): CoreTarget? {
         val choices = world.cores(level).filter { core ->
             core.health > 0 &&
+                core.summonTargetable &&
                 core.buildingId.isNotEmpty() &&
                 core.pos !in ignore &&
                 !Buildings.neutral(core.buildingId) &&

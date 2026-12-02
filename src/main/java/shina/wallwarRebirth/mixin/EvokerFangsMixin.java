@@ -14,6 +14,7 @@ import shina.wallwarRebirth.monster.SummonedUnit;
 import shina.wallwarRebirth.rules.MatchRules;
 import shina.wallwarRebirth.targeting.Targeting;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(EvokerFangs.class)
 public class EvokerFangsMixin {
     @Inject(method = "dealDamageTo", at = @At("HEAD"), cancellable = true)

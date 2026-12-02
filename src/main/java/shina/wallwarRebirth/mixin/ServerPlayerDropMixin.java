@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shina.wallwarRebirth.match.MatchMenu;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(ServerPlayer.class)
 public class ServerPlayerDropMixin {
     @Inject(method = "drop(Z)V", at = @At("HEAD"), cancellable = true)

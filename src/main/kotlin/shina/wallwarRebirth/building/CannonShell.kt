@@ -57,6 +57,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
     private var flightTicks = 0
     private var guided = false
     private var climbing = false
+    private var flightStartY = Double.NaN
     private var targetX = 0.5
     private var targetY = Double.NaN
     private var targetZ = 0.5
@@ -82,6 +83,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         leftCore = false
         guided = false
         climbing = false
+        flightStartY = Double.NaN
         fuse = FUSE_HOLD
         snapTo(origin.x, origin.y, origin.z, 0f, 0f)
         deltaMovement = motion
@@ -125,25 +127,22 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
     private fun tickGuided(level: ServerLevel) {
         fuse = FUSE_HOLD
         flightTicks++
+        if (!flightStartY.isFinite()) flightStartY = y
         if (climbing) {
-            val speed = MatchRules.GUIDED_CANNON_SPEED
             val from = position()
-            val nextY = y + speed
-            if (nextY >= level.maxY) {
-                SuperWeaponParticles.trail(level, from, Vec3(x, level.maxY.toDouble(), z), descending = false, flightTicks)
-                climbing = false
-                setPos(targetX, level.maxY.toDouble(), targetZ)
-                setDeltaMovement(0.0, -speed, 0.0)
-                showFallingWarning(level)
-                return
-            }
-            setDeltaMovement(0.0, speed, 0.0)
+            val top = minOf(flightStartY + MatchRules.GUIDED_CANNON_RISE_HEIGHT, level.maxY + 1.0)
+            val nextY = minOf(y + MatchRules.GUIDED_CANNON_RISE_SPEED, top)
             setPos(x, nextY, z)
             SuperWeaponParticles.trail(level, from, position(), descending = false, flightTicks)
+            if (nextY >= top) {
+                beginGuidedDescent(level)
+            } else {
+                setDeltaMovement(0.0, MatchRules.GUIDED_CANNON_RISE_SPEED, 0.0)
+            }
             return
         }
-        if (flightTicks % 2 == 0) showFallingWarning(level)
-        val velocity = deltaMovement
+        if (flightTicks % 5 == 0) showFallingWarning(level)
+        val velocity = Vec3(0.0, -MatchRules.GUIDED_CANNON_FALL_SPEED, 0.0)
         val from = position()
         val hit = firstSolid(level, from, velocity)
         if (hit != null) {
@@ -160,12 +159,24 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         if (next.y < level.minY - 16 || flightTicks > MAX_FLIGHT_TICKS) discard()
     }
 
+    private fun beginGuidedDescent(level: ServerLevel) {
+        climbing = false
+        // Account for any new structure in the target column before spawning above it.
+        val surface = targetSurface(level)
+        targetY = if (targetY.isFinite()) maxOf(targetY, surface) else surface
+        flightStartY = minOf(targetY + MatchRules.GUIDED_CANNON_DROP_HEIGHT, level.maxY + 1.0)
+        setPos(targetX, flightStartY, targetZ)
+        setDeltaMovement(0.0, -MatchRules.GUIDED_CANNON_FALL_SPEED, 0.0)
+        showFallingWarning(level)
+    }
+
+    private fun targetSurface(level: ServerLevel): Double =
+        level.getHeight(Heightmap.Types.MOTION_BLOCKING, floor(targetX).toInt(), floor(targetZ).toInt()) + 0.2
+
     private fun showFallingWarning(level: ServerLevel) {
-        if (!targetY.isFinite()) {
-            targetY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, floor(targetX).toInt(), floor(targetZ).toInt()) + 0.2
-        }
-        val span = (level.maxY - targetY).coerceAtLeast(1.0)
-        val progress = ((level.maxY - y) / span).coerceIn(0.0, 1.0)
+        if (!targetY.isFinite()) targetY = targetSurface(level)
+        val span = (flightStartY - targetY).coerceAtLeast(1.0)
+        val progress = ((flightStartY - y) / span).coerceIn(0.0, 1.0)
         SuperWeaponParticles.fallingWarning(level, Vec3(targetX, targetY, targetZ), progress)
     }
 
@@ -335,7 +346,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             if (norm > 1.0) continue
             val seen = ServerExplosion.getSeenPercent(center, living).toDouble()
             val open = (1.0 - norm) * seen
-            val damageFactor = if (guided) 1.0 - norm else open
+            val damageFactor = if (guided || living is ServerPlayer) 1.0 - norm else open
             if (damageFactor > 0.0) {
                 val raw = centerDamage * (damageFactor * damageFactor + damageFactor) / 2.0
                 if (raw > 0.0) {
@@ -356,6 +367,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         for (site in SiteCores.all()) {
             if (site.level !== level || site.isRemoved || site.health <= 0 || site.buildingId.isEmpty()) continue
             if (!thrown && site.blockPos == corePos) continue
+            if (thrown && site.buildingId == Buildings.BASE.id) continue
             if (cannonTeam == site.team) continue
             val box = coreBox(level, site.blockPos)
             if (distanceToBox(center, box) > powerRadius) continue
@@ -405,6 +417,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         output.putInt("FlightTicks", flightTicks)
         output.putBoolean("Guided", guided)
         output.putBoolean("Climbing", climbing)
+        if (flightStartY.isFinite()) output.putDouble("FlightStartY", flightStartY)
         output.putDouble("TargetX", targetX)
         if (targetY.isFinite()) output.putDouble("TargetY", targetY)
         output.putDouble("TargetZ", targetZ)
@@ -429,6 +442,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         flightTicks = input.getIntOr("FlightTicks", 0)
         guided = input.getBooleanOr("Guided", false)
         climbing = input.getBooleanOr("Climbing", false)
+        flightStartY = input.getDoubleOr("FlightStartY", Double.NaN)
         targetX = input.getDoubleOr("TargetX", 0.5)
         targetY = input.getDoubleOr("TargetY", Double.NaN)
         targetZ = input.getDoubleOr("TargetZ", 0.5)
@@ -480,11 +494,12 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
                 centerDamage = MatchRules.GUIDED_CANNON_CENTER_DAMAGE,
                 powerRadius = MatchRules.GUIDED_CANNON_POWER,
                 falloff = MatchRules.GUIDED_CANNON_FALLOFF,
-                motion = Vec3(0.0, MatchRules.GUIDED_CANNON_SPEED, 0.0),
+                motion = Vec3(0.0, MatchRules.GUIDED_CANNON_RISE_SPEED, 0.0),
                 origin = origin,
             )
             shell.guided = true
             shell.climbing = true
+            shell.flightStartY = origin.y
             shell.targetX = surface.x + 0.5
             shell.targetY = surface.y + 1.2
             shell.targetZ = surface.z + 0.5
@@ -514,13 +529,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         }
 
         fun launchThrown(level: ServerLevel, player: ServerPlayer, team: String) {
-            val shell = CannonShell(ModMonsters.CANNON_SHELL, level)
-            shell.thrown = true
-            shell.cannonTeam = team
-            shell.corePos = BlockPos.ZERO
-            shell.centerDamage = MatchRules.CANNON_CENTER_DAMAGE[1]
-            shell.powerRadius = MatchRules.CANNON_POWER
-            shell.falloff = MatchRules.CANNON_FALLOFF
+            val shell = thrownShell(level, team)
             val look = player.lookAngle
             val origin = player.eyePosition.add(look.scale(0.4))
             shell.snapTo(origin.x, origin.y, origin.z, player.yRot, player.xRot)
@@ -528,6 +537,21 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             shell.fuse = MatchRules.SHOP_TNT_FUSE_TICKS
             level.addFreshEntity(shell)
             level.playSound(null, player.blockPosition(), SoundEvents.TNT_PRIMED, SoundSource.PLAYERS, 1f, 1f)
+        }
+
+        internal fun detonateThrownAt(level: ServerLevel, team: String, center: Vec3) {
+            val shell = thrownShell(level, team)
+            shell.setPos(center.x, center.y, center.z)
+            shell.detonate(level, center)
+        }
+
+        private fun thrownShell(level: ServerLevel, team: String): CannonShell = CannonShell(ModMonsters.CANNON_SHELL, level).apply {
+            thrown = true
+            cannonTeam = team
+            corePos = BlockPos.ZERO
+            centerDamage = MatchRules.CANNON_CENTER_DAMAGE[1]
+            powerRadius = MatchRules.CANNON_POWER
+            falloff = MatchRules.CANNON_FALLOFF
         }
 
         fun launch(level: ServerLevel, site: SiteCoreBlockEntity, aim: Vec3, centerDamage: Double, wide: Boolean) {

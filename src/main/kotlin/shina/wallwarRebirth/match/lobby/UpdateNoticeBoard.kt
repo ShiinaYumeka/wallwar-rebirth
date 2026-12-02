@@ -49,7 +49,7 @@ class UpdateNoticeBoard(
         setSlot(
             45,
             GuiElement(
-                named(Items.BOOKSHELF, "历次更新公告", ChatFormatting.YELLOW, listOf("按版本从新到旧查看。")),
+                named(Items.BOOKSHELF, "历次更新公告", ChatFormatting.YELLOW),
             ) { _, click, _, _ ->
                 if (!click.isLeft || click.shift) return@GuiElement
                 close()
@@ -60,7 +60,7 @@ class UpdateNoticeBoard(
             setSlot(
                 50,
                 GuiElement(
-                    named(Items.ARROW, "下一页", ChatFormatting.WHITE, listOf("第${index + 1}/${pages.size}页，左键循环切换。")),
+                    named(Items.ARROW, "下一页", ChatFormatting.WHITE, listOf("第 ${index + 1}/${pages.size} 页")),
                 ) { _, click, _, _ ->
                     if (!click.isLeft || click.shift) return@GuiElement
                     close()
@@ -84,7 +84,7 @@ class UpdateHistoryBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.
             setSlot(
                 slot,
                 GuiElement(
-                    named(notice.icon, notice.title, ChatFormatting.WHITE, listOf("左键打开。")),
+                    named(notice.icon, notice.title, ChatFormatting.WHITE),
                 ) { _, click, _, _ ->
                     if (!click.isLeft || click.shift) return@GuiElement
                     close()

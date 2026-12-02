@@ -1,7 +1,6 @@
 package shina.wallwarRebirth.building
 
 import net.minecraft.ChatFormatting
-import shina.wallwarRebirth.profession.Classes
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.core.component.DataComponents
@@ -18,8 +17,10 @@ import net.minecraft.tags.ItemTags
 import net.minecraft.world.Containers
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Item
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.level.BlockGetter
@@ -30,6 +31,7 @@ import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
+import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.util.showActionBar
@@ -37,6 +39,8 @@ import java.util.UUID
 import kotlin.math.ceil
 
 object FarmlandWork {
+    private const val FARMER_MAX_SPEED_BONUS = 0.75
+    private const val FARMER_HALF_BONUS_TOOL_SPEED = 8.0
     private class PlayerHarvest(
         val player: ServerPlayer,
         val level: ServerLevel,
@@ -95,7 +99,9 @@ object FarmlandWork {
         if (site.buildingId != Buildings.FARMLAND.id) return
         ensureRealParts(site, level)
         site.actionAge++
-        if (site.actionAge < MatchRules.FARMLAND_WHEAT_TICKS) return
+        val seconds = MatchRules.FARMLAND_GROWTH_SECONDS.getOrElse(site.buildingLevel - 1) { MatchRules.FARMLAND_GROWTH_SECONDS.first() }
+        val interval = seconds * MatchRules.TICKS_PER_SECOND
+        if (site.actionAge < interval) return
         site.actionAge = 0
         grow(site, level)
         site.setChanged()
@@ -127,6 +133,7 @@ object FarmlandWork {
         return SiteCores.all()
             .filter { core ->
                 liveFarmland(core, level, team) &&
+                    !seeker.workSiteDeferred(core.blockPos) &&
                     !worked(core, level) &&
                     !claimed(level, core.blockPos, seeker) &&
                     nearestSeeker(level, team, core) === seeker
@@ -138,10 +145,15 @@ object FarmlandWork {
             )
     }
 
-    fun nearestFriendly(level: ServerLevel, team: String, origin: Vec3): SiteCoreBlockEntity? {
+    fun nearestFriendly(
+        level: ServerLevel,
+        team: String,
+        origin: Vec3,
+        accept: (BlockPos) -> Boolean = { true },
+    ): SiteCoreBlockEntity? {
         if (team.isEmpty()) return null
         return SiteCores.all()
-            .filter { core -> liveFarmland(core, level, team) }
+            .filter { core -> liveFarmland(core, level, team) && accept(core.blockPos) }
             .minWithOrNull(
                 compareBy<SiteCoreBlockEntity> { Relay.bucket(origin.distanceTo(Vec3.atCenterOf(it.blockPos))) }
                     .thenBy { it.health }
@@ -154,12 +166,26 @@ object FarmlandWork {
         return if (liveFarmland(site, level, team)) site else null
     }
 
-    fun nearestWheat(level: ServerLevel, team: String, origin: Vec3, range: Double? = null): WheatPlot? {
+    fun matureWheat(level: ServerLevel, team: String, pos: BlockPos): WheatPlot? {
+        val core = owner(level, pos) ?: return null
+        if (!liveFarmland(core, level, team)) return null
+        val crop = cropOf(level, pos)?.takeIf { it.mature } ?: return null
+        return WheatPlot(core, pos, crop.state, crop.block)
+    }
+
+    fun nearestWheat(
+        level: ServerLevel,
+        team: String,
+        origin: Vec3,
+        range: Double? = null,
+        accept: (BlockPos) -> Boolean = { true },
+    ): WheatPlot? {
         var best: WheatPlot? = null
         var bestDist = Double.POSITIVE_INFINITY
         for (core in SiteCores.all()) {
             if (!liveFarmland(core, level, team)) continue
             for (pos in core.partPositions) {
+                if (!accept(pos)) continue
                 val crop = cropOf(level, pos) ?: continue
                 if (!crop.mature) continue
                 val dist = origin.distanceTo(Vec3.atCenterOf(pos))
@@ -187,7 +213,7 @@ object FarmlandWork {
         ) return true
         val speed = hoeSpeed(player)
         if (!speed.isFinite() || speed <= 0f) return false
-        val duration = ceil(FARMLAND_HARDNESS / speed).toInt().coerceAtLeast(1)
+        val duration = ceil(MatchRules.PLAYER_HARVEST_BASE_TICKS / speed).toInt().coerceAtLeast(1)
         val plot = WheatPlot(site, pos.immutable(), crop.state, crop.block)
         val job = PlayerHarvest(player, level, plot, hoe.copy(), duration)
         playerHarvests[player.uuid] = job
@@ -221,10 +247,11 @@ object FarmlandWork {
             if (job.elapsedTicks >= job.totalTicks) {
                 jobs.remove()
                 if (harvest(level, job.plot)) {
+                    val base = if (Classes.hasProfession(player, Classes.FARMER)) {
+                        MatchRules.FARMER_HARVEST_WHEAT_SEEDS
+                    } else MatchRules.PLAYER_HARVEST_WHEAT_SEEDS
+                    dropYield(level, pos, Items.WHEAT_SEEDS, fortuneYield(player, job.hoe, base))
                     player.mainHandItem.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
-                    val bonus = Classes.hasProfession(player, Classes.FARMER) &&
-                        level.random.nextFloat() < MatchRules.FARMER_EXTRA_WHEAT_CHANCE
-                    Block.popResource(level, pos, ItemStack(Items.WHEAT, if (bonus) 2 else 1))
                     showHarvestProgress(job)
                 }
             } else if (job.elapsedTicks % 2 == 0) {
@@ -255,6 +282,40 @@ object FarmlandWork {
         level.levelEvent(null, LevelEvent.PARTICLES_DESTROY_BLOCK, plot.pos, Block.getId(crop.state))
         level.playSound(null, plot.pos, SoundEvents.CROP_BREAK, SoundSource.BLOCKS, 1f, 1f)
         return true
+    }
+
+    internal fun harvestForFarmer(level: ServerLevel, plot: WheatPlot, farmer: SummonedVillager): Boolean {
+        if (!harvest(level, plot)) return false
+        val hoe = farmer.mainHandItem.takeIf { it.`is`(ItemTags.HOES) }
+        val speed = hoe?.let { hoeToolSpeed(farmer, it) } ?: 1f
+        val amount = hoe?.let { fortuneYield(farmer, it, 1) } ?: 1
+        dropYield(level, plot.pos, Items.WHEAT, farmer.takeWheat(amount))
+        farmer.workAge = farmerHarvestTicks(speed)
+        hoe?.hurtAndBreak(1, farmer, EquipmentSlot.MAINHAND)
+        return true
+    }
+
+    internal fun farmerHarvestTicks(toolSpeed: Float): Int {
+        val extraSpeed = (toolSpeed.toDouble() - 1.0).coerceAtLeast(0.0)
+        val bonus = FARMER_MAX_SPEED_BONUS * (extraSpeed / (extraSpeed + FARMER_HALF_BONUS_TOOL_SPEED))
+        return ceil(MatchRules.FARMER_HARVEST_TICKS / (1.0 + bonus)).toInt()
+    }
+
+    // Vanilla ore-style Fortune multiplier, applied to the harvest's own base yield.
+    private fun fortuneYield(holder: LivingEntity, hoe: ItemStack, base: Int): Int {
+        val fortune = enchantmentLevel(holder, hoe, Enchantments.FORTUNE)
+        return if (fortune == 0) base else base * holder.random.nextInt(fortune + 2).coerceAtLeast(1)
+    }
+
+    private fun dropYield(level: ServerLevel, pos: BlockPos, item: Item, amount: Int) {
+        var remaining = amount
+        while (remaining > 0) {
+            val stack = item.defaultInstance
+            val count = minOf(remaining, stack.maxStackSize)
+            stack.count = count
+            Block.popResource(level, pos, stack)
+            remaining -= count
+        }
     }
 
     fun grow(site: SiteCoreBlockEntity, level: ServerLevel, stages: Int = 1): Boolean {
@@ -301,6 +362,7 @@ object FarmlandWork {
             val villager = unit as? SummonedVillager ?: return@mapNotNull null
             if (!villager.isAlive || villager.level() !== level) return@mapNotNull null
             if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called()) return@mapNotNull null
+            if (villager.workSiteDeferred(site.blockPos)) return@mapNotNull null
             villager
         }.minWithOrNull(
             compareBy<SummonedVillager> { Relay.bucket(origin.distanceTo(it.position())) }
@@ -346,7 +408,15 @@ object FarmlandWork {
     }
 
     private fun hoeSpeed(player: Player): Float {
-        val stack = player.mainHandItem
+        var speed = hoeToolSpeed(player, player.mainHandItem)
+        val haste = player.getEffect(MobEffects.HASTE)
+        if (haste != null) speed *= 1f + (haste.amplifier + 1) * 0.2f
+        val aqua = enchantmentLevel(player, player.getItemBySlot(EquipmentSlot.HEAD), Enchantments.AQUA_AFFINITY) > 0
+        if (player.isEyeInFluid(FluidTags.WATER) && !aqua) speed /= 5f
+        return speed
+    }
+
+    private fun hoeToolSpeed(holder: LivingEntity, stack: ItemStack): Float {
         val tool = stack.get(DataComponents.TOOL)
         var speed = 1f
         if (tool != null) {
@@ -357,30 +427,16 @@ object FarmlandWork {
             }
         }
         if (speed > 1f) {
-            val efficiency = enchantmentLevel(player, stack, Enchantments.EFFICIENCY)
+            val efficiency = enchantmentLevel(holder, stack, Enchantments.EFFICIENCY)
             if (efficiency > 0) speed += efficiency * efficiency + 1
         }
-        val haste = player.getEffect(MobEffects.HASTE)
-        if (haste != null) speed *= 1f + (haste.amplifier + 1) * 0.2f
-        val fatigue = player.getEffect(MobEffects.MINING_FATIGUE)
-        if (fatigue != null) {
-            speed *= when (fatigue.amplifier) {
-                0 -> 0.3f
-                1 -> 0.09f
-                2 -> 0.027f
-                else -> 0.0081f
-            }
-        }
-        val aqua = enchantmentLevel(player, player.getItemBySlot(EquipmentSlot.HEAD), Enchantments.AQUA_AFFINITY) > 0
-        if (player.isEyeInFluid(FluidTags.WATER) && !aqua) speed /= 5f
-        if (!player.onGround()) speed /= 5f
         return speed
     }
 
-    private fun enchantmentLevel(player: Player, stack: ItemStack, enchantment: net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment>): Int {
+    private fun enchantmentLevel(holder: LivingEntity, stack: ItemStack, enchantment: net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment>): Int {
         val enchants = stack.get(DataComponents.ENCHANTMENTS) ?: return 0
-        val holder = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(enchantment).orElse(null) ?: return 0
-        return enchants.getLevel(holder)
+        val key = holder.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(enchantment).orElse(null) ?: return 0
+        return enchants.getLevel(key)
     }
 
     private fun wheatState(level: ServerLevel, pos: BlockPos): BlockState? {
@@ -410,6 +466,4 @@ object FarmlandWork {
     data class WheatPlot(val core: SiteCoreBlockEntity, val pos: BlockPos, val state: BlockState, val block: CropBlock)
 
     private data class CropView(val state: BlockState, val block: CropBlock, val age: Int, val mature: Boolean)
-
-    private const val FARMLAND_HARDNESS = 200f
 }

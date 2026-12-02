@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.item.component.ItemLore
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.copy.DescriptionStyle
+import shina.wallwarRebirth.copy.DescriptionWrap
 import shina.wallwarRebirth.copy.GameCopy
 import shina.wallwarRebirth.item.core.PolymerInteractionType
 import shina.wallwarRebirth.profession.Classes
@@ -61,31 +62,31 @@ object ModItems {
     )
 
     @JvmField
-    val SKILL_MINER: Item = skill("skill_golden_hour", "黄金时刻", Items.CLOCK, "黄金时刻：获得30秒急迫I（冷却：60s）")
+    val SKILL_MINER: Item = professionSkill("skill_golden_hour", "黄金时刻", Classes.MINER, useIcon = true)
 
     @JvmField
     val SKILL_WRECKER: Item = skill(
         "skill_practiced",
         "娴熟技巧",
         Items.EXPERIENCE_BOTTLE,
-        "娴熟技巧：清除自身的挖掘疲劳和蓄风；附近 8 格内有敌方唤灵时隐身 10 秒（冷却：60s）",
+        Classes.spec(Classes.WRECKER).active,
         polymerItem = Items.PAPER, // 防止客户端右键时按原版经验瓶扣除物品
     )
 
     @JvmField
-    val SKILL_BASTION: Item = skill("skill_binder", "强力粘合剂", Items.SLIME_BALL, "强力粘合剂：右键己方城墙核心，为其恢复 50%最大生命值（冷却：60s）")
+    val SKILL_BASTION: Item = professionSkill("skill_binder", "强力粘合剂", Classes.BASTION, useIcon = true)
 
     @JvmField
-    val SKILL_SWORDSMAN: Item = skill("skill_sprint", "急速冲刺", Items.FEATHER, "急速冲刺：获得5秒速度II（冷却：30s）")
+    val SKILL_SWORDSMAN: Item = professionSkill("skill_sprint", "急速冲刺", Classes.SWORDSMAN, useIcon = true)
 
     @JvmField
-    val SKILL_CONQUEROR: Item = skill("skill_suppress", "镇压", Items.IRON_AXE, "镇压：对面向 4 格内的敌方防御建筑核心造成 8 点伤害（冷却：90s）")
+    val SKILL_CONQUEROR: Item = professionSkill("skill_suppress", "镇压", Classes.CONQUEROR, useIcon = true)
 
     @JvmField
     val SKILL_CHAMPION: Item = professionSkill("skill_crown", "加冕", Classes.CHAMPION)
 
     @JvmField
-    val SKILL_COMMANDER: Item = skill("skill_dispatch", "调度", Items.GOAT_HORN, "调度：若这座兵营当前满血，则回收并可以重新放置（冷却：30s)")
+    val SKILL_COMMANDER: Item = professionSkill("skill_dispatch", "调度", Classes.COMMANDER, useIcon = true)
 
     @JvmField
     val SKILL_EDGAR: Item = professionSkill("skill_zombie_reinforcements", "僵尸援军", Classes.EDGAR)
@@ -95,6 +96,17 @@ object ModItems {
 
     @JvmField
     val SKILL_CARPENTER: Item = professionSkill("skill_relocate_crossbow", "拆装", Classes.CARPENTER)
+
+    @JvmField
+    val SKILL_TREASURE: Item = professionSkill("skill_diamond_gift", "钻石馈赠", Classes.TREASURE)
+
+    @JvmField
+    val SKILL_LORD: Item = professionSkill("skill_defense_formation", "防御阵型", Classes.LORD)
+
+    @JvmField
+    val SKILL_WORMHOLE: Item = professionSkill("skill_portable_shop", "便携商店", Classes.WORMHOLE)
+
+    val SKILL_MECHANIC: Item = professionSkill("skill_tactical_mark", "战术标记", Classes.MECHANIC)
 
     @JvmField
     val TERMINAL: Item = register("portable_terminal") { properties ->
@@ -107,7 +119,7 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("右键打开局内终端").withStyle { style ->
+                        Component.literal("右键打开").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
                     )),
@@ -130,13 +142,13 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("选中时按副手键（默认 F）切换跟随和出征").withStyle { style ->
+                        Component.literal("按交换副手键（默认 F）切换跟随／出征").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
-                        Component.literal("右键指挥面向的一只同队唤灵").withStyle { style ->
+                        Component.literal("右键指挥面前的 1 只友方唤灵").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
-                        Component.literal("蹲下右键指挥 8 格内的同队唤灵").withStyle { style ->
+                        Component.literal("潜行右键指挥 8 格内的友方唤灵").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
                     )),
@@ -170,7 +182,7 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("右键切换到另一队").withStyle { style ->
+                        Component.literal("右键换队").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
                     )),
@@ -190,7 +202,7 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("打开背包并点击返回大厅，对局继续进行").withStyle { style ->
+                        Component.literal("打开背包，点击此物品返回大厅").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
                     )),
@@ -210,7 +222,7 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("点击同意重置，场上游戏玩家人数减一同意即重置；再点一次取消").withStyle { style ->
+                        Component.literal("点击投票，再点取消").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
                     )),
@@ -321,6 +333,10 @@ object ModItems {
         SKILL_EDGAR
         SKILL_FARMER
         SKILL_CARPENTER
+        SKILL_TREASURE
+        SKILL_LORD
+        SKILL_WORMHOLE
+        SKILL_MECHANIC
         REINFORCE
         REINFORCE_TWO
         DIFFUSION
@@ -362,9 +378,9 @@ object ModItems {
         CORE_QUAKE
     }
 
-    private fun professionSkill(path: String, name: String, classId: String): Item {
+    private fun professionSkill(path: String, name: String, classId: String, useIcon: Boolean = false): Item {
         val spec = Classes.spec(classId)
-        return skill(path, name, spec.icon, spec.active, polymerItem = Items.PAPER)
+        return skill(path, name, spec.icon, spec.active, polymerItem = if (useIcon) spec.icon else Items.PAPER)
     }
 
     private fun skill(
@@ -382,9 +398,7 @@ object ModItems {
                 )
                 .component(
                     DataComponents.LORE,
-                    ItemLore(listOf(
-                        Component.literal(lore).withStyle { style -> style.withItalic(false).withColor(ChatFormatting.GRAY) },
-                    )),
+                    descriptionLore(lore.removePrefix("$name：").lines()),
                 ),
             polymerItem = polymerItem,
             icon = icon,
@@ -398,9 +412,7 @@ object ModItems {
                     DataComponents.CUSTOM_NAME,
                     Component.literal(name).withStyle { style -> style.withItalic(false).withColor(ChatFormatting.AQUA) },
                 )
-                .component(DataComponents.LORE, ItemLore(lore.map { line ->
-                    Component.literal(line).withStyle { style -> style.withItalic(false).withColor(ChatFormatting.GRAY) }
-                })),
+                .component(DataComponents.LORE, descriptionLore(lore)),
             polymerItem = icon,
             interactionType = PolymerInteractionType.CLASSIC,
         )
@@ -415,7 +427,7 @@ object ModItems {
                 )
                 .component(
                     DataComponents.LORE,
-                    ItemLore(GameCopy.monsterLines(monsterId).map { DescriptionStyle.styled(it) }),
+                    descriptionLore(GameCopy.monsterLines(monsterId)),
                 ),
             polymerItem = icon,
             monsterId = monsterId,
@@ -431,12 +443,15 @@ object ModItems {
                 )
                 .component(
                     DataComponents.LORE,
-                    ItemLore(GameCopy.buildingLines(buildingId).map { DescriptionStyle.styled(it) }),
+                    descriptionLore(GameCopy.buildingLines(buildingId)),
                 ),
             polymerItem = icon,
             buildingId = buildingId,
         )
     }
+
+    private fun descriptionLore(rows: List<String>): ItemLore =
+        ItemLore(rows.flatMap { DescriptionWrap.lines(DescriptionStyle.plain(it)) })
 
     private fun <T : Item> register(path: String, constructor: (Item.Properties) -> T): T {
         val id = WallwarMod.idOf(path)

@@ -6,6 +6,7 @@
   "mixins": [
     "AbstractContainerMenuMixin",
     "AbstractArrowKnockbackMixin",
+    "AbstractArrowCollisionMixin",
     "ChunkMapAccess",
     "ChunkMapMixin",
     "DistanceManagerMixin",
@@ -14,8 +15,8 @@
     "LevelSeedMixin",
     "LivingEntityKnockbackMixin",
     "LivingEntityEmptyTeamMixin",
-    "CrafterBlockEntityMixin",
-    "ResultSlotMixin",
+    "CrafterBlockMixin",
+    "CraftingMenuMixin",
     "ServerGamePacketListenerMixin",
     "ServerPlayerDropMixin",
     "ServerPlayerGameModeMixin",
@@ -33,6 +34,7 @@
     "FlowingFluidMixin",
     "LavaFluidMixin",
     "TntBlockMixin",
+    "ServerExplosionMixin",
     "SuperWeaponClickMixin"
   ],
   "injectors": {

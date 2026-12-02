@@ -16,6 +16,7 @@ import shina.wallwarRebirth.item.ReturnLobbyItem;
 import shina.wallwarRebirth.match.BoundItems;
 import shina.wallwarRebirth.match.Match;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(ServerGamePacketListenerImpl.class)
 public class ServerGamePacketListenerMixin {
     @Shadow
@@ -34,7 +35,7 @@ public class ServerGamePacketListenerMixin {
         if (packet.getAction() != ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND) return;
         ItemStack selected = player.getInventory().getSelectedItem();
         if (CommandItem.isCommand(selected)) {
-            CommandItem.toggle(player, selected);
+            CommandItem.toggle(selected);
             ci.cancel();
             return;
         }

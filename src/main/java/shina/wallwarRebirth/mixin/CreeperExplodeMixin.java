@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shina.wallwarRebirth.monster.SummonedCreeper;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(Creeper.class)
 public class CreeperExplodeMixin {
     @Inject(method = "explodeCreeper", at = @At("HEAD"), cancellable = true)

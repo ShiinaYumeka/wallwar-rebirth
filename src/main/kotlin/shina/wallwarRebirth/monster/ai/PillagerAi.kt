@@ -18,12 +18,12 @@ import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.monster.MonsterRules
 import shina.wallwarRebirth.monster.SummonedPillager
 import shina.wallwarRebirth.monster.SummonedUnit
+import shina.wallwarRebirth.monster.navigation.StandingTargets
+import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
-import java.util.UUID
 
 internal class PillagerAi(private val unit: SummonedPillager) {
     data class CombatArea(val center: Vec3, val range: Double) {
@@ -35,10 +35,9 @@ internal class PillagerAi(private val unit: SummonedPillager) {
     private var requestedTarget: LivingEntity? = null
     private var charging = false
     private var shotDelay = 0
+    private var retreatCooldown = 0
     private var movement: Movement? = null
-    private var movementTarget: UUID? = null
-    private var ownedPath: Path? = null
-    private var repathAt = 0
+    private val travel = SummonMovement(unit)
 
     fun engage(target: LivingEntity) {
         requestedTarget = target
@@ -47,6 +46,7 @@ internal class PillagerAi(private val unit: SummonedPillager) {
     fun tick(level: ServerLevel) {
         requestedTarget = null
         unit.mind.tickCombat(level)
+        if (retreatCooldown > 0) retreatCooldown--
         if (!unit.isAlive || !unit.mainHandItem.`is`(Items.CROSSBOW)) {
             cancelCharge()
             shotDelay = 0
@@ -58,12 +58,18 @@ internal class PillagerAi(private val unit: SummonedPillager) {
         val target = requestedTarget?.takeIf { unit.target === it && isEnemy(it) }
         if (target != null) fire(level, target)
 
-        val threat = nearbyThreat(level, target)
+        val canRetreat = retreatCooldown == 0 || movement == Movement.RETREAT
+        val threat = if (canRetreat) nearbyThreat(level, target) else null
         val distance = threat?.let { unit.distanceToSqr(it) } ?: Double.POSITIVE_INFINITY
         val tooClose = distance <= RETREAT_RANGE_SQR
         val safeToReload = distance >= RELOAD_RANGE_SQR
-        if (tooClose) cancelCharge()
-        else advanceCharge(safeToReload)
+        if (retreatCooldown > 0) {
+            advanceCharge(target != null && inFiringRange(target) && unit.sensing.hasLineOfSight(target))
+        } else if (tooClose) {
+            cancelCharge()
+        } else {
+            advanceCharge(safeToReload)
+        }
 
         if (target == null) {
             stopMoving()
@@ -74,7 +80,11 @@ internal class PillagerAi(private val unit: SummonedPillager) {
         val area = unit.mind.pillagerCombatArea(level)
         val loaded = CrossbowItem.isCharged(unit.mainHandItem)
         val needsSpace = !safeToReload && (movement == Movement.RETREAT || !loaded && !charging)
-        if (threat != null && (tooClose || needsSpace)) {
+        if (threat != null && (tooClose || needsSpace) && !travel.failed(Movement.RETREAT to threat.uuid, RETREAT_ATTEMPTS)) {
+            if (movement != Movement.RETREAT || retreatCooldown == 0) {
+                retreatCooldown = MatchRules.PILLAGER_RETREAT_COOLDOWN_TICKS
+                cancelCharge()
+            }
             move(Movement.RETREAT, threat, area, speed = 1.15) { retreatPath(level, threat, area) }
         } else if (!inFiringRange(target) || !unit.sensing.hasLineOfSight(target)) {
             move(Movement.APPROACH, target, area, speed = if (charging) 0.7 else 1.0) { approachPath(level, target, area) }
@@ -93,9 +103,11 @@ internal class PillagerAi(private val unit: SummonedPillager) {
 
     fun save(output: ValueOutput) {
         if (shotDelay > 0) output.putInt("CrossbowShotDelay", shotDelay)
+        if (retreatCooldown > 0) output.putInt("RetreatCooldown", retreatCooldown)
     }
 
     fun load(input: ValueInput) {
+        retreatCooldown = input.getIntOr("RetreatCooldown", 0).coerceIn(0, MatchRules.PILLAGER_RETREAT_COOLDOWN_TICKS)
         shotDelay = if (CrossbowItem.isCharged(unit.mainHandItem)) {
             input.getIntOr("CrossbowShotDelay", 0).coerceIn(0, MAX_SHOT_DELAY)
         } else 0
@@ -154,64 +166,49 @@ internal class PillagerAi(private val unit: SummonedPillager) {
         return nearest
     }
 
-    private inline fun move(kind: Movement, target: LivingEntity, area: CombatArea?, speed: Double, findPath: () -> Path?) {
-        if (movement != kind || movementTarget != target.uuid) {
-            stopMoving()
-            movement = kind
-            movementTarget = target.uuid
-        }
-        val path = ownedPath
-        if (path != null && !staysInArea(path, area)) {
-            stopPath()
-            repathAt = 0
-        }
-        if (unit.tickCount < repathAt) return
-        repathAt = unit.tickCount + MonsterRules.REPATH_TICKS
-        val next = findPath() ?: return
-        if (unit.navigation.moveTo(next, speed)) ownedPath = unit.navigation.path
+    private fun move(kind: Movement, target: LivingEntity, area: CombatArea?, speed: Double, findPath: () -> Path?) {
+        movement = kind
+        travel.move(kind to target.uuid, target.position(), speed, urgent = true, accept = travel::useful, validate = { path ->
+            staysInArea(path, area) && (kind != Movement.RETREAT || safeRetreat(path, target))
+        }, search = findPath)
     }
 
     private fun stopMoving() {
-        stopPath()
+        travel.stop()
         movement = null
-        movementTarget = null
-        repathAt = 0
     }
 
-    private fun stopPath() {
-        if (ownedPath != null && unit.navigation.path === ownedPath) unit.navigation.stop()
-        ownedPath = null
+    private fun safeRetreat(path: Path, threat: LivingEntity): Boolean {
+        val from = threat.position()
+        val minDistance = (unit.distanceTo(threat) - 0.75).coerceIn(0.0, MatchRules.PILLAGER_RETREAT_RANGE)
+        return path.canReach() && (path.nextNodeIndex until path.nodeCount).all { index ->
+            Vec3.atBottomCenterOf(path.getNodePos(index)).distanceToSqr(from) >= minDistance * minDistance
+        }
     }
 
     private fun retreatPath(level: ServerLevel, threat: LivingEntity, area: CombatArea?): Path? {
         val from = threat.position()
         val away = awayFrom(threat)
-        val minDistance = (unit.distanceTo(threat) - 0.75).coerceIn(0.0, MatchRules.PILLAGER_RETREAT_RANGE)
-        fun usable(path: Path?): Boolean = path != null && path.canReach() && staysInArea(path, area) &&
-            (path.nextNodeIndex until path.nodeCount).all { index ->
-                Vec3.atBottomCenterOf(path.getNodePos(index)).distanceToSqr(from) >= minDistance * minDistance
-            }
-
+        val stands = LinkedHashSet<BlockPos>()
         for (angle in RETREAT_ANGLES) {
             val goal = from.add(away.yRot(angle).scale(PREFERRED_FIRING_DISTANCE))
             val feet = standingPoint(level, BlockPos.containing(goal.x, unit.y, goal.z)) ?: continue
-            if (area?.contains(Vec3.atBottomCenterOf(feet)) == false) continue
-            val path = unit.navigation.createPath(feet, 0)
-            if (usable(path)) return path
+            val point = Vec3.atBottomCenterOf(feet)
+            if (area?.contains(point) != false && point.distanceToSqr(from) > unit.distanceToSqr(threat)) stands.add(feet)
         }
         repeat(2) {
             val goal = LandRandomPos.getPosAway(unit, 8, 4, from) ?: return@repeat
             if (goal.distanceTo(from) < unit.distanceTo(threat) + 1.0 || area?.contains(goal) == false) return@repeat
-            val path = unit.navigation.createPath(BlockPos.containing(goal), 0)
-            if (usable(path)) return path
+            standingPoint(level, BlockPos.containing(goal))?.let(stands::add)
         }
-        stopPath()
-        return null
+        stands.remove(travel.rejectedTarget)
+        return StandingTargets.path(unit, stands)
     }
 
     private fun approachPath(level: ServerLevel, target: LivingEntity, area: CombatArea?): Path? {
         val around = awayFrom(target)
         val eyes = target.eyePosition
+        val stands = LinkedHashSet<BlockPos>()
         for (angle in APPROACH_ANGLES) {
             val goal = target.position().add(around.yRot(angle).scale(PREFERRED_FIRING_DISTANCE))
             val feet = standingPoint(level, BlockPos.containing(goal)) ?: continue
@@ -219,11 +216,12 @@ internal class PillagerAi(private val unit: SummonedPillager) {
             if (point.distanceToSqr(target.position()) > SHOT_RANGE_SQR || area?.contains(point) == false) continue
             val view = level.clip(ClipContext(point.add(0.0, unit.eyeHeight.toDouble(), 0.0), eyes, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, unit))
             if (view.type != HitResult.Type.MISS) continue
-            val path = unit.navigation.createPath(feet, 0)
-            if (path != null && path.canReach() && staysInArea(path, area)) return path
+            stands.add(feet)
         }
+        stands.remove(travel.rejectedTarget)
+        if (stands.isNotEmpty() && travel.failures % 3 != 2) return StandingTargets.path(unit, stands)
         return unit.navigation.createPath(target, 0)?.takeIf { path ->
-            staysInArea(path, area) &&
+            path.nodeCount > 0 &&
                 Vec3.atBottomCenterOf(path.getNodePos(path.nodeCount - 1)).distanceToSqr(target.position()) < unit.distanceToSqr(target)
         }
     }
@@ -252,6 +250,7 @@ internal class PillagerAi(private val unit: SummonedPillager) {
         const val RELOAD_RANGE_SQR = MatchRules.PILLAGER_RELOAD_RANGE * MatchRules.PILLAGER_RELOAD_RANGE
         const val SHOT_RANGE_SQR = MatchRules.PILLAGER_SHOT_RANGE * MatchRules.PILLAGER_SHOT_RANGE
         const val PREFERRED_FIRING_DISTANCE = 6.75
+        const val RETREAT_ATTEMPTS = 2
         const val MIN_SHOT_DELAY = 20
         const val MAX_SHOT_DELAY = 39
         val RETREAT_ANGLES = floatArrayOf(0f, 0.7f, -0.7f, 1.2f, -1.2f)

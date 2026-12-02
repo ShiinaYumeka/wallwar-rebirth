@@ -1,0 +1,11 @@
+{
+  "description": {
+    "text": "小麦",
+    "color": "gold"
+  },
+  "item_filter": {
+    "items": [
+      "minecraft:wheat"
+    ]
+  }
+}

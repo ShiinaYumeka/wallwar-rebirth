@@ -143,8 +143,12 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     age = from.age
     fallAge = 0
     actionAge = from.actionAge
+    weaponCooldown = from.weaponCooldown
     producedMonster = from.producedMonster
     edgarBarracks = from.edgarBarracks
+    treasureReactor = from.treasureReactor
+    lordFortified = from.lordFortified
+    defenseFormationUntil = from.defenseFormationUntil
     marching = from.marching
     holding = from.holding
     holdEpoch = from.holdEpoch
@@ -250,6 +254,8 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
 
 internal fun SiteCoreBlockEntity.storedDamageFromMonster(attacker: LivingEntity, attackerTeam: String, amount: Int, struck: BlockPos, attackerName: String) {
     if (attackerTeam == team) return
+    val world = level ?: return
+    if (!canBeTargetedBySummons(world.gameTime)) return
     if (BuildingStyles.monsterIgnoresPart(this, struck)) return
     val bonus = (attacker as? shina.wallwarRebirth.monster.SummonedZombie)?.buildingDamageBonus ?: 0
     damage(amount + bonus, struck, attackerName, attacker)

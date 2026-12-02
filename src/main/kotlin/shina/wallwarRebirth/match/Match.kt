@@ -225,16 +225,21 @@ object Match : MatchPort {
             context,
         ) ?: return net.minecraft.world.InteractionResult.PASS
         when {
-            cast.readyAt != null -> {
-                member.skillReadyAt = cast.readyAt
-                Classes.applyEffect(player, member.classId)
-                SkillCooldownDisplay.used(player, member, now)
-                MatchPersistence.save(player.level().server)
-            }
+            cast.readyAt != null -> completeSkill(player, cast.readyAt)
             cast.cooldownSeconds > 0 -> SkillCooldownDisplay.warn(player, member, now, cast.cooldownSeconds)
             cast.message != null -> SkillCooldownDisplay.failed(player, member, now, cast.message)
         }
-        return net.minecraft.world.InteractionResult.SUCCESS
+        return if (member.classId == Classes.MECHANIC) net.minecraft.world.InteractionResult.CONSUME
+        else net.minecraft.world.InteractionResult.SUCCESS
+    }
+
+    internal fun completeSkill(player: ServerPlayer, readyAt: Long) {
+        val member = members[player.uuid] ?: return
+        val server = player.level().server
+        member.skillReadyAt = readyAt
+        Classes.applyEffect(player, member.classId)
+        SkillCooldownDisplay.used(player, member, server.overworld().gameTime)
+        MatchPersistence.save(server)
     }
 
     fun confirmReady(player: ServerPlayer) {
@@ -269,7 +274,7 @@ object Match : MatchPort {
         val member = members[player.uuid] ?: return
         member.classLocked = true
         if (!member.ready) confirmReady(player) else MatchFlow.tryBeginWatch(player.level().server)
-        player.sendSystemMessage(Component.literal("已开启测试对局：购买和升级不消耗资源，可用换队伍按钮切换阵营"))
+        player.sendSystemMessage(Component.literal("测试对局：购买、升级免费，可切换队伍"))
     }
 
     fun switchTestTeam(player: ServerPlayer) {
@@ -595,8 +600,8 @@ object Match : MatchPort {
     }
 
     fun settleHint(player: ServerPlayer): String =
-        if (player.uuid in settleAgreed) "已同意重置，再点一次取消"
-        else "点击同意重置，场上游戏玩家人数减一同意即重置；再点一次取消"
+        if (player.uuid in settleAgreed) "已同意重置，点击取消"
+        else "点击投票。达到参赛人数减 1 票时重置"
 
     @JvmStatic
     fun canReturnToLobby(player: ServerPlayer): Boolean {

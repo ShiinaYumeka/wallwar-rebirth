@@ -10,6 +10,7 @@ import net.minecraft.world.damagesource.DamageTypes
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
+import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.building.BuildingMining
 import shina.wallwarRebirth.building.BuildingStyles
@@ -22,12 +23,15 @@ import shina.wallwarRebirth.targeting.HoldTargeting
 import shina.wallwarRebirth.targeting.Targeting
 import shina.wallwarRebirth.targeting.TargetWorlds
 import shina.wallwarRebirth.monster.ai.PillagerAi
+import shina.wallwarRebirth.monster.navigation.SiegeRoutes
+import shina.wallwarRebirth.monster.navigation.StandingTargets
+import shina.wallwarRebirth.monster.navigation.SummonMovement
+import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.building.SitePartBlock
 import shina.wallwarRebirth.building.SiteStructureBlock
 import java.util.UUID
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -44,21 +48,15 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var radiusClock = 0
     private var coreTimer = MonsterRules.CORE_RETARGET_TICKS
     private var distantTimer = 0
-    private var pathRetryTick = 0
     private var siegeScanTick = Int.MIN_VALUE
     private var siegeScanHit: SiegeHit? = null
+    private var siegeInRange = false
     private var fangId: UUID? = null
-    private var stuckTicks = 0
-    private var stuckX = 0.0
-    private var stuckZ = 0.0
-    private var stuckReady = false
-    private val unreachableCores = HashSet<BlockPos>()
-    private val targets = SummonedTargets(mob, unit, unreachableCores)
+    private val unreachableCores = HashMap<BlockPos, DeferredSiege>()
+    private val targets = SummonedTargets(mob, unit, unreachableCores.keys)
+    private val movement = SummonMovement(mob)
+    private val siegeRoutes = SiegeRoutes(mob, movement)
     private val escape = SummonedEscape.Memory()
-    private var siegeTargetPos: BlockPos? = null
-    private var siegeFailTicks = 0
-    private var siegeFailX = 0.0
-    private var siegeFailZ = 0.0
     private val mining = SummonedMining(mob, unit)
     private val minerRetreat = (mob as? SummonedMiner)?.let(::MinerRetreat)
     private var summonPos: BlockPos? = null
@@ -68,7 +66,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var returningToOwner = false
     private var holdEpochSeen = 0
     private var returningHome = false
-    private var patrolTicks = 0
     private var fuseLive = false
     private var fuseBuilding: SiteCoreBlockEntity? = null
 
@@ -97,6 +94,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         counterSourceId = null
         ticksSinceExchange = 0
         mob.target = null
+        movement.stop()
         mob.navigation.stop()
     }
 
@@ -170,6 +168,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         minerRetreat?.detect(level)
         if (minerRetreat?.active == true) {
             if (phase != Phase.PATH) enterPath()
+            movement.stop()
             mob.target = null
             mining.pause()
             minerRetreat.tick(level, canMove = !escape.acted)
@@ -181,9 +180,8 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             if (owner != null) {
                 if (phase != Phase.PATH) enterPath()
                 mob.target = null
-                if (mob.tickCount % MonsterRules.REPATH_TICKS == 0 || !mob.navigation.isInProgress) {
-                    mob.navigation.moveTo(owner, 1.0)
-                }
+                mining.pause()
+                followMovement(level, owner)
                 return
             }
             becomeExpedition(leaveHold = true)
@@ -193,12 +191,14 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             if (focus is SummonedUnit && canKeepFocus(focus) && targets.inReach(focus, chaseRadius) &&
                 ticksSinceExchange < MonsterRules.COUNTER_END_TICKS
             ) {
+                mining.pause()
                 tryAttack(focus)
                 return
             }
             enterPath()
         }
         recoverRadius()
+        movement.stop()
         mob.target = null
         val destination = summonPos
         if (destination == null) mining.tick(level)
@@ -252,24 +252,28 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     }
 
     private fun fleeFrom(threat: LivingEntity, anchor: Vec3? = null, leash: Double? = null) {
-        val dx = mob.x - threat.x
-        val dz = mob.z - threat.z
-        val len = hypot(dx, dz).coerceAtLeast(0.01)
-        val step = 6.0
-        var x = mob.x + dx / len * step
-        var z = mob.z + dz / len * step
-        if (anchor != null && leash != null) {
-            val awayX = x - anchor.x
-            val awayZ = z - anchor.z
-            val away = hypot(awayX, awayZ)
-            val limit = (leash - 1.0).coerceAtLeast(1.0)
-            if (away > limit) {
-                x = anchor.x + awayX / away * limit
-                z = anchor.z + awayZ / away * limit
-            }
+        val level = mob.level() as? ServerLevel ?: return
+        val away = mob.position().subtract(threat.position()).multiply(1.0, 0.0, 1.0).normalize()
+        val direction = if (away.lengthSqr() > 0.01) away else Vec3(1.0, 0.0, 0.0)
+        val threatPos = threat.position()
+        val goal = mob.position().add(direction.scale(6.0))
+        movement.move(Travel.RETREAT to threat.uuid, goal, 1.0, urgent = true, refreshDistance = 4.0, validate = { path ->
+            val farther = Vec3.atBottomCenterOf(path.target).distanceToSqr(threatPos) > mob.position().distanceToSqr(threatPos)
+            path.canReach() && farther && (anchor == null || leash == null ||
+                (path.nextNodeIndex until path.nodeCount).all {
+                    Vec3.atBottomCenterOf(path.getNodePos(it)).distanceToSqr(anchor) <= leash * leash
+                })
+        }) {
+            val origin = mob.position()
+            val stands = listOf(0f, 0.65f, -0.65f, 1.15f, -1.15f).mapNotNull { angle ->
+                val goal = origin.add(direction.yRot(angle).scale(6.0))
+                val feet = StandingTargets.at(level, mob, BlockPos.containing(goal)) ?: return@mapNotNull null
+                val point = Vec3.atBottomCenterOf(feet)
+                if (feet == movement.rejectedTarget || point.distanceToSqr(threatPos) <= origin.distanceToSqr(threatPos)) return@mapNotNull null
+                feet.takeIf { anchor == null || leash == null || point.distanceToSqr(anchor) <= leash * leash }
+            }.toSet()
+            StandingTargets.path(mob, stands)
         }
-        mob.navigation.stop()
-        mob.moveControl.setWantedPosition(x, mob.y, z, 1.0)
         mob.lookControl.setLookAt(threat)
     }
 
@@ -339,7 +343,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         SummonedUnits.add(unit)
         if (meleeCooldown > 0) meleeCooldown--
         ticksSinceExchange++
+        if (unreachableCores.isNotEmpty()) {
+            val checkTerrain = livingScanDue()
+            unreachableCores.values.removeIf { it.retry(mob.tickCount, level, checkTerrain) }
+        }
         if (unit.kindId != SummonedVex.VEX_ID) tickEscape(level)
+        siegeInRange = false
         return true
     }
 
@@ -359,21 +368,22 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         Targeting.canSeek(entity) || (phase == Phase.COUNTER && entity.uuid == counterSourceId)
 
     private fun tickEscape(level: ServerLevel) {
-        if (minerRetreat?.active != true && nearestSiegeTarget() != null && !mob.navigation.isInProgress) {
-            SummonedEscape.tick(mob, level, null, false, escape)
-            return
-        }
-        val goal = travelGoal(level)
-        val trying = goal != null && mob.position().distanceTo(goal) > stats.attackRange + 0.5
+        val step = StandingTargets.nextStep(mob)
+        val goal = step ?: travelGoal(level)
+        val trying = step != null || (!siegeInRange && goal != null && mob.position().distanceToSqr(goal) > 1.0)
         SummonedEscape.tick(mob, level, goal, trying, escape)
+        if (escape.acted) SummonPathBudget.pause(mob)
     }
 
     private fun travelGoal(level: ServerLevel): Vec3? {
-        val navPos = mob.navigation.targetPos
-        if (mob.navigation.isInProgress && navPos != null) return Vec3.atCenterOf(navPos)
         if (minerRetreat?.active == true) return minerRetreat.escapeGoal()
+        mining.travelDestination()?.let { return it }
+        movement.destination?.let { return it }
         val focus = mob.target
-        if (focus != null && focus.isAlive) return focus.position()
+        if (focus != null && focus.isAlive && distanceToEntity(focus) > stats.attackRange + 0.5) {
+            return focus.position()
+        }
+        if (phase != Phase.PATH || holdingActive(level) || following()) return null
         val core = currentCoreIntent(level)
         if (core != null) return Vec3.atCenterOf(core.blockPos)
         return null
@@ -412,7 +422,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         counterSourceId = attacker?.uuid
         focusId = chosen.uuid
         ticksSinceExchange = 0
-        stuckReady = false
         mob.target = chosen
     }
 
@@ -432,10 +441,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         output.putInt("TicksSinceExchange", ticksSinceExchange)
         output.putInt("RadiusClock", radiusClock)
         output.putInt("CoreTimer", coreTimer)
-        output.putInt("StuckTicks", stuckTicks)
-        output.putDouble("StuckX", stuckX)
-        output.putDouble("StuckZ", stuckZ)
-        output.putBoolean("StuckReady", stuckReady)
         val pos = corePos
         output.putBoolean("HasCore", pos != null)
         if (pos != null) {
@@ -467,10 +472,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         ticksSinceExchange = input.getIntOr("TicksSinceExchange", 0)
         radiusClock = input.getIntOr("RadiusClock", 0)
         coreTimer = input.getIntOr("CoreTimer", MonsterRules.CORE_RETARGET_TICKS)
-        stuckTicks = input.getIntOr("StuckTicks", 0)
-        stuckX = input.getDoubleOr("StuckX", mob.x)
-        stuckZ = input.getDoubleOr("StuckZ", mob.z)
-        stuckReady = input.getBooleanOr("StuckReady", false)
         corePos = if (input.getBooleanOr("HasCore", false)) {
             BlockPos(
                 input.getIntOr("CoreX", 0),
@@ -513,9 +514,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             focusId = null
             counterSourceId = null
             mob.target = null
-            if (mob.tickCount % MonsterRules.REPATH_TICKS == 0) {
-                mob.navigation.moveTo(origin.x, origin.y, origin.z, 1.0)
-            }
+            travelNear(level, Travel.HOLD_RETURN, origin, 4.0)
             return
         }
         returningHome = false
@@ -532,19 +531,19 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }
         if (!livingScanDue()) {
             if (phase == Phase.CHASE) enterPath()
-            patrolHold(origin, range)
+            patrolHold(level, origin, range)
             return
         }
         val target = HoldTargeting.select(TargetWorlds.world, level, origin, unit.summonedTeam, range, mob)
         if (target == null) {
-            patrolHold(origin, range)
+            patrolHold(level, origin, range)
             return
         }
         if (phase != Phase.CHASE || focusId != target.uuid) enterChase(target)
         holdAttack(target, origin, range)
         if (Targeting.distanceToBox(origin, target.boundingBox) > range || !target.isAlive) {
             enterPath()
-            patrolHold(origin, range)
+            patrolHold(level, origin, range)
         }
     }
 
@@ -593,23 +592,24 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         counterSourceId = attacker.uuid
         focusId = chosen.uuid
         ticksSinceExchange = 0
-        stuckReady = false
         mob.target = chosen
     }
 
-    private fun patrolHold(origin: Vec3, range: Double) {
+    private fun patrolHold(level: ServerLevel, origin: Vec3, range: Double) {
         if (phase != Phase.PATH) enterPath()
+        siegeRoutes.stop()
         mob.target = null
-        patrolTicks++
-        if (patrolTicks < MonsterRules.REPATH_TICKS && mob.navigation.isInProgress) return
-        patrolTicks = 0
-        val random = mob.random
-        val radius = (range * 0.6).coerceAtLeast(2.0)
-        val angle = random.nextDouble() * Math.PI * 2
-        val dist = random.nextDouble() * radius
-        val x = origin.x + cos(angle) * dist
-        val z = origin.z + sin(angle) * dist
-        mob.navigation.moveTo(x, origin.y, z, 1.0)
+        movement.move(Travel.HOLD_PATROL, origin, 1.0, accept = { it.canReach() }) {
+            val stands = LinkedHashSet<BlockPos>()
+            repeat(6) {
+                val angle = mob.random.nextDouble() * Math.PI * 2
+                val dist = 2.0 + mob.random.nextDouble() * (range * 0.6 - 2.0)
+                val column = BlockPos.containing(origin.x + cos(angle) * dist, mob.y, origin.z + sin(angle) * dist)
+                val feet = StandingTargets.at(level, mob, column) ?: return@repeat
+                if (mob.position().distanceToSqr(Vec3.atBottomCenterOf(feet)) > 4.0) stands.add(feet)
+            }
+            StandingTargets.path(mob, stands)
+        }
     }
 
     private fun tickSeek(level: ServerLevel) {
@@ -622,7 +622,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
                 mob.target = null
                 ticksSinceExchange = 0
                 radiusClock = 0
-                stuckReady = false
             }
             siege(core)
             return
@@ -634,7 +633,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             val held = currentCoreIntent(level)
             if (held != null) siege(held) else {
                 recoverRadius()
-                stuckReady = false
+                siegeRoutes.stop()
                 mob.navigation.stop()
             }
             return
@@ -649,7 +648,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }
         distantTimer = 1
         recoverRadius()
-        stuckReady = false
+        siegeRoutes.stop()
         mob.navigation.stop()
     }
 
@@ -658,51 +657,69 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             flySiege(core)
             return
         }
+        if (escape.acted) return
+        val level = mob.level() as? ServerLevel ?: return
         recoverRadius()
         if (stats.fangs) {
             if (nearestSiegeTarget() == null) {
-                tickStuck(core)
-                if (giveUpUnreachable(core)) return
-                val center = Vec3.atCenterOf(core.blockPos)
-                repath(center.x, center.y, center.z)
+                approachSiege(level, core)
                 return
             }
+            siegeInRange = true
+            siegeRoutes.stop()
             mob.navigation.stop()
             mob.lookControl.setLookAt(Vec3.atCenterOf(core.blockPos))
-            (unit as? SummonedEvoker)?.trySummonVexes(mob.level() as? ServerLevel ?: return)
+            (unit as? SummonedEvoker)?.trySummonVex(level)
             return
         }
-        tickStuck(core)
-        if (giveUpUnreachable(core)) return
-        val center = Vec3.atCenterOf(core.blockPos)
-        val coreInRange = distanceToCore(core.blockPos) <= stats.attackRange
+        val wall = if (!stats.ignoresDefensive) siegeRoutes.blockingWall(level, core, unit.summonedTeam, stats.attackRange) else null
+        val hit = wall?.let { SiegeHit(it.core, it.pos) } ?: nearestSiegeTarget()
         if (stats.explodes) {
-            val hit = nearestSiegeTarget()
             if (hit != null) {
+                siegeInRange = true
+                siegeRoutes.stop()
                 mob.navigation.stop()
                 mob.lookControl.setLookAt(Vec3.atCenterOf(hit.pos))
                 fuseLive = true
                 fuseBuilding = hit.core
             } else {
-                repath(center.x, center.y, center.z)
+                approachSiege(level, core)
             }
             return
         }
-        if (coreInRange) {
+        if (wall != null || hit?.core === core || distanceToCore(core.blockPos) <= stats.attackRange) {
+            siegeInRange = true
+            siegeRoutes.stop()
             mob.navigation.stop()
-            mob.lookControl.setLookAt(center)
+            mob.lookControl.setLookAt(Vec3.atCenterOf(hit?.pos ?: core.blockPos))
         } else {
-            repath(center.x, center.y, center.z)
+            approachSiege(level, core)
         }
         buildingCooldown--
-        if (buildingCooldown <= 0) {
-            val hit = nearestSiegeTarget() ?: return
+        if (buildingCooldown <= 0 && hit != null) {
             buildingCooldown = stats.buildingIntervalTicks
             mob.lookControl.setLookAt(Vec3.atCenterOf(hit.pos))
             swingAtBuilding()
             val name = Monsters.byId(unit.kindId)?.displayName ?: unit.kindId
             hit.core.damageFromMonster(mob, unit.summonedTeam, stats.buildingDamage, hit.pos, name)
         }
+    }
+
+    private fun approachSiege(level: ServerLevel, core: SiteCoreBlockEntity) {
+        if (siegeRoutes.isStalled(core)) {
+            val blocked = siegeRoutes.obstruction(level, core)
+            unreachableCores[core.blockPos.immutable()] = DeferredSiege(
+                mob.tickCount + CORE_RETRY_TICKS + (mob.id and 15),
+                blocked,
+                blocked?.let(level::getBlockState),
+            )
+            corePos = null
+            coreTimer = MonsterRules.CORE_RETARGET_TICKS
+            distantTimer = 0
+            enterPath()
+            return
+        }
+        siegeRoutes.approach(level, core, stats.attackRange)
     }
 
     internal var buildingSwing: (ServerLevel) -> Unit = { _ ->
@@ -716,6 +733,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     private fun flySiege(core: SiteCoreBlockEntity) {
         recoverRadius()
+        movement.stop()
         mob.navigation.stop()
         val aim = Vec3.atCenterOf(core.blockPos)
         mob.lookControl.setLookAt(aim)
@@ -731,16 +749,11 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         hit.core.damageFromMonster(mob, unit.summonedTeam, stats.buildingDamage, hit.pos, name)
     }
 
-    private fun repath(x: Double, y: Double, z: Double) {
-        val navigation = mob.navigation
-        if (navigation.isInProgress) return
-        if (mob.tickCount < pathRetryTick) return
-        if (!navigation.moveTo(x, y, z, 1.0)) pathRetryTick = mob.tickCount + MonsterRules.REPATH_TICKS
-    }
-
     private fun nearestSiegeTarget(): SiegeHit? {
         val now = mob.tickCount
-        if (siegeScanTick != Int.MIN_VALUE && now - siegeScanTick < 4) return siegeScanHit
+        if (siegeScanTick != Int.MIN_VALUE && now - siegeScanTick < 4 &&
+            siegeScanHit?.core?.let(targets::skipsBuilding) != true
+        ) return siegeScanHit
         siegeScanTick = now
         siegeScanHit = findSiegeTarget()
         return siegeScanHit
@@ -859,7 +872,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         counterSourceId = null
         ticksSinceExchange = 0
         radiusClock = 0
-        stuckReady = false
+        stopTravel()
         mob.target = target
     }
 
@@ -869,12 +882,14 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         counterSourceId = null
         ticksSinceExchange = 0
         radiusClock = 0
-        stuckReady = false
+        stopTravel()
         mob.target = null
         mob.navigation.stop()
     }
 
     private fun tryAttack(target: LivingEntity) {
+        siegeRoutes.stop()
+        if (!stats.fangs) movement.stop()
         mob.target = target
         (unit as? SummonedPillager)?.crossbowAi?.engage(target)
     }
@@ -908,27 +923,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val sound = if (stats.usesCrossbow) SoundEvents.CROSSBOW_SHOOT else SoundEvents.SKELETON_SHOOT
         mob.playSound(sound, 1f, pitch)
         return true
-    }
-
-    private fun tickStuck(core: SiteCoreBlockEntity) {
-        if (!stuckReady) {
-            stuckX = mob.x
-            stuckZ = mob.z
-            stuckReady = true
-            stuckTicks = 0
-            return
-        }
-        stuckTicks++
-        if (stuckTicks < MonsterRules.STUCK_TICKS) return
-        val moved = hypot(mob.x - stuckX, mob.z - stuckZ)
-        stuckX = mob.x
-        stuckZ = mob.z
-        stuckTicks = 0
-        if (moved < MonsterRules.STUCK_HORIZONTAL) {
-            val center = Vec3.atCenterOf(core.blockPos)
-            mob.navigation.stop()
-            mob.navigation.moveTo(center.x, center.y, center.z, 1.0)
-        }
     }
 
     private fun currentCore(level: ServerLevel): SiteCoreBlockEntity? {
@@ -979,6 +973,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private fun focusCore(core: SiteCoreBlockEntity) {
         if (corePos == core.blockPos) return
         corePos = core.blockPos
+        siegeRoutes.stop()
         mob.navigation.stop()
     }
 
@@ -986,59 +981,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val entity = id?.let { level.getEntity(it) } as? LivingEntity ?: return null
         if (!entity.isAlive || entity.isRemoved) return null
         return entity
-    }
-
-    private fun giveUpUnreachable(core: SiteCoreBlockEntity): Boolean {
-        if (siegeTargetPos != core.blockPos) {
-            siegeTargetPos = core.blockPos.immutable()
-            resetSiegeFail()
-        }
-        if (escape.acted) {
-            resetSiegeFail()
-            return false
-        }
-        val hit = nearestSiegeTarget()
-        val canHit = hit != null && hit.core.blockPos == core.blockPos
-        if (canHit || !closeToSiege(core)) {
-            resetSiegeFail()
-            return false
-        }
-        val moved = hypot(mob.x - siegeFailX, mob.z - siegeFailZ)
-        if (moved >= MonsterRules.STUCK_HORIZONTAL) {
-            resetSiegeFail()
-            return false
-        }
-        siegeFailTicks++
-        if (siegeFailTicks < MonsterRules.SIEGE_GIVE_UP_TICKS) return false
-        val level = mob.level() as? ServerLevel
-        if (level == null || !targets.hasAlternateCore(level, core)) {
-            resetSiegeFail()
-            return false
-        }
-        unreachableCores.add(core.blockPos.immutable())
-        siegeTargetPos = null
-        siegeFailTicks = 0
-        corePos = null
-        enterPath()
-        return true
-    }
-
-    private fun resetSiegeFail() {
-        siegeFailTicks = 0
-        siegeFailX = mob.x
-        siegeFailZ = mob.z
-    }
-
-    private fun closeToSiege(core: SiteCoreBlockEntity): Boolean {
-        val range = MonsterRules.SIEGE_GIVE_UP_RANGE
-        fun horizontal(pos: BlockPos): Double {
-            val dx = mob.x - (pos.x + 0.5)
-            val dz = mob.z - (pos.z + 0.5)
-            return hypot(dx, dz)
-        }
-        if (horizontal(core.blockPos) <= range) return true
-        if (BuildingStyles.monsterCoreOnly(core.buildingId)) return false
-        return core.partPositions.any { horizontal(it) <= range }
     }
 
     private fun distanceToEntity(entity: Entity): Double = mob.position().distanceTo(entity.position())
@@ -1163,9 +1105,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         if (returningToOwner) {
             if (phase == Phase.COUNTER) enterPath()
             mob.target = null
-            if (mob.tickCount % MonsterRules.REPATH_TICKS == 0 || !mob.navigation.isInProgress) {
-                mob.navigation.moveTo(owner.x, owner.y, owner.z, 1.0)
-            }
+            followMovement(level, owner)
             return
         }
         if (phase == Phase.COUNTER) {
@@ -1203,9 +1143,35 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             return
         }
         if (phase != Phase.PATH) enterPath()
-        if (mob.tickCount % MonsterRules.REPATH_TICKS == 0 || !mob.navigation.isInProgress) {
-            mob.navigation.moveTo(owner.x, owner.y, owner.z, 1.0)
+        followMovement(level, owner)
+    }
+
+    private fun followMovement(level: ServerLevel, owner: ServerPlayer) {
+        if (mob.distanceToSqr(owner) <= 4.0) {
+            stopTravel()
+            return
         }
+        travelNear(level, Travel.FOLLOW, owner.position(), 3.0)
+    }
+
+    private fun travelNear(level: ServerLevel, travel: Travel, goal: Vec3, reach: Double) {
+        siegeRoutes.stop()
+        movement.move(travel, goal, 1.0, accept = movement::useful) {
+            StandingTargets.approach(level, mob, BlockPos.containing(goal), reach)
+        }
+    }
+
+    private fun stopTravel() {
+        siegeRoutes.stop()
+        movement.stop()
+    }
+
+    private enum class Travel { FOLLOW, HOLD_RETURN, HOLD_PATROL, RETREAT }
+
+    private data class DeferredSiege(val until: Int, val obstruction: BlockPos?, val state: BlockState?) {
+        fun retry(tick: Int, level: ServerLevel, checkTerrain: Boolean): Boolean =
+            tick >= until || (checkTerrain && obstruction != null && StandingTargets.loaded(level, obstruction) &&
+                level.getBlockState(obstruction) != state)
     }
 
     private enum class CommandMode {
@@ -1214,6 +1180,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     }
 
     companion object {
+        private const val CORE_RETRY_TICKS = 5 * MatchRules.TICKS_PER_SECOND
         private fun readId(input: net.minecraft.world.level.storage.ValueInput, key: String): UUID? {
             val text = input.getStringOr(key, "")
             if (text.isEmpty()) return null

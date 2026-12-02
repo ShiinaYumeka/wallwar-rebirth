@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(MobEffectInstance.class)
 public class WindChargedMobEffectMixin {
     @Inject(method = "onMobRemoved", at = @At("HEAD"), cancellable = true)

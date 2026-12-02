@@ -35,9 +35,6 @@ internal class SummonedTargets(
     fun chooseCore(level: ServerLevel, radius: Double?): SiteCoreBlockEntity? =
         scanCore(level, radius, unreachableCores)
 
-    fun hasAlternateCore(level: ServerLevel, core: SiteCoreBlockEntity): Boolean =
-        scanCore(level, null, unreachableCores + core.blockPos) != null
-
     private fun scanCore(level: ServerLevel, radius: Double?, excluded: Set<BlockPos>): SiteCoreBlockEntity? {
         val world = TargetWorlds.world
         val origin = mob.position()
@@ -56,7 +53,7 @@ internal class SummonedTargets(
             } ?: return null
             val core = SiteCores.find(level, picked.pos) ?: return null
             val target = redirectCore(level, core)
-            if (target.blockPos !in ignored) return target
+            if (target.blockPos !in ignored && isHostileCore(target)) return target
             ignored = ignored + core.blockPos
         }
     }
@@ -86,13 +83,13 @@ internal class SummonedTargets(
     }
 
     fun isHostileCore(core: SiteCoreBlockEntity): Boolean {
-        if (core.isRemoved || core.buildingId.isEmpty() || skipsBuilding(core)) return false
+        if (core.isRemoved || core.health <= 0 || core.buildingId.isEmpty() || skipsBuilding(core)) return false
         if (Buildings.neutral(core.buildingId) || core.blockPos in unreachableCores) return false
         return unit.summonedTeam != core.team
     }
 
     fun skipsBuilding(core: SiteCoreBlockEntity): Boolean =
-        ignoresWalls && core.buildingId == Buildings.WALL.id
+        !core.canBeTargetedBySummons(mob.level().gameTime) || (ignoresWalls && core.buildingId == Buildings.WALL.id)
 
     fun enemiesInRadius(
         level: ServerLevel,

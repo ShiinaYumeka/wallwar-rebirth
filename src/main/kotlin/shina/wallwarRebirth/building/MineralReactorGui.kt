@@ -74,7 +74,7 @@ class MineralReactorGui(
     private fun occupyIcon(): ItemStack {
         val builder = ItemStackBuilder.of(Items.EMERALD)
             .setName(line("占领", ChatFormatting.GREEN))
-            .appendLore(line("让最近的无职业村民走过来，到达后村民消失"))
+            .appendLore(line("派最近的无职业村民前来接管"))
         if (site.team.isEmpty()) builder.appendLore(line("当前无主"))
         else builder.appendLore(line("当前属于：${site.team}"))
         return builder.build()
@@ -84,7 +84,6 @@ class MineralReactorGui(
         val builder = ItemStackBuilder.of(definition.icon)
             .setName(line("${definition.displayName}（三级）", ChatFormatting.YELLOW))
         builder.appendLore(line("类别：${definition.categoryText()}"))
-        builder.appendLore(line("等级：${site.buildingLevel}"))
         builder.appendLore(line("生命：${site.health}/${definition.maxHealth(site.buildingLevel)}"))
         builder.appendLore(line("队伍：${site.team.ifEmpty { "无" }}"))
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
@@ -97,7 +96,6 @@ class MineralReactorGui(
             builder.appendLore(line(definition.summary))
         }
         if (site.team.isEmpty()) builder.appendLore(line("未占领，不产出"))
-        else builder.appendLore(line("占领后在战斗阶段产出，进入本队团队仓库"))
         return builder.build()
     }
 

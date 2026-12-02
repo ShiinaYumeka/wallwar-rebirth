@@ -2,8 +2,6 @@ package shina.wallwarRebirth.bootstrap
 
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.server.level.ServerPlayer
-import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.phys.AABB
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCores
@@ -60,6 +58,7 @@ object LiveTargetWorld : TargetWorld {
                 defensive = definition?.defensive == true,
                 base = core.buildingId == Buildings.BASE.id,
                 box = box(level, core.blockPos),
+                summonTargetable = core.canBeTargetedBySummons(time),
             )
         }
     }
@@ -71,4 +70,3 @@ object LiveTargetWorld : TargetWorld {
     }
 }
 
-fun LivingEntity.asPlayerOrNull(): ServerPlayer? = this as? ServerPlayer

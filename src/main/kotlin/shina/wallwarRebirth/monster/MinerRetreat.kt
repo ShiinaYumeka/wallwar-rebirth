@@ -12,6 +12,8 @@ import shina.wallwarRebirth.building.BuildingCombat
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
+import shina.wallwarRebirth.monster.navigation.StandingTargets
+import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
 import kotlin.math.abs
@@ -20,11 +22,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 internal class MinerRetreat(private val miner: SummonedMiner) {
+    private enum class Route { COVER, ORBIT, OPEN_GROUND }
+
+    private val movement = SummonMovement(miner)
+    private val deferredShelters = HashMap<BlockPos, Int>()
     private var pursuer: ServerPlayer? = null
     private var arrowFrom: Vec3? = null
     private var arrowEscapeUntil = 0
     private var shelterPos: BlockPos? = null
-    private var repathAt = 0
     private var searchShelterAt = 0
     private var orbitDirection = 0
     private var orbitGoal: Vec3? = null
@@ -70,10 +75,10 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
         if (!escapingArrow && (pursuer == null) != (player == null)) {
             selectShelter(null)
             searchShelterAt = 0
+            movement.stop()
             miner.navigation.stop()
         }
         pursuer = player
-        repathAt = 0
     }
 
     fun tick(level: ServerLevel, canMove: Boolean) {
@@ -81,29 +86,35 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
         if (!canMove) return
         val threat = pursuer?.position() ?: arrowFrom ?: return
         val now = miner.tickCount
-        val shelter = shelterPos?.let { SiteCores.find(level, it) }?.takeIf(::isShelter)
+        var shelter = shelterPos?.let { SiteCores.find(level, it) }?.takeIf(::isShelter)
+        if (shelter != null && movement.failed(Route.COVER to shelter.blockPos, 3)) {
+            deferredShelters[shelter.blockPos.immutable()] = now + SHELTER_SEARCH_TICKS
+            shelter = null
+        }
         if (shelterPos != null && shelter == null) {
             selectShelter(null)
-            repathAt = now
             searchShelterAt = now
-            miner.navigation.stop()
+            movement.stop()
         }
-        if (now < repathAt) return
-        repathAt = now + REPATH_TICKS
-        if (shelter != null && useShelter(level, shelter, threat)) return
+        if (shelter != null) {
+            useShelter(level, shelter, threat)
+            return
+        }
         if (now >= searchShelterAt) {
             searchShelterAt = now + SHELTER_SEARCH_TICKS
-            val options = SiteCores.inLevel(level).asSequence()
+            deferredShelters.values.removeIf { now >= it }
+            shelter = SiteCores.inLevel(level).asSequence()
                 .filter(::isShelter)
-                .filter { it !== shelter }
+                .filter { it.blockPos !in deferredShelters }
                 .filter { miner.distanceToSqr(Vec3.atCenterOf(it.blockPos)) <= SHELTER_SEARCH_RANGE * SHELTER_SEARCH_RANGE }
-                .sortedWith(compareBy<SiteCoreBlockEntity> { shelterPriority(it) }
+                .minWithOrNull(compareBy<SiteCoreBlockEntity> { shelterPriority(it) }
                     .thenBy { miner.distanceToSqr(Vec3.atCenterOf(it.blockPos)) })
-            for (site in options) {
-                if (useShelter(level, site, threat)) return
+            if (shelter != null) {
+                selectShelter(shelter.blockPos)
+                useShelter(level, shelter, threat)
+                return
             }
         }
-        selectShelter(null)
         flee(level, arrowFrom ?: threat)
     }
 
@@ -124,7 +135,7 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
     }
 
     fun restartPath() {
-        repathAt = 0
+        movement.stop()
     }
 
     private fun isShelter(site: SiteCoreBlockEntity): Boolean =
@@ -138,41 +149,28 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
         else -> 3
     }
 
-    private fun useShelter(level: ServerLevel, site: SiteCoreBlockEntity, threat: Vec3): Boolean {
+    private fun useShelter(level: ServerLevel, site: SiteCoreBlockEntity, threat: Vec3) {
         val core = site.blockPos
         val center = Vec3.atCenterOf(core)
         val range = BuildingCombat.attackRange(site)
         val position = miner.position()
         if (inRange(position, center, range)) {
-            selectShelter(core)
             orbitShelter(level, core, center, range, threat)
-            return true
+            return
         }
         orbitGoal = null
-
-        val currentPath = miner.navigation.path
-        if (shelterPos == core && currentPath != null && !currentPath.isDone &&
-            protectsFrom(Vec3.atBottomCenterOf(currentPath.target), center, range, threat) &&
-            currentPath.canReach() && avoidsThreat(currentPath, threat)
-        ) return true
-
-        val destinations = HashSet<BlockPos>()
-        for ((dx, dz) in SHELTER_OFFSETS) {
-            val feet = standingPoint(level, core.x + dx, core.z + dz) ?: continue
-            val point = Vec3.atBottomCenterOf(feet)
-            if (point.distanceToSqr(position) < PATROL_STEP * PATROL_STEP) continue
-            if (protectsFrom(point, center, range, threat)) destinations.add(feet)
-        }
-        repeat(MAX_PATROL_ROUTES) {
-            if (destinations.isEmpty()) return false
-            val path = miner.navigation.createPath(destinations, 0) ?: return false
-            if (followSafePath(path, threat)) {
-                selectShelter(core)
-                return true
+        movement.move(Route.COVER to core, center, speed(), urgent = true, accept = movement::useful, validate = { path ->
+            protectsFrom(Vec3.atBottomCenterOf(path.target), center, range, threat) && avoidsThreat(path, threat)
+        }) {
+            val stands = LinkedHashSet<BlockPos>()
+            for ((dx, dz) in SHELTER_OFFSETS) {
+                val feet = standingPoint(level, core.x + dx, core.z + dz) ?: continue
+                val point = Vec3.atBottomCenterOf(feet)
+                if (point.distanceToSqr(position) < PATROL_STEP * PATROL_STEP) continue
+                if (feet != movement.rejectedTarget && protectsFrom(point, center, range, threat)) stands.add(feet)
             }
-            if (!destinations.remove(path.target)) return false
+            StandingTargets.path(miner, stands)
         }
-        return false
     }
 
     private fun selectShelter(pos: BlockPos?) {
@@ -184,12 +182,7 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
 
     private fun orbitShelter(level: ServerLevel, core: BlockPos, center: Vec3, range: Double, threat: Vec3) {
         val position = miner.position()
-        val currentPath = miner.navigation.path
         val innerRadius = minOf(3.0, sqrt(position.horizontalDistanceToSqr(center)) - 0.75).coerceAtLeast(0.0)
-        if (orbitDirection != 0 && currentPath != null && !currentPath.isDone &&
-            staysInCover(currentPath, center, range, innerRadius) && avoidsThreat(currentPath, threat)
-        ) return
-
         val relative = position.subtract(center)
         val sector = (atan2(relative.z, relative.x) * OUTER_RING.size / (2.0 * Math.PI)).roundToInt()
         val direction = if (orbitDirection != 0) orbitDirection else {
@@ -199,26 +192,29 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
                 Vec3.atBottomCenterOf(counterclockwise).horizontalDistanceToSqr(threat)
             ) 1 else -1
         }
-        orbitGoal = Vec3.atBottomCenterOf(ringPoint(core, OUTER_RING, sector + direction))
         val nearThreat = sqrt(position.distanceToSqr(threat))
-        for (clearance in listOf(SHELTER_CLEARANCE, minOf(nearThreat, 1.5))) {
-            for (turn in listOf(direction, -direction)) {
+        val clearance = if (movement.failures == 0) SHELTER_CLEARANCE else minOf(nearThreat, 1.5)
+        movement.move(Route.ORBIT to core, center, speed(), urgent = true, validate = { path ->
+            staysInCover(path, center, range, innerRadius) && avoidsThreat(path, threat, clearance)
+        }) {
+            val stands = LinkedHashMap<BlockPos, Int>()
+            for (turn in intArrayOf(direction, -direction, direction * 2, -direction * 2)) {
                 for (ring in RINGS) {
                     val column = ringPoint(core, ring, sector + turn)
                     val feet = standingPoint(level, column.x, column.z) ?: continue
                     val point = Vec3.atBottomCenterOf(feet)
                     if (!inRange(point, center, range) || point.distanceToSqr(position) < MIN_ORBIT_STEP * MIN_ORBIT_STEP) continue
-                    val path = miner.navigation.createPath(feet, 0) ?: continue
-                    if (!staysInCover(path, center, range, innerRadius) || !avoidsThreat(path, threat, clearance)) continue
-                    if (moveTo(path)) {
-                        orbitDirection = turn
-                        orbitGoal = point
-                        return
-                    }
+                    if (feet == movement.rejectedTarget) continue
+                    stands[feet] = if (turn > 0) 1 else -1
+                }
+            }
+            StandingTargets.path(miner, stands.keys)?.also { path ->
+                if (staysInCover(path, center, range, innerRadius) && avoidsThreat(path, threat, clearance)) {
+                    orbitDirection = stands[path.target] ?: direction
+                    orbitGoal = Vec3.atBottomCenterOf(path.target)
                 }
             }
         }
-        miner.navigation.stop()
     }
 
     private fun ringPoint(core: BlockPos, ring: List<Pair<Int, Int>>, sector: Int): BlockPos {
@@ -250,32 +246,29 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
 
     private fun flee(level: ServerLevel, threat: Vec3) {
         val currentDistance = miner.distanceToSqr(threat)
-        val path = miner.navigation.path
-        if (path != null && !path.isDone &&
-            Vec3.atBottomCenterOf(path.target).distanceToSqr(threat) > currentDistance &&
-            avoidsThreat(path, threat)
-        ) return
-        val straight = BlockPos.containing(escapeGoal() ?: return)
-        val direct = standingPoint(level, straight.x, straight.z)
-        if (direct != null && abs(direct.y - miner.y) <= FLEE_HEIGHT &&
-            followSafePath(miner.navigation.createPath(direct, 0), threat)
-        ) return
-        repeat(MAX_FLEE_OPTIONS) {
-            val goal = LandRandomPos.getPosAway(miner, FLEE_STEP, FLEE_HEIGHT, threat) ?: return@repeat
-            val target = BlockPos.containing(goal)
-            if (goal.distanceToSqr(threat) <= currentDistance ||
-                !level.chunkSource.hasChunk(SectionPos.blockToSectionCoord(target.x), SectionPos.blockToSectionCoord(target.z))
-            ) return@repeat
-            if (followSafePath(miner.navigation.createPath(target, 0), threat)) return
+        movement.move(Route.OPEN_GROUND, threat, speed(), urgent = true, validate = { path ->
+            path.canReach() && Vec3.atBottomCenterOf(path.target).distanceToSqr(threat) > currentDistance &&
+                avoidsThreat(path, threat)
+        }) {
+            val stands = LinkedHashSet<BlockPos>()
+            val straight = escapeGoal()?.let(BlockPos::containing)
+            if (straight != null) {
+                val direct = standingPoint(level, straight.x, straight.z)
+                if (direct != null && abs(direct.y - miner.y) <= FLEE_HEIGHT &&
+                    Vec3.atBottomCenterOf(direct).distanceToSqr(threat) > currentDistance
+                ) stands.add(direct)
+            }
+            repeat(MAX_FLEE_OPTIONS) {
+                val goal = LandRandomPos.getPosAway(miner, FLEE_STEP, FLEE_HEIGHT, threat) ?: return@repeat
+                if (goal.distanceToSqr(threat) <= currentDistance) return@repeat
+                StandingTargets.at(level, miner, BlockPos.containing(goal))?.let(stands::add)
+            }
+            stands.remove(movement.rejectedTarget)
+            StandingTargets.path(miner, stands)
         }
-        if (path != null) miner.navigation.stop()
     }
 
-    private fun followSafePath(path: Path?, threat: Vec3): Boolean =
-        path != null && path.canReach() && avoidsThreat(path, threat) && moveTo(path)
-
-    private fun moveTo(path: Path): Boolean =
-        miner.navigation.moveTo(path, if (escapingArrow) MatchRules.MINER_BREAKAWAY_SPEED else FLEE_SPEED)
+    private fun speed(): Double = if (escapingArrow) MatchRules.MINER_BREAKAWAY_SPEED else FLEE_SPEED
 
     private fun avoidsThreat(path: Path, threat: Vec3, clearance: Double = SHELTER_CLEARANCE): Boolean {
         val distance = sqrt(miner.distanceToSqr(threat))
@@ -291,13 +284,11 @@ internal class MinerRetreat(private val miner: SummonedMiner) {
 
     private companion object {
         const val SCAN_TICKS = 10
-        const val REPATH_TICKS = 12
         const val SHELTER_SEARCH_TICKS = 2 * MatchRules.TICKS_PER_SECOND
         const val SHELTER_SEARCH_RANGE = 48.0
         const val SHELTER_CLEARANCE = 4.0
         const val PATROL_STEP = 4.0
         const val MIN_ORBIT_STEP = 2.0
-        const val MAX_PATROL_ROUTES = 3
         const val MAX_FLEE_OPTIONS = 3
         const val ARROW_ESCAPE_TICKS = 2 * MatchRules.TICKS_PER_SECOND
         const val FLEE_STEP = 12

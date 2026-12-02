@@ -8,9 +8,14 @@ import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.EquipmentSlotGroup
+import net.minecraft.world.entity.ai.attributes.AttributeModifier
+import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.ItemAttributeModifiers
+import net.minecraft.world.item.enchantment.Enchantments
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.building.BuildingDefinition
 import shina.wallwarRebirth.building.BuildingMenus
@@ -65,7 +70,7 @@ object BaseShop {
             return
         }
         val currentPage = if (locked(site, page, access)) Page.WAREHOUSE else page
-        val goods = listings(currentPage)
+        val goods = listings(currentPage, player)
         val sheets = when (currentPage) {
             Page.WAREHOUSE -> 2
             Page.BASE, Page.BUILDING -> 1
@@ -111,19 +116,27 @@ object BaseShop {
     private fun buildingSlot(row: Int, column: Int): Int = (row + 1) * 9 + column
 
 
-    private fun listings(page: Page): List<Listing> = when (page) {
+    private fun listings(page: Page, player: ServerPlayer): List<Listing> = when (page) {
         Page.WEAPON -> listOf(
             tool(0, 0, Items.IRON_SWORD, "iron", MatchRules.SWORD_MATERIAL),
             tool(0, 1, Items.IRON_AXE, "iron", MatchRules.AXE_MATERIAL),
             tool(0, 2, Items.IRON_PICKAXE, "iron", MatchRules.PICKAXE_MATERIAL),
             tool(0, 3, Items.IRON_SHOVEL, "iron", MatchRules.SHOVEL_MATERIAL),
-            tool(0, 4, Items.IRON_HOE, "iron", MatchRules.HOE_MATERIAL),
+            listing(
+                0, 4,
+                farmingHoe(player, Items.IRON_HOE, "基础农耕锄", "成为农夫的第一步", ChatFormatting.YELLOW, 3, 1.6, 3.0),
+                mapOf(WallwarMod.idOf("iron") to MatchRules.BASIC_HOE_IRON, WallwarMod.idOf("wheat") to MatchRules.BASIC_HOE_WHEAT),
+            ),
             tool(0, 6, Items.BOW, "iron", MatchRules.BOW_IRON),
             tool(1, 0, Items.DIAMOND_SWORD, "diamond", MatchRules.SWORD_MATERIAL),
             tool(1, 1, Items.DIAMOND_AXE, "diamond", MatchRules.AXE_MATERIAL),
             tool(1, 2, Items.DIAMOND_PICKAXE, "diamond", MatchRules.PICKAXE_MATERIAL),
             tool(1, 3, Items.DIAMOND_SHOVEL, "diamond", MatchRules.SHOVEL_MATERIAL),
-            tool(1, 4, Items.DIAMOND_HOE, "diamond", MatchRules.HOE_MATERIAL),
+            listing(
+                1, 4,
+                farmingHoe(player, Items.DIAMOND_HOE, "专业农耕锄", "休养生息，备战待敌。", ChatFormatting.AQUA, 5, 1.8, 3.5, fortune = true),
+                mapOf(WallwarMod.idOf("wheat") to MatchRules.PROFESSIONAL_HOE_WHEAT),
+            ),
             tool(1, 6, Items.CROSSBOW, "iron", MatchRules.CROSSBOW_IRON),
             tool(1, 7, Items.DIAMOND_SPEAR, "diamond", MatchRules.SPEAR_MATERIAL),
             tool(2, 0, Items.COOKED_BEEF, "iron", MatchRules.BEEF_IRON, MatchRules.BEEF_COUNT),
@@ -176,6 +189,40 @@ object BaseShop {
         )
     }
 
+    private fun farmingHoe(
+        player: ServerPlayer,
+        item: Item,
+        name: String,
+        description: String,
+        color: ChatFormatting,
+        attackDamage: Int,
+        attackSpeed: Double,
+        attackRange: Double,
+        fortune: Boolean = false,
+    ): ItemStack {
+        fun line(text: String, color: ChatFormatting) =
+            Component.literal(text).withStyle { it.withColor(color).withItalic(false) }
+        fun modifier(amount: Double) = AttributeModifier(WallwarMod.idOf("farming_hoe"), amount, AttributeModifier.Operation.ADD_VALUE)
+        val rangeText = if (attackRange == attackRange.toInt().toDouble()) attackRange.toInt().toString() else attackRange.toString()
+        val attributes = ItemAttributeModifiers.builder()
+            .add(Attributes.ATTACK_DAMAGE, modifier(attackDamage - 1.0), EquipmentSlotGroup.MAINHAND)
+            .add(Attributes.ATTACK_SPEED, modifier(attackSpeed - 4.0), EquipmentSlotGroup.MAINHAND)
+            .add(Attributes.ENTITY_INTERACTION_RANGE, modifier(attackRange - 3.0), EquipmentSlotGroup.MAINHAND)
+            .build()
+        return ItemStackBuilder.of(item)
+            .set(DataComponents.ITEM_NAME, line(name, color))
+            .appendLore(line(description, ChatFormatting.GRAY), line("持锄右键成熟小麦收割", ChatFormatting.GRAY))
+            .appendLore(
+                line("主手伤害 $attackDamage · 攻速 $attackSpeed", ChatFormatting.DARK_GREEN),
+                line("攻击距离 $rangeText 格", ChatFormatting.DARK_GREEN),
+            )
+            .set(DataComponents.ATTRIBUTE_MODIFIERS, attributes)
+            .hideComponent(DataComponents.ATTRIBUTE_MODIFIERS, true)
+            .setEnchantment(player, Enchantments.EFFICIENCY, 1)
+            .apply { if (fortune) setEnchantment(player, Enchantments.FORTUNE, 1) }
+            .build()
+    }
+
     private fun tool(row: Int, column: Int, item: Item, material: String, cost: Int, count: Int = 1, requiresWorkshop: Boolean = false) =
         listing(row, column, ItemStack(item, count), mapOf(WallwarMod.idOf(material) to cost), requiresWorkshop)
 
@@ -203,7 +250,7 @@ object BaseShop {
             true,
             0,
             false,
-            Component.literal("商店只在战斗阶段可购买"),
+            Component.literal("战斗开始后可购买"),
         )
         return Listing(row, column, item, requiresWorkshop)
     }
@@ -307,7 +354,7 @@ private class Tab(
                 .setName(Component.literal(page.title).withStyle { style ->
                     style.withColor(ChatFormatting.RED).withItalic(false)
                 })
-                .appendLore(Component.literal("需要本队基地装上扩散模块").withStyle { style ->
+                .appendLore(Component.literal("需要我方基地装配扩散模块").withStyle { style ->
                     style.withColor(ChatFormatting.GRAY).withItalic(false)
                 })
                 .build()

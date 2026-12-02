@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shina.wallwarRebirth.match.Match;
 import shina.wallwarRebirth.rules.MatchRules;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(ServerLevel.class)
 public class LevelSeedMixin {
     @Inject(method = "getSeed()J", at = @At("HEAD"), cancellable = true)

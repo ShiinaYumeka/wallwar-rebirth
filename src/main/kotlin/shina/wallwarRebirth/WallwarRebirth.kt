@@ -18,6 +18,7 @@ import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.match.MatchHooks
 import shina.wallwarRebirth.monster.ModMonsters
 import shina.wallwarRebirth.monster.SummonPorts
+import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.targeting.TargetWorlds
 import shina.wallwarRebirth.item.PolymerLoreListener
 import shina.wallwarRebirth.shop.ShopLayerRegistry
@@ -25,6 +26,7 @@ import shina.wallwarRebirth.shop.ShopMaterialRegistry
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.shop.branch.BranchGroupRegistry
 
+@Suppress("unused") // Loaded by Fabric from fabric.mod.json.
 class WallwarRebirth : ModInitializer {
     override fun onInitialize() {
         Ports.match = Match
@@ -36,6 +38,7 @@ class WallwarRebirth : ModInitializer {
         ModItems.init()
         ModSites.init()
         ModMonsters.init()
+        SummonPathBudget.init()
         PolymerLoreListener.register()
         ShopMaterialRegistry.init()
         TeamWarehouses.init()

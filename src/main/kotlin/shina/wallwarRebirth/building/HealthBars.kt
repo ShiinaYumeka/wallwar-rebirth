@@ -14,7 +14,7 @@ object HealthBars {
     private const val SIDE_OFFSET = 0.6
 
     fun tick(site: SiteCoreBlockEntity, level: ServerLevel, definition: BuildingDefinition) {
-        val max = definition.maxHealth(site.buildingLevel)
+        val max = site.maxHealth(definition)
         val label = find(site, level)
         if (site.health !in 1..<max) {
             label?.discard()

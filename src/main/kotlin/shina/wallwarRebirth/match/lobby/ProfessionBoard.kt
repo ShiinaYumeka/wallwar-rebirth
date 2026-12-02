@@ -21,18 +21,18 @@ class ProfessionBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GEN
 
     private fun paint() {
         fillGlass(this)
-        val slots = (19..25).toList() + (30..32)
+        val slots = (19..25).toList() + (28..34).toList()
         for ((slot, spec) in slots.zip(Classes.specs)) {
             val current = Match.member(viewer.uuid)?.classId == spec.id
             val stack = named(
                 spec.icon,
                 spec.displayName,
                 ChatFormatting.AQUA,
-                listOf(
-                    if (current) "当前职业" else "点击选择",
-                    spec.passive,
-                    spec.active,
-                ),
+                buildList {
+                    addAll(listOf(if (current) "当前职业" else "点击选择"))
+                    addAll(("被动：${spec.passive}").lines())
+                    addAll(("主动：${spec.active}").lines())
+                },
                 glow = current,
                 bold = true,
             )

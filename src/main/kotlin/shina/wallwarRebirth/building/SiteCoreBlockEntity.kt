@@ -16,6 +16,7 @@ import net.minecraft.world.Containers
 import net.minecraft.world.SimpleContainer
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.DyeColor
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
@@ -76,6 +77,9 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     internal var commandPost = false
     internal var commandOwner: UUID? = null
     internal var edgarBarracks = false
+    internal var treasureReactor = false
+    internal var lordFortified = false
+    internal var defenseFormationUntil = 0L
     internal var echoing = false
     val partPositions: MutableList<BlockPos> = ArrayList()
     internal val coveredBelow: MutableList<CoveredBlock> = ArrayList()
@@ -94,6 +98,8 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         container.addListener { setChanged() }
     }
     internal val deferredDrops = ArrayList<ItemStack>()
+    private var appearanceColor: DyeColor? = null
+    private var appearanceRetryAt = 0L
 
     fun serverTick(level: ServerLevel) {
         if (deferredDrops.isNotEmpty()) {
@@ -107,6 +113,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         if (buildingId == Buildings.FARMLAND.id) FarmlandWork.ensureRealParts(this, level)
         BuildingStyles.ensureRealParts(this, level)
         if (buildingLevel <= 0) return
+        refreshTeamAppearance(level, definition)
         fallAge++
         if (fallAge >= MatchRules.BUILDING_FALL_TICKS) {
             fallAge = 0
@@ -120,6 +127,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             return
         }
         age++
+        DefenseFormation.tick(this, level)
         var produced = false
         for (mineral in definition.minerals()) {
             if (buildingId == Buildings.MINERAL_REACTOR.id && team.isEmpty()) continue
@@ -197,8 +205,11 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         age = 0
         fallAge = 0
         actionAge = BuildingCombat.initialActionAge(definition)
-        weaponCooldown = if (definition.teamUnique) SuperWeapons.cooldownTicks(definition, initialLevel) else 0
+        weaponCooldown = SuperWeapons.cooldownTicks(definition, initialLevel)
         edgarBarracks = false
+        treasureReactor = false
+        lordFortified = false
+        defenseFormationUntil = 0L
         producedMonster = defaultMonster(definition)
         marching = true
         holding = false
@@ -240,6 +251,21 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     override fun crossbowLevel(): Level? = level
 
     fun isAlly(player: Player): Boolean = team.isNotEmpty() && (player.team?.name ?: "") == team
+
+    fun maxHealth(definition: BuildingDefinition): Int {
+        val lordBonus = if (lordFortified) MatchRules.LORD_TOWER_HEALTH_BONUS else 0
+        val moduleBonus = if (definition.id == Buildings.TESLA.id && !reinforceTwo.isEmpty) MatchRules.TESLA_REINFORCE_TWO_HEALTH else 0
+        return definition.maxHealth(buildingLevel) + lordBonus + moduleBonus
+    }
+
+    internal fun applyLordFortification() {
+        if (lordFortified || !DefenseFormation.supports(buildingId)) return
+        lordFortified = true
+        health += MatchRules.LORD_TOWER_HEALTH_BONUS
+        setChanged()
+    }
+
+    internal fun canBeTargetedBySummons(now: Long): Boolean = now >= defenseFormationUntil
 
     fun encloses(pos: BlockPos): Boolean {
         var minX = blockPos.x
@@ -317,6 +343,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         buildingLevel = 3
         health = Buildings.MINERAL_REACTOR.maxHealth(3)
         team = ""
+        treasureReactor = false
         this.facing = facing.serializedName
         age = 0
         fallAge = 0
@@ -373,9 +400,22 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         super.setRemoved()
     }
 
+    internal fun refreshTeamAppearance(level: ServerLevel, definition: BuildingDefinition) {
+        if (definition.id == Buildings.FARMLAND.id) return
+        val color = BuildingTeamColors.dye(level, team)
+        if (appearanceColor == color && level.gameTime < appearanceRetryAt) return
+        appearanceColor = color
+        appearanceRetryAt = if (BuildingStyles.refreshTeamColors(level, this, definition, color)) {
+            Long.MAX_VALUE
+        } else {
+            level.gameTime + MatchRules.TICKS_PER_SECOND
+        }
+    }
+
     fun demolish(player: ServerPlayer): Boolean = storedDemolish(player)
 
     fun tryUpgrade(player: ServerPlayer): Boolean {
+        if (isRemoved || health <= 0) return false
         val definition = Buildings.byId(buildingId) ?: return false
         if (buildingLevel >= definition.maxLevel) {
             player.sendSystemMessage(Component.literal("已满级"))
@@ -406,7 +446,10 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             val cut = oldCooldown - SuperWeapons.cooldownTicks(definition, buildingLevel)
             if (cut > 0) weaponCooldown = (weaponCooldown - cut).coerceAtLeast(0)
         }
-        health = definition.maxHealth(buildingLevel)
+        if (definition.id != Buildings.BASE.id) {
+            val maxHealth = maxHealth(definition)
+            health = minOf(maxHealth, health + maxHealth / 2)
+        }
         sanitizeMinerals(definition)
         val previous = partPositions.toList()
         partPositions.clear()

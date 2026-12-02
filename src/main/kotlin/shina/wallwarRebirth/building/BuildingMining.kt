@@ -23,9 +23,6 @@ import shina.wallwarRebirth.rules.MatchRules
 import java.util.UUID
 
 object BuildingMining {
-    private val breakLocked = HashSet<UUID>()
-    private val swings = HashMap<UUID, Pair<Long, Long>>()
-
     fun progress(
         state: BlockState,
         player: Player,
@@ -42,21 +39,15 @@ object BuildingMining {
         return amount
     }
 
-    fun finish(level: Level, player: Player, pos: BlockPos, state: BlockState): Boolean {
-        val miner = player as? ServerPlayer
-        if (FarmlandWork.isProtected(level, pos)) return false
-        if (state.block !is SiteCoreBlock && state.block !is SiteStructureBlock && state.block !is SitePartBlock) {
-            return true
-        }
-        val core = resolve(level, pos, state) ?: return false
-        if (core.isAlly(player) || !player.mainHandItem.`is`(ItemTags.PICKAXES)) return false
-        if (protectedFloor(core, pos) || FarmlandWork.isPart(core, pos)) return false
-        if (miner != null && repeatedSwing(miner, pos)) return false
-        val amount = if (miner != null) digDamage(miner) else MatchRules.DIG_DAMAGE
-        core.damage(amount, pos, player.scoreboardName, player)
+    @JvmStatic
+    fun hit(level: ServerLevel, player: ServerPlayer, pos: BlockPos, state: BlockState) {
+        if (FarmlandWork.isProtected(level, pos)) return
+        val core = resolve(level, pos, state) ?: return
+        if (core.isAlly(player) || !player.mainHandItem.`is`(ItemTags.PICKAXES)) return
+        if (protectedFloor(core, pos) || FarmlandWork.isPart(core, pos)) return
+        core.damage(digDamage(player), pos, player.scoreboardName, player)
         level.playSound(null, pos, SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.BLOCKS, 1f, 0.8f)
-        miner?.forceAddEffect(MobEffectInstance(MobEffects.GLOWING, MatchRules.GLOW_TICKS, 0, false, false, true), miner)
-        return false
+        player.forceAddEffect(MobEffectInstance(MobEffects.GLOWING, MatchRules.GLOW_TICKS, 0, false, false, true), player)
     }
 
     @JvmStatic
@@ -82,21 +73,12 @@ object BuildingMining {
         val forced = AttributeInstance(Attributes.BLOCK_BREAK_SPEED) { _ -> }
         forced.baseValue = 0.0
         player.connection.send(ClientboundUpdateAttributesPacket(player.id, listOf(forced)))
-        breakLocked.add(player.uuid)
     }
 
     @JvmStatic
     fun unlockBreakSpeed(player: ServerPlayer) {
-        if (!breakLocked.remove(player.uuid)) return
         val live = player.getAttribute(Attributes.BLOCK_BREAK_SPEED) ?: return
         player.connection.send(ClientboundUpdateAttributesPacket(player.id, listOf(live)))
-    }
-
-    private fun repeatedSwing(player: ServerPlayer, pos: BlockPos): Boolean {
-        val swing = player.level().server.overworld().gameTime to pos.asLong()
-        if (swings[player.uuid] == swing) return true
-        swings[player.uuid] = swing
-        return false
     }
 
     private fun digDamage(player: ServerPlayer): Int {
@@ -106,6 +88,7 @@ object BuildingMining {
         return MatchRules.DIG_DAMAGE
     }
 
+    @JvmStatic
     fun resolve(level: BlockGetter, pos: BlockPos, state: BlockState): SiteCoreBlockEntity? {
         if (state.block is SiteCoreBlock) return level.getBlockEntity(pos) as? SiteCoreBlockEntity
         if (state.block is SiteStructureBlock) {

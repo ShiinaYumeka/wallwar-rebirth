@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntityReference
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.monster.Vex
@@ -14,6 +15,7 @@ import net.minecraft.world.level.Level
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 import xyz.nucleoid.packettweaker.PacketContext
+import java.util.UUID
 
 class SummonedVex(type: EntityType<out SummonedVex>, level: Level) :
     Vex(type, level),
@@ -22,6 +24,8 @@ class SummonedVex(type: EntityType<out SummonedVex>, level: Level) :
     override var kindId: String = VEX_ID
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
+    internal var summonerId: UUID? = null
+        private set
 
     init {
         setPersistenceRequired()
@@ -43,6 +47,7 @@ class SummonedVex(type: EntityType<out SummonedVex>, level: Level) :
         SummonedGear.applyStats(this, Monsters.VEX, fill = true)
         mind.bindHome(owner.mind.homePos() ?: bound)
         setOwner(owner as Mob)
+        summonerId = owner.living().uuid
         setBoundOrigin(owner.living().blockPosition())
         addTag(MatchRules.SUMMONER_TAG)
         refreshName()
@@ -112,6 +117,7 @@ class SummonedVex(type: EntityType<out SummonedVex>, level: Level) :
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
+        summonerId = EntityReference.read<Mob>(input, "owner")?.getUUID()
         mind.load(input)
         refreshName()
     }

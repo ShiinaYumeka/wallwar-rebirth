@@ -40,8 +40,8 @@ object ModSites {
         )
         PolymerBlockUtils.registerBlockEntity(TYPE)
         PolymerBlockUtils.registerBlockEntity(STRUCTURE_TYPE)
-        PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
-            BuildingMining.finish(world, player, pos, state)
+        PlayerBlockBreakEvents.BEFORE.register { world, _, pos, state, _ ->
+            !BuildingMining.holds(world, pos, state)
         }
     }
 
@@ -52,4 +52,5 @@ object ModSites {
             .sound(SoundType.DEEPSLATE)
             .requiresCorrectToolForDrops()
             .pushReaction(PushReaction.BLOCK)
+            .dynamicShape()
 }

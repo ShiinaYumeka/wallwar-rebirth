@@ -24,13 +24,31 @@ object MatchPlacement {
         if (Match.phase != Match.Phase.LOBBY && !Match.isFight()) return "现在不能放置"
         if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) return "没有队伍"
         val cells = BuildingFootprints.cells(definition, origin, facing)
+        val border = level.worldBorder
+        val first = -Match.mapSize / 2
+        val last = first + Match.mapSize - 1
+        val clearance = MatchRules.BUILDING_BORDER_CLEARANCE
+        val minX = maxOf(border.minX, first + 1.0) + clearance
+        val minZ = maxOf(border.minZ, first + 1.0) + clearance
+        val maxX = minOf(border.maxX, last.toDouble()) - clearance
+        val maxZ = minOf(border.maxZ, last.toDouble()) - clearance
+        if (cells.any { it.x < minX || it.x + 1 > maxX || it.z < minZ || it.z + 1 > maxZ }) {
+            return "建筑须与边界至少间隔${clearance}格"
+        }
+        val farmSpacing = MatchRules.FARMLAND_PLACEMENT_SPACING
+        if (definition.id == Buildings.FARMLAND.id && SiteCores.inLevel(level).any {
+                it.buildingId == Buildings.FARMLAND.id && it.health > 0 && it.blockPos != origin &&
+                    Match.horizontal(origin, it.blockPos) <= farmSpacing
+            }) {
+            return "${farmSpacing.toInt()}格内已有其他农田"
+        }
         val bases = Match.bases()
-        if (bases.isEmpty()) return "基地还没放好"
+        if (bases.isEmpty()) return "基地尚未就位"
         for (cell in cells) {
             if (bases.any { chebyshev(cell, it.second) <= MatchRules.BASE_FORBID }) return "离基地太近"
         }
         if (bases.none { it.first == team }) return "没有队伍"
-        if (!hasFriendlyNearby(level, origin, team)) return "附近 16 格内需要有己方建筑才能放置"
+        if (!hasFriendlyNearby(level, origin, team)) return "只能放在己方建筑 16 格内"
         return null
     }
 

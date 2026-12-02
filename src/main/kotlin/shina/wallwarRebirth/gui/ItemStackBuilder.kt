@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.gui
 
+import shina.wallwarRebirth.copy.DescriptionWrap
+
 import com.google.common.collect.ImmutableList
 import shina.wallwarRebirth.item.ModComponents
 import shina.wallwarRebirth.shop.PlayerShopSettings
@@ -469,5 +471,9 @@ class ItemStackBuilder private constructor(private val stack: ItemStack) {
         )
     }
 
-    fun build(): ItemStack = stack.copy()
+    fun build(): ItemStack = stack.copy().also { result ->
+        val lore = result[DataComponents.LORE] ?: return@also
+        val lines = lore.lines.flatMap(DescriptionWrap::lines)
+        if (lines != lore.lines) result[DataComponents.LORE] = ItemLore(lines)
+    }
 }

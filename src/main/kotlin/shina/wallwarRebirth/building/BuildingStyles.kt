@@ -3,6 +3,7 @@ package shina.wallwarRebirth.building
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.core.SectionPos
 import net.minecraft.core.Vec3i
 import net.minecraft.core.registries.Registries
 import net.minecraft.nbt.CompoundTag
@@ -10,14 +11,18 @@ import net.minecraft.nbt.NbtIo
 import net.minecraft.nbt.NbtUtils
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.tags.BlockTags
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.item.DyeColor
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.CampfireBlock
 import net.minecraft.world.level.block.Rotation
 import net.minecraft.world.level.block.entity.StructureBlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate
+import net.minecraft.world.phys.AABB
 import java.nio.file.Path
 import kotlin.math.max
 import kotlin.math.min
@@ -92,9 +97,9 @@ object BuildingStyles {
     }
 
     internal fun hasUpgradeLayout(level: ServerLevel, definition: BuildingDefinition, rank: Int): Boolean =
-        usesCoreOnlyLayout(definition) || load(level, definition, rank) != null
+        load(level, definition, rank) != null
 
-    private fun usesCoreOnlyLayout(definition: BuildingDefinition): Boolean =
+    private fun hasTeamFoundation(definition: BuildingDefinition): Boolean =
         definition.id == Buildings.TOWER.id || definition.id == Buildings.CANNON.id
 
     fun coreLift(
@@ -124,15 +129,27 @@ object BuildingStyles {
         previousParts: List<BlockPos>,
         remember: (BlockPos, BlockState) -> Unit = { _, _ -> },
     ): List<BlockPos> {
+        val core = level.getBlockEntity(origin) as? SiteCoreBlockEntity
+        val dye = BuildingTeamColors.dye(level, core?.team.orEmpty())
+        val tint = definition.id != Buildings.FARMLAND.id
         val loaded = load(level, definition, rank)
         if (loaded == null) {
-            if (usesCoreOnlyLayout(definition)) clearOwned(level, origin, previousParts)
             setCoreForm(level, origin, definition)
             return emptyList()
         }
-        clearOwned(level, origin, previousParts)
-        setCoreForm(level, origin, definition)
         val rotation = rotation(definition, loaded.axis, facing)
+        val preserved = if (definition.id == Buildings.FARMLAND.id && previousParts.isNotEmpty()) {
+            val owned = previousParts.toHashSet()
+            loaded.pieces.mapNotNullTo(HashSet()) { piece ->
+                if (skipRelative(definition, piece)) return@mapNotNullTo null
+                val pos = origin.offset(piece.x, piece.y, piece.z)
+                if (pos !in owned) return@mapNotNullTo null
+                val current = level.getBlockState(pos)
+                pos.takeIf { current == piece.state || (current.`is`(Blocks.WHEAT) && piece.state.`is`(Blocks.WHEAT)) }
+            }
+        } else emptySet()
+        clearOwned(level, origin, previousParts.filterNot { it in preserved })
+        setCoreForm(level, origin, definition)
         val placed = ArrayList<BlockPos>()
         for (piece in loaded.pieces) {
             val relative = rotate(piece, rotation)
@@ -140,6 +157,13 @@ object BuildingStyles {
             val pos = origin.offset(relative.x, relative.y, relative.z)
             if (pos == origin || level.isOutsideBuildHeight(pos)) continue
             if (skipRelative(definition, relative)) continue
+            if (hasTeamFoundation(definition) && pos == origin.below() && pos !in previousParts &&
+                !canAddTeamFoundation(level, pos)
+            ) continue
+            if (pos in preserved) {
+                placed.add(pos)
+                continue
+            }
             if (canCover(definition, relative.y)) {
                 val current = level.getBlockState(pos)
                 if (!current.isAir &&
@@ -150,30 +174,94 @@ object BuildingStyles {
                     remember(pos, current)
                 }
             }
-            val real = realWorldState(definition, relative)
+            val appearance = if (tint) BuildingTeamColors.apply(relative.state, dye) else relative.state
+            val real = realWorldState(definition, relative, appearance)
             if (real != null) {
-                level.setBlock(pos, real, net.minecraft.world.level.block.Block.UPDATE_ALL)
+                level.setBlock(pos, real, Block.UPDATE_ALL)
                 placed.add(pos)
                 continue
             }
-            val state = ModSites.STRUCTURE.defaultBlockState()
-            level.setBlock(pos, state, net.minecraft.world.level.block.Block.UPDATE_ALL)
-            val entity = level.getBlockEntity(pos) as? SiteStructureBlockEntity ?: continue
-            entity.appearance = relative.state
-            entity.corePos = origin
-            entity.setChanged()
-            level.chunkSource.blockChanged(pos)
-            placed.add(pos)
+            if (placeStructurePart(level, origin, pos, appearance)) placed.add(pos)
         }
         if (definition.id == Buildings.RELAY.id) {
             for (dy in 1..2) {
                 val pos = origin.offset(0, dy, 0)
                 if (pos == origin || level.isOutsideBuildHeight(pos)) continue
-                level.setBlock(pos, Blocks.BARRIER.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL)
+                level.setBlock(pos, Blocks.BARRIER.defaultBlockState(), Block.UPDATE_ALL)
                 placed.add(pos)
             }
         }
         return placed
+    }
+
+    private fun placeStructurePart(level: ServerLevel, origin: BlockPos, pos: BlockPos, appearance: BlockState): Boolean {
+        level.setBlock(pos, ModSites.STRUCTURE.defaultBlockState(), Block.UPDATE_ALL)
+        val entity = level.getBlockEntity(pos) as? SiteStructureBlockEntity ?: return false
+        entity.appearance = appearance
+        entity.corePos = origin
+        entity.setChanged()
+        level.chunkSource.blockChanged(pos)
+        return true
+    }
+
+    private fun canAddTeamFoundation(level: ServerLevel, pos: BlockPos): Boolean =
+        coverable(level, pos) && !level.getBlockState(pos).hasBlockEntity() && !SiteCores.ownsBlock(level, pos)
+
+    internal fun refreshTeamColors(
+        level: ServerLevel,
+        site: SiteCoreBlockEntity,
+        definition: BuildingDefinition,
+        dye: DyeColor,
+    ): Boolean {
+        val origin = site.blockPos
+        val retrofitFoundation = hasTeamFoundation(definition) && site.partPositions.isEmpty()
+        if (retrofitFoundation) setCoreForm(level, origin, definition)
+        val loaded = load(level, definition, site.buildingLevel) ?: return true
+        val rotation = rotation(definition, loaded.axis, site.facingDirection())
+        var complete = true
+        for (piece in loaded.pieces) {
+            if (!BuildingTeamColors.isMarker(piece.state)) continue
+            val relative = rotate(piece, rotation)
+            val pos = origin.offset(relative.x, relative.y, relative.z)
+            val retrofit = retrofitFoundation && pos == origin.below()
+            if (pos !in site.partPositions && !retrofit) continue
+            if (level.isOutsideBuildHeight(pos)) continue
+            if (!level.chunkSource.hasChunk(SectionPos.blockToSectionCoord(pos.x), SectionPos.blockToSectionCoord(pos.z))) {
+                complete = false
+                continue
+            }
+            val wanted = BuildingTeamColors.apply(relative.state, dye)
+            if (retrofit) {
+                if (!canAddTeamFoundation(level, pos)) continue
+                if (level.getEntitiesOfClass(LivingEntity::class.java, AABB(pos)).any { it.isAlive }) {
+                    complete = false
+                    continue
+                }
+                val previous = level.getBlockState(pos)
+                if (!placeStructurePart(level, origin, pos, wanted)) {
+                    complete = false
+                    continue
+                }
+                if (!previous.isAir) site.rememberCovered(pos, previous)
+                site.partPositions.add(pos)
+                site.setChanged()
+                continue
+            }
+            val part = level.getBlockEntity(pos) as? SiteStructureBlockEntity
+            if (part != null) {
+                if (part.corePos == origin && part.appearance != wanted) {
+                    part.appearance = wanted
+                    part.setChanged()
+                    level.chunkSource.blockChanged(pos)
+                }
+            } else if (definition.realWorldParts) {
+                val current = level.getBlockState(pos)
+                if (current != wanted && !current.hasBlockEntity() && current.isCollisionShapeFullBlock(level, pos)) {
+                    level.setBlock(pos, wanted, Block.UPDATE_ALL)
+                }
+            }
+        }
+        return complete
     }
 
     private fun wallAxis(pieces: List<Piece>): String? {
@@ -250,13 +338,13 @@ object BuildingStyles {
             definition.id == Buildings.TESLA.id ||
             definition.id == Buildings.RELAY.id
 
-    private fun realWorldState(definition: BuildingDefinition, relative: Piece): BlockState? {
-        if (definition.realWorldParts && !relative.state.isAir) return relative.state
+    private fun realWorldState(definition: BuildingDefinition, relative: Piece, appearance: BlockState): BlockState? {
+        if (definition.realWorldParts && !appearance.isAir) return appearance
         if (definition.id == Buildings.TESLA.id &&
             relative.y == -1 &&
             relative.state.block == Blocks.POLISHED_DIORITE_STAIRS
         ) {
-            return relative.state
+            return appearance
         }
         return null
     }
@@ -308,7 +396,7 @@ object BuildingStyles {
             for (pos in site.partPositions) {
                 if (pos == site.blockPos) continue
                 val entity = level.getBlockEntity(pos) as? SiteStructureBlockEntity ?: continue
-                level.setBlock(pos, entity.appearance, net.minecraft.world.level.block.Block.UPDATE_ALL)
+                level.setBlock(pos, entity.appearance, Block.UPDATE_ALL)
                 changed = true
             }
         }
@@ -317,14 +405,14 @@ object BuildingStyles {
                 if (pos == site.blockPos || pos.y != site.blockPos.y - 1) continue
                 val entity = level.getBlockEntity(pos) as? SiteStructureBlockEntity ?: continue
                 if (entity.appearance.block != Blocks.POLISHED_DIORITE_STAIRS) continue
-                level.setBlock(pos, entity.appearance, net.minecraft.world.level.block.Block.UPDATE_ALL)
+                level.setBlock(pos, entity.appearance, Block.UPDATE_ALL)
                 changed = true
             }
         }
         if (site.buildingId == Buildings.WORKSHOP.id) {
             val under = site.blockPos.below()
             if (under in site.partPositions && level.getBlockState(under).block == Blocks.FIRE) {
-                level.setBlock(under, Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL)
+                level.setBlock(under, Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState(), Block.UPDATE_ALL)
                 changed = true
             }
             val hearth = under.below()
@@ -334,7 +422,7 @@ object BuildingStyles {
                     Blocks.CAMPFIRE.defaultBlockState()
                         .setValue(CampfireBlock.LIT, true)
                         .setValue(CampfireBlock.FACING, Direction.NORTH),
-                    net.minecraft.world.level.block.Block.UPDATE_ALL,
+                    Block.UPDATE_ALL,
                 )
                 changed = true
             }
@@ -352,7 +440,7 @@ object BuildingStyles {
                     continue
                 }
                 if (state.isAir || state.block is SiteStructureBlock) {
-                    level.setBlock(pos, Blocks.BARRIER.defaultBlockState(), net.minecraft.world.level.block.Block.UPDATE_ALL)
+                    level.setBlock(pos, Blocks.BARRIER.defaultBlockState(), Block.UPDATE_ALL)
                     if (pos !in site.partPositions) site.partPositions.add(pos)
                     changed = true
                 }
@@ -411,8 +499,9 @@ object BuildingStyles {
             Buildings.QUAKE.id -> CoreForm.LODESTONE
             else -> CoreForm.BEACON
         }
-        if (state.getValue(SiteCoreBlock.FORM) == form) return
-        level.setBlock(origin, state.setValue(SiteCoreBlock.FORM, form), net.minecraft.world.level.block.Block.UPDATE_ALL)
+        if (state.getValue(SiteCoreBlock.FORM) != form) {
+            level.setBlock(origin, state.setValue(SiteCoreBlock.FORM, form), Block.UPDATE_ALL)
+        }
     }
 
     private fun load(level: ServerLevel, definition: BuildingDefinition, rank: Int): Loaded? {
@@ -427,7 +516,7 @@ object BuildingStyles {
 
     private fun piecesOf(
         tag: CompoundTag,
-        lookup: net.minecraft.core.HolderGetter<net.minecraft.world.level.block.Block>,
+        lookup: net.minecraft.core.HolderGetter<Block>,
         offset: BlockPos,
     ): List<Piece> {
         val palette = tag.getListOrEmpty("palette")
@@ -473,8 +562,8 @@ object BuildingStyles {
     const val BLOCKED = "这个位置有方块挡着"
 
     private const val CLEAR =
-        net.minecraft.world.level.block.Block.UPDATE_CLIENTS or
-            net.minecraft.world.level.block.Block.UPDATE_SUPPRESS_DROPS or
-            net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE
+        Block.UPDATE_CLIENTS or
+            Block.UPDATE_SUPPRESS_DROPS or
+            Block.UPDATE_KNOWN_SHAPE
 }
 

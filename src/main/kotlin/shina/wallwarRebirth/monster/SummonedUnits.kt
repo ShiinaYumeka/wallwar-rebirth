@@ -4,9 +4,11 @@ import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.level.Level
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
+import java.util.UUID
 
 object SummonedUnits {
     private val units = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SummonedUnit, Boolean>())
@@ -17,6 +19,21 @@ object SummonedUnits {
 
     fun remove(unit: SummonedUnit) {
         units.remove(unit)
+    }
+
+    fun activeVexCount(level: Level, summonerId: UUID): Int =
+        units.count {
+            it is SummonedVex && it.summonerId == summonerId && it.level() === level && !it.isRemoved && it.isAlive
+        }
+
+    fun registerVex(vex: SummonedVex) {
+        if (vex in units) return
+        val summoner = vex.summonerId
+        if (summoner != null && activeVexCount(vex.level(), summoner) >= MatchRules.EVOKER_VEX_LIMIT) {
+            vex.discard()
+        } else {
+            add(vex)
+        }
     }
 
     fun all(): List<SummonedUnit> {

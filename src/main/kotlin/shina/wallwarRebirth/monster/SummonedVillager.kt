@@ -2,10 +2,15 @@ package shina.wallwarRebirth.monster
 
 import com.mojang.serialization.Dynamic
 import eu.pb4.polymer.core.api.entity.PolymerEntity
+import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.tags.ItemTags
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.ai.Brain
 import net.minecraft.world.entity.ai.goal.FloatGoal
@@ -17,6 +22,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.Level
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
 import xyz.nucleoid.packettweaker.PacketContext
 
@@ -24,6 +30,9 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     override var kindId: String = Monsters.VILLAGER.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
+    internal val workMovement = SummonMovement(this)
+    internal var workCrop: BlockPos? = null
+    private val deferredWorkSites = HashMap<BlockPos, Int>()
     var workAge: Int = 0
 
     init {
@@ -68,6 +77,14 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
 
     fun unemployed(): Boolean = villagerData.profession().`is`(VillagerProfession.NONE)
 
+    internal fun deferWorkSite(pos: BlockPos) {
+        deferredWorkSites.entries.removeIf { tickCount >= it.value }
+        deferredWorkSites[pos.immutable()] = tickCount + 5 * MatchRules.TICKS_PER_SECOND
+    }
+
+    internal fun workSiteDeferred(pos: BlockPos): Boolean =
+        deferredWorkSites[pos]?.let { tickCount < it } == true
+
     fun isFarmer(): Boolean = villagerData.profession().`is`(VillagerProfession.FARMER)
 
     fun becomeFarmer() {
@@ -94,12 +111,30 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
 
     fun wheatFull(): Boolean = wheatCount() >= MatchRules.FARMER_WHEAT_CAP
 
-    fun takeWheat(): Boolean {
-        if (wheatFull()) return false
-        return inventory.addItem(ItemStack(Items.WHEAT)).isEmpty
+    internal fun takeWheat(amount: Int): Int {
+        val accepted = minOf(amount, (MatchRules.FARMER_WHEAT_CAP - wheatCount()).coerceAtLeast(0))
+        if (accepted == 0) return amount
+        val leftover = inventory.addItem(ItemStack(Items.WHEAT, accepted))
+        return amount - accepted + leftover.count
     }
 
-    override fun mobInteract(player: Player, hand: InteractionHand): InteractionResult = InteractionResult.PASS
+    override fun mobInteract(player: Player, hand: InteractionHand): InteractionResult {
+        if (player !is ServerPlayer || player.isSpectator || !isAlive || !isFarmer() || !Match.isFight() ||
+            summonedTeam.isEmpty() || player.team?.name != summonedTeam
+        ) return InteractionResult.PASS
+        val incoming = player.getItemInHand(hand)
+        if (!incoming.`is`(ItemTags.HOES)) return InteractionResult.PASS
+        val previous = mainHandItem
+        setItemSlot(EquipmentSlot.MAINHAND, incoming.copyWithCount(1))
+        setGuaranteedDrop(EquipmentSlot.MAINHAND)
+        incoming.consume(1, player)
+        if (!previous.isEmpty) {
+            player.inventory.add(previous)
+            if (!previous.isEmpty) player.drop(previous, false)
+        }
+        playSound(SoundEvents.VILLAGER_YES, 1f, 1f)
+        return InteractionResult.SUCCESS_SERVER
+    }
 
     override fun removeWhenFarAway(distance: Double): Boolean = false
 

@@ -15,12 +15,15 @@ import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.CropBlock
 import net.minecraft.world.level.block.FarmBlock
+import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.match.MatchPlacement
 import shina.wallwarRebirth.match.MatchRoster
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.Summoning
+import shina.wallwarRebirth.profession.WorkshopMechanic
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
 import shina.wallwarRebirth.util.clearTitle
@@ -31,15 +34,22 @@ import kotlin.math.abs
 import kotlin.math.max
 
 object SuperWeaponAim {
-    private enum class Kind { STRIKE, TELEPORT }
+    private enum class Kind { STRIKE, TELEPORT, RECON }
+
+    private data class Recon(val origin: Vec3, val team: String, val startTick: Int) {
+        fun remainingTicks(server: MinecraftServer): Int =
+            MatchRules.MECHANIC_AIM_SECONDS * MatchRules.TICKS_PER_SECOND - (server.tickCount - startTick)
+    }
 
     private class Session(
-        val sitePos: BlockPos,
+        val site: SiteCoreBlockEntity?,
         val kind: Kind,
-        val savedMode: GameType,
+        val flightY: Double,
+        val recon: Recon? = null,
         var selected: BlockPos? = null,
         var lastClickTick: Long = Long.MIN_VALUE,
         var sneakArmed: Boolean = false,
+        var ignoreUseSwing: Boolean = false,
     )
 
     private val sessions = HashMap<UUID, Session>()
@@ -48,18 +58,36 @@ object SuperWeaponAim {
     fun busy(player: Player): Boolean = sessions.containsKey(player.uuid)
 
     fun tryStart(site: SiteCoreBlockEntity, player: ServerPlayer, teleport: Boolean): Boolean {
-        if (!site.isAlly(player)) return false
+        if (site.isRemoved || site.health <= 0 || !site.isAlly(player)) return false
         if (Match.phase != Match.Phase.FIGHT) return false
         if (!SuperWeapons.ready(site)) return false
         if (busy(player) || CannonCrew.busy(player)) return false
         val level = site.level as? ServerLevel ?: return false
-        if (!Match.isArena(level)) return false
-        val mode = player.gameMode.gameModeForPlayer
-        if (mode != GameType.SURVIVAL && mode != GameType.ADVENTURE) return false
+        if (!Match.isArena(level) || player.level() !== level) return false
+        return startSession(player, level, if (teleport) Kind.TELEPORT else Kind.STRIKE, site)
+    }
+
+    internal fun tryStartRecon(player: ServerPlayer): Boolean {
+        val team = player.team?.name.orEmpty()
+        if (!WorkshopMechanic.canAim(player, team) || busy(player) || CannonCrew.busy(player)) return false
+        val level = player.level()
+        val recon = Recon(player.position(), team, level.server.tickCount)
+        return startSession(player, level, Kind.RECON, null, recon)
+    }
+
+    private fun startSession(player: ServerPlayer, level: ServerLevel, kind: Kind, site: SiteCoreBlockEntity?, recon: Recon? = null): Boolean {
+        if (!player.isAlive || !canUseAimView(player)) return false
+        val ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, player.blockX, player.blockZ)
+        val session = Session(site, kind, aimHeight(ground, level.maxY - 2), recon)
+        // Use the acknowledged player teleport so the client also enters the aiming plane.
+        if (!player.teleportTo(level, player.x, session.flightY, player.z, emptySet(), player.yRot, 90f, false)) return false
         player.closeContainer()
-        val session = Session(site.blockPos.immutable(), if (teleport) Kind.TELEPORT else Kind.STRIKE, mode)
+        if (recon != null) {
+            session.sneakArmed = !player.lastClientInput.shift()
+            session.ignoreUseSwing = true
+        }
         sessions[player.uuid] = session
-        conceal(player, level)
+        conceal(player, session)
         prompt(player, session)
         return true
     }
@@ -72,17 +100,19 @@ object SuperWeaponAim {
             val player = server.playerList.getPlayer(id)
             if (player == null) {
                 sessions.remove(id)
+                Targeting.setAiming(id, false)
                 continue
             }
             val site = siteOf(arena, session)
-            if (site == null || Match.phase != Match.Phase.FIGHT) {
+            if (!canContinue(player, arena, session, site)) {
                 cancel(player, site)
                 continue
             }
-            conceal(player, arena)
+            conceal(player, session)
             prompt(player, session)
+            if (session.recon != null) continue
             val marked = session.selected
-            if (marked != null) {
+            if (marked != null && site != null) {
                 val age = arena.gameTime - session.lastClickTick
                 if (age > 0) showPreview(arena, site, session.kind, marked, age)
             }
@@ -98,17 +128,23 @@ object SuperWeaponAim {
     @JvmStatic
     fun handleClick(player: ServerPlayer): Boolean {
         val session = sessions[player.uuid] ?: return false
-        if (Match.phase != Match.Phase.FIGHT) return true
+        if (session.recon != null && session.ignoreUseSwing) return true
         val level = player.level()
         val site = siteOf(level, session)
-        if (site == null) {
-            cancel(player, null)
+        if (!canContinue(player, level, session, site)) {
+            cancel(player, site)
             return true
         }
         val surface = surfaceOf(level, player) ?: return true
         val now = level.gameTime
         if (session.lastClickTick != Long.MIN_VALUE && now - session.lastClickTick < 4L) return true
         session.lastClickTick = now
+        val recon = session.recon
+        if (recon != null) {
+            confirmRecon(player, recon, surface)
+            return true
+        }
+        site ?: return true
         val selected = session.selected
         if (selected == null || selected != surface) {
             session.selected = surface
@@ -120,20 +156,42 @@ object SuperWeaponAim {
         return true
     }
 
-    fun disconnect(player: ServerPlayer) {
-        val session = sessions.remove(player.uuid) ?: return
-        val site = siteOf(player.level(), session)
-        reveal(player, session)
-        if (site != null) {
-            appearBeside(player, site)
+    @JvmStatic
+    fun reconUse(player: ServerPlayer): Boolean {
+        val session = sessions[player.uuid] ?: return false
+        if (session.recon == null) return false
+        session.ignoreUseSwing = true
+        return true
+    }
+
+    @JvmStatic
+    fun endClientTick(player: ServerPlayer) {
+        sessions[player.uuid]?.ignoreUseSwing = false
+    }
+
+    @JvmStatic
+    fun reconInput(player: ServerPlayer, shift: Boolean) {
+        val session = sessions[player.uuid] ?: return
+        val recon = session.recon ?: return
+        if (!shift) {
+            session.sneakArmed = true
+            return
         }
-        player.clearTitle()
+        if (!session.sneakArmed) return
+        val charge = canContinue(player, player.level(), session, null) && WorkshopMechanic.canAim(player, recon.team)
+        cancel(player, null)
+        if (charge) startReconCooldown(player)
+    }
+
+    fun disconnect(player: ServerPlayer) {
+        val session = sessions[player.uuid] ?: return
+        cancel(player, siteOf(player.level(), session))
     }
 
     fun settle(server: MinecraftServer) {
         for (id in sessions.keys.toList()) {
             val player = server.playerList.getPlayer(id)
-            if (player == null || !Match.isArena(player.level())) {
+            if (player == null) {
                 sessions.remove(id)
                 Targeting.setAiming(id, false)
                 continue
@@ -146,24 +204,74 @@ object SuperWeaponAim {
 
     private fun confirm(player: ServerPlayer, site: SiteCoreBlockEntity, session: Session, surface: BlockPos) {
         sessions.remove(player.uuid)
-        reveal(player, session)
+        reveal(player)
         player.clearTitle()
         SuperWeapons.startCooldown(site)
-        when (session.kind) {
-            Kind.STRIKE -> {
-                appearBeside(player, site)
-                val world = site.level as? ServerLevel ?: return
-                CannonShell.launchGuided(world, site, surface)
-            }
-            Kind.TELEPORT -> teleport(player, site, surface)
+        if (session.kind == Kind.TELEPORT) {
+            teleport(player, site, surface)
+        } else {
+            appearBeside(player, site)
+            val world = site.level as? ServerLevel ?: return
+            CannonShell.launchGuided(world, site, surface)
         }
+    }
+
+    private fun canContinue(player: ServerPlayer, level: ServerLevel, session: Session, site: SiteCoreBlockEntity?): Boolean {
+        if (player.level() !== level || !Match.isArena(level) || !Match.isFight() || !player.isAlive || !canUseAimView(player)) return false
+        if (session.recon != null) return session.recon.remainingTicks(level.server) > 0
+        return site != null && SuperWeapons.ready(site) && site.isAlly(player)
+    }
+
+    private fun confirmRecon(player: ServerPlayer, recon: Recon, surface: BlockPos) {
+        if (!WorkshopMechanic.canAim(player, recon.team)) return
+        val level = player.level()
+        val rejection = MatchPlacement.rejection(level, surface.above(), Buildings.TOWER, Direction.NORTH, recon.team)
+        if (rejection != null) {
+            player.sendSystemMessage(Component.literal("只能标记我方建筑放置范围内的地点。$rejection"), true)
+            return
+        }
+        val destination = if (WorkshopMechanic.owns(level, recon.team, Buildings.TELEPORT_SPIRE)) {
+            standableAt(level, surface) ?: standableNear(level, surface, null)
+        } else null
+        sessions.remove(player.uuid)
+        reveal(player)
+        player.clearTitle()
+        startReconCooldown(player)
+        val center = Vec3.atBottomCenterOf(surface.above())
+        WorkshopMechanic.markEnemies(level, recon.team, center)
+        if (WorkshopMechanic.owns(level, recon.team, Buildings.GUIDED_CANNON)) {
+            CannonShell.detonateThrownAt(level, recon.team, center)
+        }
+        if (destination == null) returnFromRecon(player, recon)
+        else {
+            snap(player, destination)
+            SuperWeaponParticles.arrival(level, player.position())
+        }
+    }
+
+    private fun startReconCooldown(player: ServerPlayer) {
+        val now = player.level().server.overworld().gameTime
+        Match.completeSkill(player, now + MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS * MatchRules.TICKS_PER_SECOND)
     }
 
     private fun cancel(player: ServerPlayer, site: SiteCoreBlockEntity?) {
         val session = sessions.remove(player.uuid) ?: return
-        reveal(player, session)
+        reveal(player)
         player.clearTitle()
-        if (site != null) appearBeside(player, site)
+        val recon = session.recon
+        if (recon != null && player.isAlive && Match.isArena(player.level())) {
+            returnFromRecon(player, recon)
+            return
+        }
+        val returnSite = site ?: session.site
+        if (returnSite != null && player.level() === returnSite.level) appearBeside(player, returnSite)
+    }
+
+    private fun returnFromRecon(player: ServerPlayer, recon: Recon) {
+        val origin = BlockPos.containing(recon.origin)
+        val level = player.level()
+        val nearby = if (usable(level, origin)) null else standableNear(level, origin, null)
+        if (nearby == null) snap(player, origin, recon.origin) else snap(player, nearby)
     }
 
     private fun teleport(player: ServerPlayer, site: SiteCoreBlockEntity, surface: BlockPos) {
@@ -205,55 +313,47 @@ object SuperWeaponAim {
         }
     }
 
-    private fun conceal(player: ServerPlayer, level: ServerLevel) {
+    internal fun aimHeight(ground: Int, oldPlane: Int): Double {
+        val surface = ground.coerceAtMost(oldPlane)
+        return surface + (oldPlane - surface) * MatchRules.SUPER_WEAPON_AIM_HEIGHT_FACTOR
+    }
+
+    private fun canUseAimView(player: ServerPlayer): Boolean =
+        player.gameMode.gameModeForPlayer == GameType.SURVIVAL || player.gameMode.gameModeForPlayer == GameType.ADVENTURE
+
+    private fun conceal(player: ServerPlayer, session: Session) {
         Targeting.setAiming(player.uuid, true)
-        if (player.gameMode.gameModeForPlayer == GameType.SPECTATOR) {
-            val session = sessions[player.uuid]
-            if (session != null) player.gameMode.changeGameModeForPlayer(session.savedMode)
-        }
         val abilities = player.abilities
-        abilities.mayfly = true
-        abilities.flying = true
-        abilities.invulnerable = true
-        player.onUpdateAbilities()
+        if (!abilities.mayfly || !abilities.flying || !abilities.invulnerable) {
+            abilities.mayfly = true
+            abilities.flying = true
+            abilities.invulnerable = true
+            player.onUpdateAbilities()
+        }
         player.isInvulnerable = true
         player.isInvisible = true
         player.noPhysics = true
         player.releaseUsingItem()
         player.deltaMovement = Vec3.ZERO
         player.fallDistance = 0.0
-        if (player.level() !== level) return
-        val top = level.maxY - 2
-        val y = top.toDouble().coerceAtLeast(player.y)
-        if (player.y < top - 8) {
-            player.snapTo(player.x, y, player.z, player.yRot, 90f)
-        } else if (player.xRot < 45f) {
-            player.snapTo(player.x, player.y, player.z, player.yRot, 90f)
+        val offPlane = abs(player.y - session.flightY) > 2.0
+        if (offPlane || player.xRot < 45f) {
+            val height = if (offPlane) session.flightY else player.y
+            player.connection.teleport(player.x, height, player.z, player.yRot, player.xRot.coerceAtLeast(45f))
         }
         MatchRoster.followChunks(player)
     }
 
-    private fun reveal(player: ServerPlayer, session: Session) {
+    private fun reveal(player: ServerPlayer) {
         Targeting.setAiming(player.uuid, false)
-        if (player.gameMode.gameModeForPlayer == GameType.SPECTATOR) {
-            player.gameMode.changeGameModeForPlayer(session.savedMode)
-        }
-        stopFlight(player)
-    }
-
-    private fun stopFlight(player: ServerPlayer) {
         val mode = player.gameMode.gameModeForPlayer
-        if (mode == GameType.SURVIVAL || mode == GameType.ADVENTURE) {
-            mode.updatePlayerAbilities(player.abilities)
-        }
         val abilities = player.abilities
-        abilities.mayfly = false
-        abilities.flying = false
-        abilities.invulnerable = false
+        mode.updatePlayerAbilities(abilities)
+        if (!player.isSpectator) abilities.flying = false
         player.onUpdateAbilities()
-        if (!player.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY)) player.isInvisible = false
+        player.isInvisible = player.isSpectator || player.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY)
         player.isInvulnerable = false
-        player.noPhysics = false
+        player.noPhysics = player.isSpectator
     }
 
     private fun showPreview(level: ServerLevel, site: SiteCoreBlockEntity, kind: Kind, surface: BlockPos, age: Long) {
@@ -275,11 +375,16 @@ object SuperWeaponAim {
         player.teleportTo(level, dest.x, dest.y, dest.z, emptySet(), player.yRot, 0f, false)
         player.deltaMovement = Vec3.ZERO
         player.fallDistance = 0.0
-        stopFlight(player)
         MatchRoster.followChunks(player)
     }
 
     private fun prompt(player: ServerPlayer, session: Session) {
+        val recon = session.recon
+        if (recon != null) {
+            val seconds = Math.ceilDiv(recon.remainingTicks(player.level().server), MatchRules.TICKS_PER_SECOND)
+            player.showTitle(Component.literal("战术标记 · ${seconds}秒"), Component.literal("左键标记可建造处，Shift 取消"), 0, 30, 0)
+            return
+        }
         val selected = session.selected != null
         val title = if (session.kind == Kind.TELEPORT) {
             if (selected) "已选定传送地点" else "选定传送地点"
@@ -287,15 +392,16 @@ object SuperWeaponAim {
             if (selected) "已选定打击地点" else "选定打击地点"
         }
         val subtitle = if (session.kind == Kind.TELEPORT) {
-            if (selected) "再按左键确认传送，潜行取消" else "左键选定，潜行取消"
+            if (selected) "再按左键确认传送，潜行取消" else "左键选点，潜行取消"
         } else {
-            if (selected) "再按左键确认开炮，潜行取消" else "左键选定，潜行取消"
+            if (selected) "再按左键确认开炮，潜行取消" else "左键选点，潜行取消"
         }
         player.showTitle(Component.literal(title), Component.literal(subtitle), 0, 30, 0)
     }
 
     private fun siteOf(level: ServerLevel, session: Session): SiteCoreBlockEntity? {
-        val site = SiteCores.find(level, session.sitePos) ?: return null
+        val site = session.site ?: return null
+        if (site.level !== level || SiteCores.find(level, site.blockPos) !== site) return null
         if (site.isRemoved || site.health <= 0) return null
         val expected = if (session.kind == Kind.TELEPORT) Buildings.TELEPORT_SPIRE.id else Buildings.GUIDED_CANNON.id
         if (site.buildingId != expected) return null
@@ -337,9 +443,10 @@ object SuperWeaponAim {
 
     private fun standableNear(level: ServerLevel, origin: BlockPos, used: Set<BlockPos>?): BlockPos? {
         val spots = ArrayList<BlockPos>()
+        val radius = MatchRules.TELEPORT_SPOT_SEARCH_RADIUS
         for (dy in intArrayOf(0, 1, -1, 2, -2)) {
-            for (dx in -8..8) {
-                for (dz in -8..8) {
+            for (dx in -radius..radius) {
+                for (dz in -radius..radius) {
                     spots.add(origin.offset(dx, dy, dz))
                 }
             }

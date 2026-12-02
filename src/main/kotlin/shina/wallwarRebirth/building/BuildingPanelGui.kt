@@ -118,12 +118,6 @@ class BuildingPanelGui(
                     viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
                 }
             })
-            setSlot(INFO_SLOT, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
-            setSlot(DEMOLISH_SLOT, GuiElement(demolishIcon()) { _, clickType, _, _ ->
-                if (!clickType.isLeft || clickType.shift) return@GuiElement
-                if (site.demolish(viewer)) close()
-            })
-            return
         }
         if (definition.maxLevel > 1) {
             setSlot(UPGRADE_SLOT, GuiElement(upgradeIcon()) { _, clickType, _, _ ->
@@ -195,7 +189,7 @@ class BuildingPanelGui(
                     site.producedMonster = monster.id
                     site.actionAge = 0
                     site.setChanged()
-                    viewer.sendSystemMessage(Component.literal("已改为生产${monster.displayName}，这一轮重新计时"))
+                    viewer.sendSystemMessage(Component.literal("生产切换为${monster.displayName}，重新计时"))
                 }
                 paintButtons()
             })
@@ -210,12 +204,11 @@ class BuildingPanelGui(
             for (text in monster.detailLines(site.buildingLevel)) {
                 add(DescriptionStyle.styled(text, site.buildingLevel, maxLevel = 3))
             }
+            for (cost in monster.cost) add(line("${cost.name} ×${cost.count}"))
             if (BarracksWork.enhances(site, monster)) {
-                add(line("埃德加博士强化：对建筑额外造成1点伤害"))
+                add(line("埃德加博士强化：对建筑伤害 +1"))
             }
-            if (BarracksWork.enhances(site, monster) || (pillagerTower && site.holding)) {
-                add(line("当前生产间隔：${MatchRules.secondsText(BarracksWork.productionTicks(site, monster))}秒"))
-            }
+            add(line("生产间隔：${MatchRules.secondsText(BarracksWork.productionTicks(site, monster))} 秒"))
         }
         val stack = ItemStackBuilder.of(monster.egg)
             .setName(line(monster.displayName, if (selected) ChatFormatting.GREEN else ChatFormatting.YELLOW))
@@ -239,20 +232,19 @@ class BuildingPanelGui(
     private fun openShopIcon(): ItemStack =
         ItemStackBuilder.of(Items.EMERALD)
             .setName(line("打开商店", ChatFormatting.GREEN))
-            .appendLore(line("打开本队基地商店"))
             .build()
 
     private fun callIcon(): ItemStack =
         ItemStackBuilder.of(Items.BELL)
             .setName(line("召集", ChatFormatting.GOLD))
-            .appendLore(line("召最近的我方矿工到这里"))
-            .appendLore(line("赶到后交掉身上的矿，再去挖"))
+            .appendLore(line("召集最近的我方矿工"))
+            .appendLore(line("到达后交矿，再继续挖掘"))
             .build()
 
     private fun farmCallIcon(): ItemStack =
         ItemStackBuilder.of(Items.BELL)
             .setName(line("召集", ChatFormatting.GOLD))
-            .appendLore(line("召最近的我方无职业唤灵·村民到这里"))
+            .appendLore(line("召集最近的无职业友方村民"))
             .appendLore(line("赶到后成为农民"))
             .build()
 
@@ -267,8 +259,7 @@ class BuildingPanelGui(
         val builder = ItemStackBuilder.of(definition.icon)
             .setName(line("${definition.displayName}（${levelMark(site.buildingLevel)}级）", ChatFormatting.YELLOW))
         builder.appendLore(line("类别：${definition.categoryText()}"))
-        builder.appendLore(line("等级：${site.buildingLevel}"))
-        builder.appendLore(line("生命：${site.health}/${definition.maxHealth(site.buildingLevel)}"))
+        builder.appendLore(line("生命：${site.health}/${site.maxHealth(definition)}"))
         builder.appendLore(line("队伍：${site.team.ifEmpty { "无" }}"))
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
         val copy = GameCopy.buildingLines(definition.id)

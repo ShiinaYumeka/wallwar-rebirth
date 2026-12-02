@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import shina.wallwarRebirth.monster.SummonedUnit;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(LivingEntity.class)
 public class SummonedDeathLogMixin {
     @WrapWithCondition(

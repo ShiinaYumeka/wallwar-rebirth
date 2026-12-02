@@ -9,6 +9,7 @@ import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.monster.ModMonsters
@@ -90,15 +91,20 @@ object BuildingCombat {
     private fun tickTower(site: SiteCoreBlockEntity, level: ServerLevel) {
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.TOWER_RANGE.lastIndex)
         val range = attackRange(site)
-        val target = nearestTarget(site, level, range)
-        TowerCrossbows.aim(site, level, target)
+        val shot = towerShot(site, level, range)
+        TowerCrossbows.aim(site, level, shot?.target)
         val baseInterval = MatchRules.TOWER_INTERVAL[index]
         val interval = if (site.reinforceTwo.isEmpty) baseInterval else baseInterval * 3 / 5
-        val (nextAge, fire) = IntervalGate.step(site.actionAge, interval, target != null)
+        val (nextAge, fire) = IntervalGate.step(site.actionAge, interval, shot != null)
         site.actionAge = nextAge
-        if (!fire || target == null) return
+        if (!fire || shot == null) return
         site.setChanged()
-        shoot(site, level, target, MatchRules.TOWER_SPEED[index])
+        val plank = shot.plank
+        if (plank != null) {
+            if (TowerArrow.isBreakablePlank(level, plank)) level.destroyBlock(plank, true)
+        } else {
+            shoot(site, level, shot.target, MatchRules.TOWER_SPEED[index])
+        }
     }
 
     private fun tickTesla(site: SiteCoreBlockEntity, level: ServerLevel) {
@@ -119,19 +125,9 @@ object BuildingCombat {
         val player = target as? ServerPlayer
         target.addEffect(MobEffectInstance(MobEffects.WIND_CHARGED, if (player != null) wind / 2 else wind, 0, false, true))
         if (player != null) {
-            val fatigue = if (site.reinforceTwo.isEmpty) {
-                MatchRules.TESLA_HIT_FATIGUE_AMPLIFIER
-            } else {
-                MatchRules.TESLA_HIT_FATIGUE_AMPLIFIER_II
-            }
-            val weakness = if (site.reinforceTwo.isEmpty) {
-                MatchRules.TESLA_HIT_WEAKNESS_AMPLIFIER
-            } else {
-                MatchRules.TESLA_HIT_WEAKNESS_AMPLIFIER_II
-            }
-            applyTeslaDebuffs(target, fatigue, weakness)
+            applyTeslaDebuffs(player)
+            applyTeslaSpark(player)
         }
-        if (player != null) applyTeslaSpark(player)
         for (extra in charged) {
             if (extra.id == target.id) continue
             extra.hurtServer(level, source, damage)
@@ -158,14 +154,14 @@ object BuildingCombat {
             mob
         }
 
-    private fun applyTeslaDebuffs(target: LivingEntity, fatigueAmplifier: Int, weaknessAmplifier: Int) {
+    private fun applyTeslaDebuffs(target: ServerPlayer) {
         fun hidden(effect: net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>, ticks: Int, amplifier: Int) {
             target.addEffect(MobEffectInstance(effect, ticks, amplifier, false, false, true))
         }
         hidden(MobEffects.BLINDNESS, MatchRules.TESLA_HIT_BLINDNESS_TICKS, 0)
         hidden(MobEffects.SLOWNESS, MatchRules.TESLA_HIT_SLOWNESS_TICKS, MatchRules.TESLA_HIT_SLOWNESS_AMPLIFIER)
-        hidden(MobEffects.MINING_FATIGUE, MatchRules.TESLA_HIT_FATIGUE_TICKS, fatigueAmplifier)
-        hidden(MobEffects.WEAKNESS, MatchRules.TESLA_HIT_WEAKNESS_TICKS, weaknessAmplifier)
+        hidden(MobEffects.MINING_FATIGUE, MatchRules.TESLA_HIT_FATIGUE_TICKS, MatchRules.TESLA_HIT_FATIGUE_AMPLIFIER)
+        hidden(MobEffects.WEAKNESS, MatchRules.TESLA_HIT_WEAKNESS_TICKS, MatchRules.TESLA_HIT_WEAKNESS_AMPLIFIER)
     }
 
     private fun applyTeslaSpark(target: LivingEntity) {
@@ -244,15 +240,29 @@ object BuildingCombat {
             MatchRules.CANNON_TIE_DISTANCE,
         )?.point
 
-    private fun nearestTarget(site: SiteCoreBlockEntity, level: ServerLevel, range: Double): LivingEntity? =
-        TowerTargeting.select(
+    private data class TowerShot(val target: LivingEntity, val plank: BlockPos? = null)
+
+    private fun towerShot(site: SiteCoreBlockEntity, level: ServerLevel, range: Double): TowerShot? {
+        fun pick(visible: (LivingEntity) -> Boolean) = TowerTargeting.select(
             TargetWorlds.world,
             level,
             Vec3.atCenterOf(site.blockPos),
             site.team,
             range,
             MatchRules.TOWER_TIE_DISTANCE,
-        ) { canSee(site, level, it) }
+            visible,
+        )
+        val plankByTarget = HashMap<Int, BlockPos>()
+        val clear = pick { target ->
+            val line = towerLine(site, level, target)
+            if (line != null && line.plank != null) plankByTarget[target.id] = line.plank
+            line != null && line.plank == null
+        }
+        if (clear != null) return TowerShot(clear)
+        if (plankByTarget.isEmpty()) return null
+        val covered = pick { it.id in plankByTarget } ?: return null
+        return TowerShot(covered, plankByTarget.getValue(covered.id))
+    }
 
     private fun shoot(site: SiteCoreBlockEntity, level: ServerLevel, target: LivingEntity, speed: Float) {
         val origin = towerOrigin(site)
@@ -279,6 +289,7 @@ object BuildingCombat {
         val arrow = TowerArrow(ModMonsters.TOWER_ARROW, level)
         arrow.setBaseDamage(MatchRules.TOWER_ARROW_BASE_DAMAGE)
         arrow.towerTeam = site.team
+        arrow.sourceCore = site.blockPos.immutable()
         if (pierce) arrow.setPierceHits(MatchRules.TOWER_PIERCE_HITS)
         val yaw = Math.toDegrees(atan2(-direction.x, direction.z)).toFloat()
         arrow.snapTo(muzzle.x, muzzle.y, muzzle.z, yaw, 0f)
@@ -310,14 +321,22 @@ object BuildingCombat {
         return null
     }
 
-    private fun canSee(site: SiteCoreBlockEntity, level: ServerLevel, target: LivingEntity): Boolean {
+    private data class TowerLine(val plank: BlockPos?)
+
+    private fun towerLine(site: SiteCoreBlockEntity, level: ServerLevel, target: LivingEntity): TowerLine? {
         val origin = towerOrigin(site)
         val end = target.eyePosition
+        var firstPlank: BlockPos? = null
         val blocked = BlockGetter.traverseBlocks(origin, end, site, { tower, pos ->
-            if (owns(tower, level, pos)) null
-            else level.getBlockState(pos).getCollisionShape(level, pos).clip(origin, end, pos)?.let { true }
+            if (owns(tower, level, pos)) return@traverseBlocks null
+            val state = level.getBlockState(pos)
+            val hit: BlockHitResult? = state.getCollisionShape(level, pos).clip(origin, end, pos)
+            if (hit == null) return@traverseBlocks null
+            if (!TowerArrow.isBreakablePlank(level, pos, state)) return@traverseBlocks true
+            if (firstPlank == null) firstPlank = pos.immutable()
+            null
         }, { false })
-        return !blocked
+        return if (blocked) null else TowerLine(firstPlank)
     }
 
     private fun towerOrigin(site: SiteCoreBlockEntity): Vec3 =

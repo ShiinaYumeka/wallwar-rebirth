@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shina.wallwarRebirth.server.ChunkTracking;
 import shina.wallwarRebirth.world.ArenaReset;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(ChunkMap.class)
 public abstract class ChunkMapMixin implements ChunkTracking {
     @Final

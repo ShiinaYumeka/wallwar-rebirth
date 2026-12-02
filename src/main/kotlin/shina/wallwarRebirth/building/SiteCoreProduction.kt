@@ -52,6 +52,8 @@ internal fun SiteCoreBlockEntity.intervalOf(mineral: MineralOutput): Int? {
         levelOneGem && boosted -> MatchRules.BASE_LEVEL1_GEM_BOOSTED_TICKS
         levelOneGem -> MatchRules.BASE_LEVEL1_GEM_TICKS
         boosted -> MatchRules.BASE_BOOSTED_TICKS
+        buildingId == Buildings.MINERAL_REACTOR.id && treasureReactor ->
+            minOf(mineral.baseTicks, MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)
         else -> mineral.baseTicks
     }
     return maxOf(MatchRules.MIN_PRODUCTION_TICKS, ticks)

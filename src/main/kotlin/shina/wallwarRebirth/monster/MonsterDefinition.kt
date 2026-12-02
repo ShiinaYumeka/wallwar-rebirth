@@ -63,9 +63,6 @@ enum class MonsterSource {
 object MonsterRules {
     const val CORE_RETARGET_TICKS = MatchRules.CORE_RETARGET_TICKS
     const val STUCK_TICKS = MatchRules.STUCK_TICKS
-    const val STUCK_HORIZONTAL = MatchRules.STUCK_HORIZONTAL
-    const val SIEGE_GIVE_UP_TICKS = MatchRules.SIEGE_GIVE_UP_TICKS
-    const val SIEGE_GIVE_UP_RANGE = MatchRules.SIEGE_GIVE_UP_RANGE
     const val RADIUS_RECOVER_PER_SECOND = MatchRules.RADIUS_RECOVER_PER_SECOND
     const val RADIUS_SHRINK_PER_SECOND = MatchRules.RADIUS_SHRINK_PER_SECOND
     const val CHASE_LOSE_INTEREST_TICKS = MatchRules.CHASE_LOSE_INTEREST_TICKS

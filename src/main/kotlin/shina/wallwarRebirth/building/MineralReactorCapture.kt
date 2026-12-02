@@ -17,6 +17,8 @@ import shina.wallwarRebirth.monster.MonsterRules
 import shina.wallwarRebirth.monster.SummonedEscape
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
+import shina.wallwarRebirth.monster.navigation.SummonPathBudget
+import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.util.playNotifySound
 import shina.wallwarRebirth.util.showTitle
@@ -34,6 +36,7 @@ object MineralReactorCapture {
         val villagerId: UUID,
         val playerId: UUID,
         val team: String,
+        val treasureCapture: Boolean,
         var lastPosition: Vec3,
         var lastProgressAt: Int,
     ) {
@@ -73,7 +76,8 @@ object MineralReactorCapture {
             player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
             return "没有无职业村民"
         }
-        val job = Job(site.blockPos.immutable(), villager.uuid, player.uuid, team, villager.position(), villager.tickCount)
+        val treasureCapture = Classes.hasProfession(player, Classes.TREASURE)
+        val job = Job(site.blockPos.immutable(), villager.uuid, player.uuid, team, treasureCapture, villager.position(), villager.tickCount)
         jobs[site.blockPos.asLong()] = job
         if (arrived(villager, job.pos)) {
             capture(world, site, job, villager)
@@ -137,10 +141,13 @@ object MineralReactorCapture {
         }
         if (navigation.isInProgress && idle < MatchRules.ESCAPE_STUCK_TICKS) return true
         if (now < job.nextPathAt) return true
-        job.nextPathAt = now + MonsterRules.REPATH_TICKS
-        navigation.stop()
-        val path = approachPath(mob, level, job.pos)
-        if (path != null && path.nodeCount >= 2) navigation.moveTo(path, WALK_SPEED)
+        SummonPathBudget.request(mob, job) {
+            if (jobs[job.pos.asLong()] !== job) return@request
+            job.nextPathAt = now + MonsterRules.REPATH_TICKS + (mob.id and 3)
+            navigation.stop()
+            val path = approachPath(mob, level, job.pos)
+            if (path != null && path.nodeCount >= 2) navigation.moveTo(path, WALK_SPEED)
+        }
         return true
     }
 
@@ -183,6 +190,8 @@ object MineralReactorCapture {
         villager.discard()
         site.dropInstalledModules()
         site.team = job.team
+        site.treasureReactor = job.treasureCapture
+        site.refreshTeamAppearance(level, Buildings.MINERAL_REACTOR)
         site.mineralAges.clear()
         site.healAge = 0
         site.setChanged()

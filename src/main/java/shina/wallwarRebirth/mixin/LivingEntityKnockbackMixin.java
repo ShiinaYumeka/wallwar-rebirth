@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import shina.wallwarRebirth.combat.ArrowKnockback;
 import shina.wallwarRebirth.combat.ChampionCombat;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(LivingEntity.class)
 public class LivingEntityKnockbackMixin {
     @ModifyVariable(method = "hurtServer", at = @At("HEAD"), argsOnly = true, ordinal = 0)

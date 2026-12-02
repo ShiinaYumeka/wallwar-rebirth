@@ -102,6 +102,7 @@ class BuildingCoreItem(
             return InteractionResult.FAIL
         }
         if (commandPost) CommandPosts.install(placed, player)
+        if (Classes.hasProfession(player, Classes.LORD)) placed.applyLordFortification()
         if (towerState != null) CarpenterTowers.restore(placed, towerState)
         if (buildingId == Buildings.BARRACKS.id && Classes.hasProfession(player, Classes.EDGAR)) {
             placed.edgarBarracks = true

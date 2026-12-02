@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shina.wallwarRebirth.monster.SummonedUnit;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(Mob.class)
 public abstract class SummonedMobTargetMixin {
     @Inject(method = "serverAiStep", at = @At("HEAD"))

@@ -33,6 +33,10 @@ internal fun SiteCoreBlockEntity.setModule(slot: ModuleSlot, stack: ItemStack) {
         ModuleSlot.SECONDARY -> {
             val had = !reinforceTwo.isEmpty
             reinforceTwo = stack
+            if (definition?.id == Buildings.TESLA.id && health > 0) {
+                if (!had && !stack.isEmpty) health += MatchRules.TESLA_REINFORCE_TWO_HEALTH
+                health = health.coerceAtMost(maxHealth(definition))
+            }
             if (stack.isEmpty) reinforceTwoMineral = ""
             if (!stack.isEmpty && (buildingId == Buildings.BASE.id || buildingId == Buildings.MINERAL_REACTOR.id)) healAge = 0
             if (had && buildingId == Buildings.BARRACKS.id) {

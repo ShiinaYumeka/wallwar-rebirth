@@ -26,7 +26,7 @@ class SummonedEvoker(type: EntityType<out SummonedEvoker>, level: Level) :
     override var kindId: String = Monsters.EVOKER.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
-    private var vexCooldown = 0
+    private var nextVexSummonAt = 0L
     private var fangCooldown = 0
     private var fangWindup = 0
     private var fangTargetId: UUID? = null
@@ -43,8 +43,7 @@ class SummonedEvoker(type: EntityType<out SummonedEvoker>, level: Level) :
         super.registerGoals()
         targetSelector.removeAllGoals { true }
         goalSelector.removeAllGoals { goal ->
-            val name = goal.javaClass.simpleName
-            name == "EvokerAttackSpellGoal" || name == "EvokerSummonSpellGoal"
+            goal is EvokerSummonSpellGoal || goal.javaClass.simpleName == "EvokerAttackSpellGoal"
         }
     }
 
@@ -150,42 +149,18 @@ class SummonedEvoker(type: EntityType<out SummonedEvoker>, level: Level) :
         level.addFreshEntity(EvokerFangs(level, fangX, pos.y + yOffset, fangZ, yRot, warmup, this))
     }
 
-    fun trySummonVexes(level: ServerLevel) {
-        if (vexCooldown > 0) {
-            vexCooldown--
-            return
-        }
-        val need = MatchRules.EVOKER_VEX_COUNT - ownedVexes(level).size
-        if (need <= 0) return
-        repeat(need) { spawnOwnedVex(level) }
-        vexCooldown = MatchRules.EVOKER_VEX_COOLDOWN_TICKS
-    }
-
-    private fun ownedVexes(level: ServerLevel): List<SummonedVex> =
-        SummonedUnits.all().filterIsInstance<SummonedVex>().filter { vex ->
-            vex.isAlive && !vex.isRemoved && vex.level() === level && vex.owner === this
-        }
-
-    private fun spawnOwnedVex(level: ServerLevel) {
+    fun trySummonVex(level: ServerLevel) {
+        val now = level.gameTime
+        if (now < nextVexSummonAt) return
+        if (SummonedUnits.activeVexCount(level, uuid) >= MatchRules.EVOKER_VEX_LIMIT) return
         val summoned = SummonedVex(ModMonsters.VEX, level)
         val ox = (random.nextDouble() * 2.0 - 1.0) * 1.5
         val oz = (random.nextDouble() * 2.0 - 1.0) * 1.5
         summoned.snapTo(x + ox, y + 1.0, z + oz, yRot, xRot)
         summoned.inheritFrom(this, mind.homePos() ?: blockPosition())
         summoned.setLimitedLife(20 * (30 + random.nextInt(90)))
-        level.addFreshEntity(summoned)
-    }
-
-    private fun adoptVexes(level: ServerLevel) {
-        val box = boundingBox.inflate(32.0)
-        for (vex in level.getEntitiesOfClass(net.minecraft.world.entity.monster.Vex::class.java, box)) {
-            if (vex is SummonedVex || vex.owner !== this || !vex.isAlive) continue
-            val summoned = SummonedVex(ModMonsters.VEX, level)
-            summoned.snapTo(vex.x, vex.y, vex.z, vex.yRot, vex.xRot)
-            summoned.inheritFrom(this, mind.homePos() ?: blockPosition())
-            summoned.setLimitedLife(20 * (30 + random.nextInt(90)))
-            vex.discard()
-            level.addFreshEntity(summoned)
+        if (level.addFreshEntity(summoned) && !summoned.isRemoved) {
+            nextVexSummonAt = now + MatchRules.EVOKER_VEX_COOLDOWN_TICKS
         }
     }
 
@@ -218,19 +193,19 @@ class SummonedEvoker(type: EntityType<out SummonedEvoker>, level: Level) :
         if (Match.frozen(level)) return
         super.customServerAiStep(level)
         tickFangCast(level)
-        adoptVexes(level)
         shina.wallwarRebirth.monster.ai.EvokerAi.tick(this, level)
     }
 
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {
         super.addAdditionalSaveData(output)
         mind.save(output)
+        output.putLong("NextVexSummonAt", nextVexSummonAt)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
         mind.load(input)
+        nextVexSummonAt = input.getLongOr("NextVexSummonAt", 0L)
         SummonedGear.apply(this, this)
-        
     }
 }

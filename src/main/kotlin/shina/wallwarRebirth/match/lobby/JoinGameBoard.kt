@@ -90,7 +90,7 @@ class JoinGameBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENER
             spec.icon,
             "职业：${spec.displayName}",
             ChatFormatting.AQUA,
-            listOf("被动：${spec.passive}", "主动：${spec.active}", "点击打开职业板块"),
+            ("被动：${spec.passive}").lines() + ("主动：${spec.active}").lines() + "点击选择职业",
         )
     }
 
@@ -123,7 +123,7 @@ class JoinGameBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENER
                 else if (counting) "点击准备；全员再次准备后会从五秒重新倒数"
                 else if (ready) "再次点击取消准备"
                 else if (member == null || member.team.isEmpty()) "先加入队伍再准备"
-                else "点击准备；两队在线成员全部确认后会倒数五秒，倒数结束才开始准备地图",
+                else "点击准备，双方全员就绪后倒数 5 秒",
             ),
         )
     }

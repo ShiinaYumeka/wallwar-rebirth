@@ -292,7 +292,7 @@ object Monsters {
     val ILLUSIONER = MonsterDefinition(
         id = "illusioner",
         displayName = "唤灵·幻术师",
-        rank = 2,
+        rank = 3,
         health = MatchRules.ILLUSIONER_HEALTH,
         armor = MatchRules.PILLAGER_ARMOR,
         playerAttack = MatchRules.ILLUSIONER_ATTACK,
@@ -312,7 +312,7 @@ object Monsters {
     val RAVAGER = MonsterDefinition(
         id = "ravager",
         displayName = "唤灵·劫掠兽",
-        rank = 3,
+        rank = 2,
         health = MatchRules.RAVAGER_HEALTH,
         armor = MatchRules.PILLAGER_ARMOR,
         playerAttack = MatchRules.RAVAGER_ATTACK,

@@ -1,8 +1,8 @@
 package shina.wallwarRebirth.building
 
+import net.minecraft.tags.ItemTags
 import net.minecraft.world.item.Items
 import shina.wallwarRebirth.WallwarMod
-import shina.wallwarRebirth.bootstrap.LegacyDatapacks
 import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -56,7 +56,7 @@ object Buildings {
         ),
         healthByLevel = List(3) { MatchRules.BASE_HEALTH },
         icon = Items.BEACON,
-        summary = "产出基础资源，直接进入本队团队仓库。",
+        summary = "生产矿物并存入团队仓库",
         acceptsModules = true,
         acceptsDiffusion = true,
     )
@@ -75,7 +75,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.WALL_HEALTH,
         icon = Items.STONE_BRICKS,
-        summary = "有碰撞的墙，没有攻击，也没有产出。唤灵·蜘蛛不会把它当目标。",
+        summary = "阻挡敌人，蜘蛛会绕过",
         footprint = Footprint.WALL_9,
         acceptsModules = true,
         acceptsDiffusion = true,
@@ -96,7 +96,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.TOWER_HEALTH,
         icon = Items.CROSSBOW,
-        summary = "每隔 1 秒，向 16 格内视线畅通的敌人射出箭矢。1/2/3 级箭速为 2/3/4，箭矢基础伤害为 2。",
+        summary = "向射程内的敌人射箭",
         footprint = Footprint.SQUARE_1,
         details = listOf(
             LevelNote(1, towerNote(0)),
@@ -114,7 +114,7 @@ object Buildings {
         displayName = "特斯拉塔",
         category = BuildingCategory.NORMAL,
         maxLevel = 3,
-        structure = { _ -> LegacyDatapacks.TESLA },
+        structure = { _ -> WallwarMod.idOf("building/tesla/level_1") },
         upgrades = listOf(
             UpgradeCost(2, listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TESLA_UPGRADE_2_COPPER, "铜锭"))),
             UpgradeCost(3, listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TESLA_UPGRADE_3_COPPER, "铜锭"))),
@@ -122,7 +122,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.TESLA_HEALTH,
         icon = Items.LIGHTNING_ROD,
-        summary = "每隔 5/4/3 秒，电击 16 格内没有蓄风的敌人，造成 6/10/14 点闪电伤害，并给予10秒蓄风（玩家 5 秒）。命中还会施加失明 1 秒、缓慢 V 1 秒、挖掘疲劳 I 10 秒、虚弱 I 5 秒。不拆建筑。",
+        summary = "电击敌人并留下蓄风",
         footprint = Footprint.SQUARE_3,
         details = listOf(
             LevelNote(1, teslaNote(0)),
@@ -154,14 +154,15 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.BARRACKS_HEALTH,
         icon = Items.IRON_BARS,
-        summary = "用材料生产唤灵，做好就放出。材料不够时不计时。2 级产出间隔变为原来的 2/3，3 级变为原来的一半。1 级可生产僵尸、蜘蛛（15 秒）和骷髅（30 秒）。2 级解锁尸壳、苦力怕、僵尸战士（15 秒）、骷髅死士（15 秒，一轮 3 只）、矿工僵尸（60 秒）、村民（30 秒）。3 级解锁高压苦力怕、铁傀儡（30 秒）。",
+        summary = "消耗资源生产唤灵",
         details = listOf(
             LevelNote(
                 1,
-                "1 级：僵尸、蜘蛛 15 秒，骷髅 30 秒。2 级解锁：尸壳、重甲尸壳、苦力怕、僵尸战士 20 秒，骷髅死士 15 秒，矿工僵尸 60 秒，村民 30 秒。3 级解锁：高压苦力怕、铁傀儡 30 秒。",
+                "解锁僵尸、蜘蛛和骷髅",
             ),
-            LevelNote(2, "产出速度加快 50%，间隔变为原来的 2/3"),
-            LevelNote(3, "产出速度加快 100%，间隔变为原来的一半"),
+            LevelNote(2, "解锁尸壳、重甲尸壳、苦力怕、僵尸战士"),
+            LevelNote(2, "解锁骷髅死士、矿工僵尸和村民"),
+            LevelNote(3, "解锁高压苦力怕和铁傀儡"),
         ),
         acceptsModules = true,
         acceptsDiffusion = true,
@@ -183,7 +184,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.CANNON_HEALTH,
         icon = Items.DISPENSER,
-        summary = "每隔 10 秒，向 32 格内发射带重力的 TNT，不消耗背包里的 TNT。中心伤害 20/30/40，建筑伤害 5/8/10。普通炮弹不拆方块。",
+        summary = "向敌人或建筑发射 TNT",
         footprint = Footprint.SQUARE_1,
         details = listOf(
             LevelNote(1, cannonNote(0)),
@@ -204,12 +205,12 @@ object Buildings {
         displayName = "传输装置",
         category = BuildingCategory.NORMAL,
         maxLevel = 1,
-        structure = { _ -> LegacyDatapacks.RELAY },
+        structure = { _ -> WallwarMod.idOf("building/relay/level_1") },
         upgrades = emptyList(),
         production = emptyList(),
         healthByLevel = listOf(MatchRules.RELAY_HEALTH),
         icon = Items.HOPPER,
-        summary = "可以打开基地商店，也可以召集最近的我方矿工。矿工赶到后交掉身上的矿，再去挖。放置后在旁边额外生成一只本队矿工僵尸。不能升级。",
+        summary = "为矿工提供交矿点",
         footprint = Footprint.SQUARE_3,
     )
 
@@ -221,13 +222,19 @@ object Buildings {
         id = "farmland",
         displayName = "农田",
         category = BuildingCategory.NORMAL,
-        maxLevel = 1,
-        structure = { _ -> WallwarMod.idOf("building/farmland/level_1") },
-        upgrades = emptyList(),
+        maxLevel = MatchRules.FARMLAND_GROWTH_SECONDS.size,
+        structure = { level -> WallwarMod.idOf("building/farmland/level_$level") },
+        upgrades = listOf(
+            UpgradeCost(2, listOf(ItemAmount(Items.OAK_LOG, MatchRules.FARMLAND_UPGRADE_TWO_LOGS, "原木", ItemTags.LOGS))),
+            UpgradeCost(3, listOf(ItemAmount(Items.OAK_LOG, MatchRules.FARMLAND_UPGRADE_THREE_LOGS, "原木", ItemTags.LOGS))),
+        ),
         production = emptyList(),
-        healthByLevel = listOf(MatchRules.FARMLAND_HEALTH),
+        healthByLevel = List(MatchRules.FARMLAND_GROWTH_SECONDS.size) { MatchRules.FARMLAND_HEALTH },
         icon = Items.COMPOSTER,
-        summary = "农田没人干活时，村民也会自己走过去转职。农民最多带 20 个小麦，满了先去交。小麦约每 20 秒成熟，收割间隔 3 秒。不能升级。",
+        summary = "种植小麦，可将村民转职为农民",
+        details = MatchRules.FARMLAND_GROWTH_SECONDS.mapIndexed { index, seconds ->
+            LevelNote(index + 1, "小麦每 $seconds 秒生长 1 个阶段。")
+        },
         realWorldParts = true,
     )
 
@@ -245,7 +252,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = listOf(MatchRules.WORKSHOP_HEALTH),
         icon = Items.BLAST_FURNACE,
-        summary = "本队有已放下的晶核工坊时，可购买晶化反应炉、晶核制导炮、传送尖塔、晶震装置，并开始制作唤灵·重甲尸壳。同时把基地产出钻石的基础概率从 10% 提升到 12%。每队不限制座数。不能升级。占地 9×9。",
+        summary = "解锁高级建筑，提高基地出钻概率",
         footprint = Footprint.SQUARE_9,
         coverBelowLayers = 2,
         realWorldParts = true,
@@ -270,7 +277,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = List(3) { MatchRules.CRYSTAL_FURNACE_HEALTH },
         icon = Items.FURNACE,
-        summary = "每 20 秒转化合计 8 个铁锭和铜锭，优先各取 4 个。每批产出 4 个红石和 4 个青金石，成功时额外产出 1 个钻石。",
+        summary = "消耗铜锭与铁锭，转化为红石、青金石和钻石",
         details = listOf(
             LevelNote(1, furnaceNote(0)),
             LevelNote(2, furnaceNote(1)),
@@ -309,7 +316,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = List(3) { MatchRules.GUIDED_CANNON_HEALTH },
         icon = Items.TNT,
-        summary = "每队同时只能有一座。中心伤害 120，威力半径 16 格，对建筑为 25%（30 点）。不伤友方、无队伍和自身。会拆威力半径内的非建筑木板并掉落，不拆建筑方块，不引燃。冷却 600/500/400 秒。占地 9×9。冷却就绪后在面板开炮，从天上选定地表，左键选定后再按左键确认。潜行取消，不进入冷却。",
+        summary = "确认选点后远程轰击",
         footprint = Footprint.SQUARE_9,
         details = listOf(
             LevelNote(1, guidedNote(0)),
@@ -333,7 +340,7 @@ object Buildings {
         production = emptyList(),
         healthByLevel = List(3) { MatchRules.TELEPORT_SPIRE_HEALTH },
         icon = Items.AMETHYST_SHARD,
-        summary = "每队同时只能有一座。挤不下的唤灵不传，留在原地。冷却 480/400/320 秒。占地 9×9。冷却就绪后在面板传送，选定方式与晶核制导炮相同。确认后玩家传到安全落点，正在跟随的同队唤灵一起传。",
+        summary = "将使用者和跟随的唤灵传送至安全落点",
         footprint = Footprint.SQUARE_9,
         details = listOf(
             LevelNote(1, spireNote(0)),
@@ -358,9 +365,9 @@ object Buildings {
             UpgradeCost(3, listOf(ItemAmount(Items.DIAMOND, MatchRules.QUAKE_UPGRADE_DIAMOND, "钻石"))),
         ),
         production = emptyList(),
-        healthByLevel = List(3) { MatchRules.QUAKE_HEALTH },
+        healthByLevel = MatchRules.QUAKE_HEALTH,
         icon = Items.LODESTONE,
-        summary = "每隔 3/2/1 秒，在 24 格内对目标周围溅射 3 格的敌方造成 5 点伤害。只打敌方玩家和唤灵，不打建筑。被命中后易伤每次 +1，最多 30 层，由本队所有晶震装置共用。占地 5×5。",
+        summary = "震击敌人，给唤灵叠加易伤",
         footprint = Footprint.SQUARE_5,
         details = listOf(
             LevelNote(1, quakeNote(0)),
@@ -395,11 +402,11 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.PILLAGER_TOWER_HEALTH,
         icon = Items.WHITE_BANNER,
-        summary = "生产规则与兵营相同。商店不出售这些唤灵。2 级产出间隔变为原来的 2/3，3 级变为原来的一半。固守时生产间隔延长 50%。1 级可生产掠夺者（15 秒）。2 级解锁卫道士、幻术师（20 秒）。3 级解锁唤魔者、劫掠兽（30 秒）。",
+        summary = "生产掠夺者系唤灵，可切换掠夺与固守",
         details = listOf(
             LevelNote(
                 1,
-                "掠夺者 ${MatchRules.PILLAGER_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒，卫道士和幻术师 ${MatchRules.ILLUSIONER_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒且要 2 级，唤魔者和劫掠兽 ${MatchRules.EVOKER_PRODUCTION_TICKS / MatchRules.TICKS_PER_SECOND} 秒且要 3 级",
+                "解锁掠夺者",
             ),
             LevelNote(2, "产出速度加快 50%，间隔变为原来的 2/3"),
             LevelNote(3, "产出速度加快 100%，间隔变为原来的一半"),
@@ -418,7 +425,7 @@ object Buildings {
         production = BASE.production,
         healthByLevel = List(3) { MatchRules.MINERAL_REACTOR_HEALTH },
         icon = Items.FURNACE,
-        summary = "开局出现在两侧角矿靠边界一侧。固定 3 级，不能升级，开局无主。点击占领后，最近的本队无职业村民会寻路过来，到达后村民消失并完成占领。可被再占领。打掉后本局消失。产出与 3 级基地相同，进入本队团队仓库。不能开商店。占地 5×5。",
+        summary = "占领后为本队生产资源",
         footprint = Footprint.SQUARE_5,
         acceptsModules = true,
         acceptsDiffusion = false,
@@ -442,14 +449,14 @@ object Buildings {
         val damage = ceil(speed * MatchRules.TOWER_ARROW_BASE_DAMAGE).toInt()
         val seconds = MatchRules.TOWER_INTERVAL[index].toDouble() / MatchRules.TICKS_PER_SECOND
         val interval = if (seconds == seconds.toInt().toDouble()) seconds.toInt().toString() else seconds.toString()
-        return "射程 $range，箭速 ${speed.toInt()}，盔甲前伤害 $damage，间隔 $interval 秒"
+        return "射程 $range 格，箭速 ${speed.toInt()}\n伤害 $damage（护甲前），间隔 $interval 秒"
     }
 
     private fun teslaNote(index: Int): String {
         val wind = MatchRules.secondsText(MatchRules.TESLA_WIND_TICKS)
         val playerWind = MatchRules.secondsText(MatchRules.TESLA_WIND_TICKS / 2)
         val seconds = MatchRules.TESLA_INTERVAL[index] / MatchRules.TICKS_PER_SECOND
-        return "射程 ${MatchRules.TESLA_RANGE.toInt()}，闪电伤害 ${MatchRules.TESLA_DAMAGE[index].toInt()}，间隔 $seconds 秒，蓄风 $wind 秒，玩家 $playerWind 秒"
+        return "射程 ${MatchRules.TESLA_RANGE.toInt()} 格，伤害 ${MatchRules.TESLA_DAMAGE[index].toInt()}，间隔 $seconds 秒\n蓄风 $wind 秒，玩家 $playerWind 秒"
     }
 
     private fun guidedNote(index: Int): String {

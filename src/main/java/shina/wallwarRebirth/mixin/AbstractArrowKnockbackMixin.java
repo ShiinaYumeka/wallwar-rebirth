@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import shina.wallwarRebirth.rules.MatchRules;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(AbstractArrow.class)
 public class AbstractArrowKnockbackMixin {
     @Redirect(

@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shina.wallwarRebirth.building.FarmlandWork;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(LavaFluid.class)
 public class LavaFluidMixin {
     @Inject(method = "randomTick", at = @At("HEAD"), cancellable = true)

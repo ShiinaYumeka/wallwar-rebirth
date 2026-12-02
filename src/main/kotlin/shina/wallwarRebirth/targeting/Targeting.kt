@@ -59,4 +59,5 @@ data class CoreTarget(
     val defensive: Boolean,
     val base: Boolean,
     val box: AABB,
+    val summonTargetable: Boolean = true,
 )

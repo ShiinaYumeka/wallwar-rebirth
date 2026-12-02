@@ -11,6 +11,7 @@ import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.SimpleContainer
+import shina.wallwarRebirth.rules.MatchRules
 import java.util.UUID
 
 internal fun SiteCoreBlockEntity.rememberCovered(pos: BlockPos, state: BlockState) {
@@ -70,6 +71,9 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     output.putBoolean("CommandPost", commandPost)
     output.putString("CommandOwner", commandOwner?.toString() ?: "")
     output.putBoolean("EdgarBarracks", edgarBarracks)
+    if (treasureReactor) output.putBoolean("TreasureReactor", true)
+    if (lordFortified) output.putBoolean("LordFortified", true)
+    if (defenseFormationUntil > 0) output.putLong("DefenseFormationUntil", defenseFormationUntil)
     output.putBoolean("Holding", holding)
     output.putInt("HoldEpoch", holdEpoch)
     output.putBoolean("HasHoldAnchor", holdAnchor != null)
@@ -85,6 +89,9 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     output.putString("ReinforceTwoMineral", reinforceTwoMineral)
     output.store("Reinforce", ItemStack.OPTIONAL_CODEC, reinforce)
     output.store("ReinforceTwo", ItemStack.OPTIONAL_CODEC, reinforceTwo)
+    if (buildingId == Buildings.TESLA.id && !reinforceTwo.isEmpty) {
+        output.putBoolean("TeslaReinforceHealthApplied", true)
+    }
     output.store("Diffuse", ItemStack.OPTIONAL_CODEC, diffuse)
     output.putString("Gunner", gunner?.toString() ?: "")
     output.putInt("HealAge", healAge)
@@ -123,24 +130,27 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
 internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     buildingId = input.getStringOr("Building", "")
     buildingLevel = input.getIntOr("Level", 0)
-    health = input.getIntOr("Health", -1)
-    if (health < 0) {
-        health = Buildings.byId(buildingId)?.maxHealth(buildingLevel) ?: 0
-    }
-    if (buildingId == Buildings.TESLA.id) {
-        health = health.coerceAtMost(Buildings.TESLA.maxHealth(buildingLevel))
-    }
+    lordFortified = DefenseFormation.supports(buildingId) && input.getBooleanOr("LordFortified", false)
+    defenseFormationUntil = if (DefenseFormation.supports(buildingId)) input.getLongOr("DefenseFormationUntil", 0) else 0
     team = input.getStringOr("Team", "")
     facing = input.getStringOr("Facing", Direction.SOUTH.serializedName)
     age = input.getIntOr("Age", 0)
     fallAge = input.getIntOr("FallAge", 0)
     actionAge = input.getIntOr("ActionAge", 0)
-    weaponCooldown = input.getIntOr("WeaponCooldown", 0)
+    val fullCooldown = Buildings.byId(buildingId)?.let { SuperWeapons.cooldownTicks(it, buildingLevel) } ?: 0
+    // A previously relocated weapon may have saved zero before its first cooldown could finish.
+    val firstCooldownRemaining = (fullCooldown - age.coerceAtLeast(0)).coerceAtLeast(0)
+    weaponCooldown = if (fullCooldown > 0) {
+        input.getIntOr("WeaponCooldown", fullCooldown).coerceAtLeast(firstCooldownRemaining)
+    } else {
+        0
+    }
     producedMonster = input.getStringOr("ProducedMonster", "zombie")
     marching = input.getBooleanOr("Marching", true)
     commandPost = input.getBooleanOr("CommandPost", false)
     commandOwner = input.getStringOr("CommandOwner", "").takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     edgarBarracks = input.getBooleanOr("EdgarBarracks", false)
+    treasureReactor = buildingId == Buildings.MINERAL_REACTOR.id && team.isNotEmpty() && input.getBooleanOr("TreasureReactor", false)
     holding = input.getBooleanOr("Holding", false)
     holdEpoch = input.getIntOr("HoldEpoch", 0)
     holdAnchor = if (input.getBooleanOr("HasHoldAnchor", false)) {
@@ -160,6 +170,19 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     reinforce = input.read("Reinforce", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY) ?: ItemStack.EMPTY
     reinforceTwo = input.read("ReinforceTwo", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY) ?: ItemStack.EMPTY
     diffuse = input.read("Diffuse", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY) ?: ItemStack.EMPTY
+    health = input.getIntOr("Health", -1)
+    if (health < 0) {
+        health = Buildings.byId(buildingId)?.let(::maxHealth) ?: 0
+    } else if (health > 0 && buildingId == Buildings.TESLA.id && !reinforceTwo.isEmpty &&
+        !input.getBooleanOr("TeslaReinforceHealthApplied", false)
+    ) {
+        // Old towers already had the module equipped, but their saved health did not include its bonus.
+        health += MatchRules.TESLA_REINFORCE_TWO_HEALTH
+    }
+    if (buildingId == Buildings.TESLA.id || buildingId == Buildings.QUAKE.id) {
+        val definition = Buildings.byId(buildingId) ?: error("Unknown building $buildingId")
+        health = health.coerceAtMost(maxHealth(definition))
+    }
     gunner = input.getStringOr("Gunner", "").takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     healAge = input.getIntOr("HealAge", 0)
     baseLastStandLevel = input.getIntOr("BaseLastStandLevel", 0)

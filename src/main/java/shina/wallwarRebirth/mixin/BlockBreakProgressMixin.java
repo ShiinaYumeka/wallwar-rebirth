@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shina.wallwarRebirth.building.FarmlandWork;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(BlockBehaviour.class)
 public class BlockBreakProgressMixin {
     @Inject(method = "getDestroyProgress", at = @At("HEAD"), cancellable = true)

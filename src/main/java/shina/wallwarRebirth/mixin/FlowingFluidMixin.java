@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import shina.wallwarRebirth.building.FarmlandWork;
 
+@SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(FlowingFluid.class)
 public class FlowingFluidMixin {
     @Inject(method = "spread", at = @At("HEAD"), cancellable = true)

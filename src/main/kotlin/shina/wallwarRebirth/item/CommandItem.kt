@@ -69,13 +69,13 @@ class CommandItem(
     companion object {
         private val LORE = ItemLore(
             listOf(
-                Component.literal("选中时按副手键（默认 F）切换跟随和出征").withStyle { style ->
+                Component.literal("按交换副手键（默认 F）切换跟随／出征").withStyle { style ->
                     style.withItalic(false).withColor(ChatFormatting.GRAY)
                 },
-                Component.literal("右键指挥面向的一只同队唤灵").withStyle { style ->
+                Component.literal("右键指挥面前的 1 只友方唤灵").withStyle { style ->
                     style.withItalic(false).withColor(ChatFormatting.GRAY)
                 },
-                Component.literal("蹲下右键指挥 8 格内的同队唤灵").withStyle { style ->
+                Component.literal("潜行右键指挥 8 格内的友方唤灵").withStyle { style ->
                     style.withItalic(false).withColor(ChatFormatting.GRAY)
                 },
             ),
@@ -93,7 +93,7 @@ class CommandItem(
         }
 
         @JvmStatic
-        fun toggle(player: ServerPlayer, stack: ItemStack) {
+        fun toggle(stack: ItemStack) {
             if (!isCommand(stack)) return
             applyPresentation(stack, !isFollow(stack))
         }

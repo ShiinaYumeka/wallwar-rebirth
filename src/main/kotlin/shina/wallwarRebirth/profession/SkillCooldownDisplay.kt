@@ -102,6 +102,9 @@ internal object SkillCooldownDisplay {
             bar.append(Component.literal("  |  被动：").withStyle(ChatFormatting.GRAY))
             bar.append(status(member.swordPassiveReadyAt, now))
         }
+        if (member.classId == Classes.WRECKER && member.skillReadyAt <= now && Classes.wreckerCanHide(player)) {
+            bar.append(Component.literal("  |  可隐身").withStyle(ChatFormatting.AQUA))
+        }
         view.failure?.takeIf { now < view.failureUntil }?.let { bar.append("  |  ").append(it) }
         player.showActionBar(bar)
         view.refreshedAt = now

@@ -1,9 +1,13 @@
 package shina.wallwarRebirth.building
 
 import net.minecraft.resources.Identifier
+import net.minecraft.tags.TagKey
 import net.minecraft.world.item.Item
+import net.minecraft.world.item.ItemStack
 
-data class ItemAmount(val item: Item, val count: Int, val name: String)
+data class ItemAmount(val item: Item, val count: Int, val name: String, val tag: TagKey<Item>? = null) {
+    fun matches(stack: ItemStack): Boolean = tag?.let { stack.`is`(it) } ?: stack.`is`(item)
+}
 
 data class ProductionRule(
     val minLevel: Int,
@@ -26,8 +30,8 @@ data class ProductionRule(
 
 data class UpgradeCost(val toLevel: Int, val costs: List<ItemAmount>) {
     fun describe(): String {
-        val parts = costs.joinToString("、") { "${it.count} ${it.name}" }
-        return "升到${levelMark(toLevel)}级：$parts"
+        val parts = costs.joinToString("、") { "${it.name} ×${it.count}" }
+        return "升至 $toLevel 级：$parts"
     }
 }
 

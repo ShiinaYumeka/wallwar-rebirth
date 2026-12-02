@@ -27,6 +27,7 @@ internal object SummonedEscape {
         var ready = false
         var ticks = 0
         var x = 0.0
+        var y = 0.0
         var z = 0.0
         var breakPos: BlockPos? = null
         var breakTicks = 0
@@ -73,6 +74,25 @@ internal object SummonedEscape {
     fun tick(mob: Mob, level: ServerLevel, goal: Vec3?, trying: Boolean, memory: Memory) {
         memory.acted = false
         if (memory.placeWait > 0) memory.placeWait--
+        val pending = memory.pendingPlace
+        if (pending != null) {
+            if (mob.blockX == pending.x && mob.blockZ == pending.z && memory.placeWait > 0) {
+                holdStill(mob)
+                memory.acted = true
+                finishPendingPlace(mob, level, memory)
+                return
+            }
+            memory.pendingPlace = null
+        }
+        val breaking = memory.breakPos
+        if (breaking != null) {
+            if (mob.position().distanceToSqr(Vec3.atCenterOf(breaking)) <= 6.25 && isPlank(level.getBlockState(breaking))) {
+                breakPlank(mob, level, breaking, memory)
+                return
+            }
+            memory.breakPos = null
+            memory.breakTicks = 0
+        }
         if (!trying || goal == null) {
             reset(memory)
             return
@@ -81,6 +101,7 @@ internal object SummonedEscape {
             memory.ready = true
             memory.ticks = 0
             memory.x = mob.x
+            memory.y = mob.y
             memory.z = mob.z
             return
         }
@@ -91,13 +112,14 @@ internal object SummonedEscape {
             memory.ticks = 0
             memory.x = mob.x
             memory.z = mob.z
-            if (moved >= MatchRules.ESCAPE_STUCK_DISTANCE) return
+            val climbed = abs(mob.y - memory.y) >= MatchRules.ESCAPE_STUCK_DISTANCE
+            memory.y = mob.y
+            if (moved >= MatchRules.ESCAPE_STUCK_DISTANCE || climbed || !mob.onGround()) return
             memory.escaping = true
         } else if (moved >= MatchRules.ESCAPE_STUCK_DISTANCE) {
             reset(memory)
             return
         }
-        finishPendingPlace(mob, level, memory)
         val cell = blockingCell(level, mob, goal)
         if (cell == null) {
             if (memory.escaping) reset(memory)
@@ -187,6 +209,7 @@ internal object SummonedEscape {
             memory.breakTicks = 0
         }
         memory.breakTicks++
+        holdStill(mob)
         memory.acted = true
         mob.lookControl.setLookAt(Vec3.atCenterOf(pos))
         if (memory.breakTicks == 1 || memory.breakTicks % 10 == 0) {
@@ -260,8 +283,14 @@ internal object SummonedEscape {
         if (!state.canBeReplaced() || isSite(state)) return
         memory.pendingPlace = feet.immutable()
         memory.placeWait = MatchRules.PILLAR_PLACE_TICKS
+        holdStill(mob)
         mob.jumpFromGround()
         memory.acted = true
+    }
+
+    private fun holdStill(mob: Mob) {
+        mob.navigation.stop()
+        mob.moveControl.setWantedPosition(mob.x, mob.y, mob.z, 0.0)
     }
 
     private fun reset(memory: Memory) {

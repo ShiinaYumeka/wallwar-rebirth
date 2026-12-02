@@ -4,80 +4,64 @@ import net.minecraft.server.level.ServerPlayer
 import shina.wallwarRebirth.match.Match
 import net.minecraft.world.Container
 import net.minecraft.world.entity.EquipmentSlot
-import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 
 object InventoryCosts {
-    fun count(player: ServerPlayer, item: Item): Int {
+    private fun count(player: ServerPlayer, cost: ItemAmount): Int {
         var total = 0
         for (stack in player.inventory.nonEquipmentItems) {
-            if (stack.`is`(item)) total += stack.count
+            if (cost.matches(stack)) total += stack.count
         }
         val offhand = player.getItemBySlot(EquipmentSlot.OFFHAND)
-        if (offhand.`is`(item)) total += offhand.count
+        if (cost.matches(offhand)) total += offhand.count
         return total
     }
 
-    fun count(container: Container, item: Item): Int {
+    private fun count(container: Container?, cost: ItemAmount): Int {
+        if (container == null) return 0
         var total = 0
         for (slot in 0 until container.containerSize) {
             val stack = container.getItem(slot)
-            if (stack.`is`(item)) total += stack.count
+            if (cost.matches(stack)) total += stack.count
         }
         return total
     }
 
-    fun hasAll(container: Container, costs: List<ItemAmount>): Boolean =
-        hasAll(container, null, costs)
-
     fun hasAll(primary: Container, extra: Container?, costs: List<ItemAmount>): Boolean =
-        costs.all { count(primary, it.item) + stored(extra, it.item) >= it.count }
-
-    fun takeAll(container: Container, costs: List<ItemAmount>) {
-        takeAll(container, null, costs)
-    }
+        costs.all { count(primary, it) + count(extra, it) >= it.count }
 
     fun takeAll(primary: Container, extra: Container?, costs: List<ItemAmount>) {
         for (cost in costs) {
-            val fromPrimary = minOf(cost.count, count(primary, cost.item))
-            takeExact(primary, cost.item, fromPrimary)
-            val rest = cost.count - fromPrimary
-            if (rest > 0) takeStored(extra, cost.item, rest)
+            val fromPrimary = minOf(cost.count, count(primary, cost))
+            take(primary, cost, fromPrimary)
+            take(extra, cost, cost.count - fromPrimary)
         }
     }
 
     fun has(player: ServerPlayer, container: Container, extra: Container?, costs: List<ItemAmount>): Boolean =
-        Match.testMode || costs.all { count(player, it.item) + count(container, it.item) + stored(extra, it.item) >= it.count }
+        Match.testMode || costs.all { count(player, it) + count(container, it) + count(extra, it) >= it.count }
 
     fun take(player: ServerPlayer, container: Container, extra: Container?, costs: List<ItemAmount>) {
         if (Match.testMode) return
         for (cost in costs) {
             var left = cost.count
-            val fromPlayer = minOf(left, count(player, cost.item))
-            take(player, cost.item, fromPlayer)
+            val fromPlayer = minOf(left, count(player, cost))
+            take(player, cost, fromPlayer)
             left -= fromPlayer
-            val fromContainer = minOf(left, count(container, cost.item))
-            takeExact(container, cost.item, fromContainer)
+            val fromContainer = minOf(left, count(container, cost))
+            take(container, cost, fromContainer)
             left -= fromContainer
-            if (left > 0) takeStored(extra, cost.item, left)
+            take(extra, cost, left)
         }
     }
 
-    private fun stored(container: Container?, item: Item): Int =
-        if (container == null) 0 else count(container, item)
-
-    private fun takeStored(container: Container?, item: Item, amount: Int) {
-        val target = container ?: return
-        if (amount <= 0) return
-        takeExact(target, item, amount)
-    }
-
-    private fun takeExact(container: Container, item: Item, amount: Int) {
+    private fun take(container: Container?, cost: ItemAmount, amount: Int) {
+        if (container == null) return
         var left = amount
         for (slot in 0 until container.containerSize) {
             if (left <= 0) return
             val stack = container.getItem(slot)
-            if (!stack.`is`(item)) continue
+            if (!cost.matches(stack)) continue
             val remove = minOf(left, stack.count)
             stack.shrink(remove)
             left -= remove
@@ -85,13 +69,13 @@ object InventoryCosts {
         }
     }
 
-    private fun take(player: ServerPlayer, item: Item, amount: Int) {
-        val left = takeFrom(player.inventory.nonEquipmentItems, item, amount) { slot ->
+    private fun take(player: ServerPlayer, cost: ItemAmount, amount: Int) {
+        val left = takeFrom(player.inventory.nonEquipmentItems, cost, amount) { slot ->
             player.inventory.setItem(slot, ItemStack.EMPTY)
         }
         if (left <= 0) return
         val offhand = player.getItemBySlot(EquipmentSlot.OFFHAND)
-        if (!offhand.`is`(item)) return
+        if (!cost.matches(offhand)) return
         val remove = minOf(left, offhand.count)
         offhand.shrink(remove)
         if (offhand.isEmpty) player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY)
@@ -99,7 +83,7 @@ object InventoryCosts {
 
     private fun takeFrom(
         stacks: List<ItemStack>,
-        item: Item,
+        cost: ItemAmount,
         amount: Int,
         clear: (Int) -> Unit,
     ): Int {
@@ -107,7 +91,7 @@ object InventoryCosts {
         for (slot in stacks.indices) {
             if (left <= 0) break
             val stack = stacks[slot]
-            if (!stack.`is`(item)) continue
+            if (!cost.matches(stack)) continue
             val remove = minOf(left, stack.count)
             stack.shrink(remove)
             left -= remove

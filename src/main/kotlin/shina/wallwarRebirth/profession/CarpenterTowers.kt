@@ -40,7 +40,7 @@ internal object CarpenterTowers {
         CustomData.update(DataComponents.CUSTOM_DATA, stack) { data ->
             val tag = net.minecraft.nbt.CompoundTag()
             tag.putInt("Level", site.buildingLevel)
-            tag.putInt("Damage", Buildings.TOWER.maxHealth(site.buildingLevel) - site.health)
+            tag.putInt("Damage", site.maxHealth(Buildings.TOWER) - site.health)
             tag.putInt("ActionAge", site.actionAge)
             data.put(STATE, tag)
         }

@@ -2,6 +2,7 @@ package shina.wallwarRebirth.contract
 
 import net.minecraft.ChatFormatting
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.item.DyeColor
 import net.minecraft.world.scores.Scoreboard
 
 /**
@@ -22,6 +23,28 @@ object WallwarTeams : Teams {
     const val BLUE: String = "蓝队"
 
     override fun hostile(left: String, right: String): Boolean = left != right
+
+    fun dye(team: String, color: ChatFormatting?): DyeColor = when (color) {
+        ChatFormatting.RED, ChatFormatting.DARK_RED -> DyeColor.RED
+        ChatFormatting.BLUE, ChatFormatting.DARK_BLUE -> DyeColor.BLUE
+        ChatFormatting.AQUA -> DyeColor.LIGHT_BLUE
+        ChatFormatting.DARK_AQUA -> DyeColor.CYAN
+        ChatFormatting.GREEN -> DyeColor.LIME
+        ChatFormatting.DARK_GREEN -> DyeColor.GREEN
+        ChatFormatting.YELLOW -> DyeColor.YELLOW
+        ChatFormatting.GOLD -> DyeColor.ORANGE
+        ChatFormatting.LIGHT_PURPLE -> DyeColor.MAGENTA
+        ChatFormatting.DARK_PURPLE -> DyeColor.PURPLE
+        ChatFormatting.GRAY -> DyeColor.LIGHT_GRAY
+        ChatFormatting.DARK_GRAY -> DyeColor.GRAY
+        ChatFormatting.BLACK -> DyeColor.BLACK
+        ChatFormatting.WHITE -> DyeColor.WHITE
+        else -> when (team) {
+            RED -> DyeColor.RED
+            BLUE -> DyeColor.BLUE
+            else -> DyeColor.WHITE
+        }
+    }
 
     override fun ensure(server: MinecraftServer) {
         val board = server.scoreboard

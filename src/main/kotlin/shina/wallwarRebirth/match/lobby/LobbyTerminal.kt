@@ -48,15 +48,15 @@ class LobbyHomeBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENE
     init {
         title = line("大厅终端", ChatFormatting.YELLOW)
         fillGlass(this)
-        setSlot(8, button(LobbyTab.UPDATES, "查看本版本与历次更新"))
+        setSlot(8, button(LobbyTab.UPDATES))
         setSlot(22, button(LobbyTab.JOIN, "分队、准备和旁观", glow = true))
-        setSlot(38, button(LobbyTab.MONSTERS, "查看可购买的唤灵"))
-        setSlot(40, button(LobbyTab.PROFESSION, "查看并选择职业"))
-        setSlot(42, button(LobbyTab.BUILDINGS, "查看建筑说明"))
+        setSlot(38, button(LobbyTab.MONSTERS))
+        setSlot(40, button(LobbyTab.PROFESSION))
+        setSlot(42, button(LobbyTab.BUILDINGS))
     }
 
-    private fun button(tab: LobbyTab, hint: String, glow: Boolean = false) = GuiElement(
-        named(tab.icon, tab.title, ChatFormatting.YELLOW, listOf(hint), glow = glow),
+    private fun button(tab: LobbyTab, hint: String? = null, glow: Boolean = false) = GuiElement(
+        named(tab.icon, tab.title, ChatFormatting.YELLOW, listOfNotNull(hint), glow = glow),
     ) { _, click, _, _ ->
         if (!click.isLeft || click.shift) return@GuiElement
         close()

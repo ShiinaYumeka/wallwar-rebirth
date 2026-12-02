@@ -108,7 +108,7 @@ class PlunderBannerItem(
                     !core.diffuse.isEmpty
             }
             if (site == null) {
-                player.showActionBar(Component.literal("这座哨塔不在"))
+                player.showActionBar(Component.literal("所属哨塔已移除"))
                 return
             }
             val chosen = pos.immutable()
@@ -129,7 +129,7 @@ class PlunderBannerItem(
                     Component.literal("所属哨塔 ${tower.x} ${tower.y} ${tower.z}").withStyle { style ->
                         style.withItalic(false).withColor(ChatFormatting.GRAY)
                     },
-                    Component.literal("右键方块，把这座哨塔的固守地点改到那里").withStyle { style ->
+                    Component.literal("右键方块设置固守点").withStyle { style ->
                         style.withItalic(false).withColor(ChatFormatting.GRAY)
                     },
                     Component.literal("当前固守：$current").withStyle { style ->

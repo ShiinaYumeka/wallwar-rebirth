@@ -65,6 +65,14 @@ object ProfessionEffects {
         refund(player, costs)
     }
 
+    internal fun refundBaseDiffusion(player: ServerPlayer, site: SiteCoreBlockEntity) {
+        if (site.buildingId != Buildings.BASE.id || !site.isAlly(player)) return
+        if (!Classes.hasProfession(player, Classes.WORMHOLE)) return
+        val lapis = MatchRules.MODULE_DIFFUSION_LAPIS
+        grantResource(player, ItemStack(Items.LAPIS_LAZULI, lapis))
+        player.sendSystemMessage(Component.literal("扩散模块返还青金石 ×$lapis"))
+    }
+
     fun rewardWrecker(site: SiteCoreBlockEntity, attacker: Player?) {
         val player = attacker as? ServerPlayer ?: return
         val member = Match.member(player.uuid) ?: return
@@ -84,11 +92,17 @@ object ProfessionEffects {
         if (!Classes.isConqueror(member.classLocked, member.classId)) return
         if (site.team.isEmpty() || site.isAlly(player)) return
         var lapis = 0
-        if (!site.reinforce.isEmpty) lapis += moduleLapis(MatchRules.MODULE_LAPIS)
-        if (!site.reinforceTwo.isEmpty) lapis += moduleLapis(MatchRules.MODULE_TWO_LAPIS)
-        if (!site.diffuse.isEmpty) lapis += moduleLapis(MatchRules.MODULE_DIFFUSION_LAPIS)
-        if (lapis <= 0) return
-        giveResource(player, member.team, ItemStack(Items.LAPIS_LAZULI, lapis))
+        if (!site.reinforce.isEmpty) lapis += MatchRules.MODULE_LAPIS
+        if (!site.reinforceTwo.isEmpty) lapis += MatchRules.MODULE_TWO_LAPIS
+        if (!site.diffuse.isEmpty) lapis += MatchRules.MODULE_DIFFUSION_LAPIS
+        if (lapis == 0) return
+        val stack = Items.LAPIS_LAZULI.defaultInstance
+        var remaining = lapis
+        while (remaining > 0) {
+            val count = minOf(remaining, stack.maxStackSize)
+            grantResource(player, stack.copyWithCount(count))
+            remaining -= count
+        }
         player.sendSystemMessage(Component.literal("获得青金石 ×$lapis"))
     }
 
@@ -132,9 +146,6 @@ object ProfessionEffects {
         if (player.health > player.maxHealth) player.health = player.maxHealth
     }
 
-    private fun moduleLapis(price: Int): Int =
-        (price * MatchRules.CONQUEROR_LAPIS_NUM + MatchRules.CONQUEROR_LAPIS_DEN - 1) / MatchRules.CONQUEROR_LAPIS_DEN
-
     private fun lookedCore(player: ServerPlayer): SiteCoreBlockEntity? {
         val world = player.level()
         val from = player.eyePosition
@@ -153,9 +164,15 @@ object ProfessionEffects {
         }
     }
 
-    private fun giveResource(player: ServerPlayer, team: String, stack: ItemStack) {
+    private fun giveResource(player: ServerPlayer, team: String, stack: ItemStack): ItemStack {
         player.inventory.add(stack)
-        if (!stack.isEmpty) TeamWarehouses.deposit(team, stack)
+        return TeamWarehouses.deposit(team, stack)
+    }
+
+    internal fun grantResource(player: ServerPlayer, stack: ItemStack) {
+        val team = Match.member(player.uuid)?.team ?: ""
+        val leftover = giveResource(player, team, stack)
+        if (!leftover.isEmpty) player.drop(leftover, false)
     }
 
     private fun amountsOf(player: ServerPlayer, costs: Map<net.minecraft.resources.Identifier, Int>): List<ItemAmount> {

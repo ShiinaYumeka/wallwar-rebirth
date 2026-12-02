@@ -9,10 +9,15 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
-import shina.wallwarRebirth.WallwarMod
+import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton
+import net.minecraft.world.entity.monster.zombie.Zombie
+import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.DyedItemColor
 import net.minecraft.world.item.component.ItemAttributeModifiers
+import shina.wallwarRebirth.WallwarMod
+import shina.wallwarRebirth.contract.WallwarTeams
 
 object SummonedGear {
     fun applyStats(mob: LivingEntity, definition: MonsterDefinition, fill: Boolean) {
@@ -58,8 +63,17 @@ object SummonedGear {
             style.withColor(shown).withItalic(false)
         }
         mob.isCustomNameVisible = true
+        // The vanilla client uses humanoid armor layers for these two mob families.
+        if (mob is Zombie || mob is AbstractSkeleton) {
+            val originalHelmet = when {
+                definition.copperGear -> Items.COPPER_HELMET
+                definition.wornArmor -> Items.IRON_HELMET
+                else -> Items.LEATHER_HELMET
+            }
+            val dye = WallwarTeams.dye(unit.summonedTeam, scoreTeam?.color)
+            equipTeamHelmet(mob, originalHelmet, dye.textureDiffuseColor)
+        }
         if (definition.copperGear) {
-            equip(mob, EquipmentSlot.HEAD, ItemStack(Items.COPPER_HELMET))
             equip(mob, EquipmentSlot.CHEST, ItemStack(Items.COPPER_CHESTPLATE))
             equip(mob, EquipmentSlot.LEGS, ItemStack(Items.COPPER_LEGGINGS))
             equip(mob, EquipmentSlot.FEET, ItemStack(Items.COPPER_BOOTS))
@@ -67,16 +81,10 @@ object SummonedGear {
             sword.set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
             equip(mob, EquipmentSlot.MAINHAND, sword)
         } else if (definition.wornArmor) {
-            equip(mob, EquipmentSlot.HEAD, ItemStack(Items.IRON_HELMET))
             equip(mob, EquipmentSlot.CHEST, ItemStack(Items.IRON_CHESTPLATE))
             equip(mob, EquipmentSlot.LEGS, ItemStack(Items.IRON_LEGGINGS))
             equip(mob, EquipmentSlot.FEET, ItemStack(Items.IRON_BOOTS))
             equip(mob, EquipmentSlot.MAINHAND, ItemStack(Items.IRON_PICKAXE))
-        } else if (definition.undead) {
-            val helmet = ItemStack(Items.LEATHER_HELMET)
-            helmet.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE)
-            mob.setItemSlot(EquipmentSlot.HEAD, helmet)
-            mob.setDropChance(EquipmentSlot.HEAD, 0f)
         }
         if (definition.sword) {
             val sword = ItemStack(Items.IRON_SWORD)
@@ -95,6 +103,18 @@ object SummonedGear {
             mob.setItemSlot(EquipmentSlot.MAINHAND, bow)
             mob.setDropChance(EquipmentSlot.MAINHAND, 0f)
         }
+    }
+
+    private fun equipTeamHelmet(mob: Mob, original: Item, color: Int) {
+        val helmet = ItemStack(Items.LEATHER_HELMET)
+        helmet.set(DataComponents.DYED_COLOR, DyedItemColor(color))
+        val attributes = if (original == Items.LEATHER_HELMET) {
+            ItemAttributeModifiers.EMPTY
+        } else {
+            original.components().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
+        }
+        helmet.set(DataComponents.ATTRIBUTE_MODIFIERS, attributes)
+        equip(mob, EquipmentSlot.HEAD, helmet)
     }
 
     private fun equip(mob: Mob, slot: EquipmentSlot, stack: ItemStack) {

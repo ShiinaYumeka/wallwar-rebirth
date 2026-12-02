@@ -18,7 +18,6 @@ import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.animal.Animal
 import net.minecraft.world.entity.monster.Monster
-import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -27,8 +26,7 @@ import net.minecraft.world.item.context.UseOnContext
 import shina.wallwarRebirth.item.ModItems
 import shina.wallwarRebirth.profession.ProfessionEffects
 import net.minecraft.world.level.block.Block
-import net.minecraft.world.level.block.CrafterBlock
-import net.minecraft.world.level.block.CraftingTableBlock
+import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.LevelEvent
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams
@@ -38,14 +36,14 @@ import shina.wallwarRebirth.item.BuildingCoreItem
 import shina.wallwarRebirth.item.ShopTnt
 import shina.wallwarRebirth.item.SummonEggItem
 import shina.wallwarRebirth.monster.SummonedUnit
+import shina.wallwarRebirth.monster.SummonedUnits
+import shina.wallwarRebirth.monster.SummonedVex
 import shina.wallwarRebirth.monster.SummonedZombie
 import shina.wallwarRebirth.profession.EdgarZombies
 import shina.wallwarRebirth.profession.SkillCooldownDisplay
 import shina.wallwarRebirth.world.SurfaceOres
-import java.util.*
 
 object MatchHooks {
-    private val craftTold = HashMap<UUID, Int>()
     private val COOKED = mapOf(
         Items.BEEF to Items.COOKED_BEEF,
         Items.PORKCHOP to Items.COOKED_PORKCHOP,
@@ -55,19 +53,8 @@ object MatchHooks {
     )
 
     @JvmStatic
-    fun blockCrafting(player: Player): Boolean {
-        val serverPlayer = player as? ServerPlayer ?: return false
-        if (Match.phase != Match.Phase.FIGHT) return false
-        val now = serverPlayer.tickCount
-        if (craftTold[serverPlayer.uuid] != now) {
-            craftTold[serverPlayer.uuid] = now
-            serverPlayer.sendSystemMessage(Component.literal("现在不能合成"))
-        }
-        return true
-    }
-
-    @JvmStatic
-    fun blockCrafter(): Boolean = Match.phase == Match.Phase.FIGHT
+    fun blocksCraftingTable(level: Level, result: ItemStack): Boolean =
+        result.`is`(Items.CRAFTING_TABLE) && Match.isFight() && Match.isArena(level)
 
     fun init() {
         ServerTickEvents.END_SERVER_TICK.register { server ->
@@ -131,6 +118,9 @@ object MatchHooks {
         AttackBlockCallback.EVENT.register { player, _, _, _, _ ->
             if (player is ServerPlayer && (CannonCrew.busy(player) || SuperWeaponAim.busy(player))) InteractionResult.FAIL else InteractionResult.PASS
         }
+        UseEntityCallback.EVENT.register { player, _, _, _, _ ->
+            if (player is ServerPlayer && SuperWeaponAim.reconUse(player)) InteractionResult.FAIL else InteractionResult.PASS
+        }
         UseItemCallback.EVENT.register { player, _, hand ->
             if (player is ServerPlayer && SuperWeaponAim.busy(player)) {
                 return@register InteractionResult.FAIL
@@ -151,7 +141,9 @@ object MatchHooks {
             val held = player.getItemInHand(hand)
             if (world.getBlockEntity(hit.blockPos) is SiteCoreBlockEntity &&
                 (held.`is`(ModItems.SKILL_CONQUEROR) || held.`is`(ModItems.SKILL_BASTION) ||
-                    held.`is`(ModItems.SKILL_FARMER) || held.`is`(ModItems.SKILL_CARPENTER))
+                    held.`is`(ModItems.SKILL_FARMER) || held.`is`(ModItems.SKILL_CARPENTER) ||
+                    held.`is`(ModItems.SKILL_TREASURE) || held.`is`(ModItems.SKILL_LORD) || held.`is`(ModItems.SKILL_WORMHOLE) ||
+                    held.`is`(ModItems.SKILL_MECHANIC))
             ) {
                 val result = Match.useSkill(player, held, UseOnContext(player, hand, hit))
                 if (result != InteractionResult.PASS) return@register result
@@ -163,13 +155,6 @@ object MatchHooks {
                     return@register InteractionResult.SUCCESS_SERVER
                 }
                 if (FarmlandWork.isProtected(world, hit.blockPos)) return@register InteractionResult.FAIL
-            }
-            if (Match.phase == Match.Phase.FIGHT) {
-                val block = world.getBlockState(hit.blockPos).block
-                if (block is CraftingTableBlock || block is CrafterBlock) {
-                    player.sendSystemMessage(Component.literal("现在不能合成"))
-                    return@register InteractionResult.FAIL
-                }
             }
             val stack = player.getItemInHand(hand)
             val placeAt = placementPos(player, hand, stack, hit)
@@ -186,6 +171,7 @@ object MatchHooks {
             }
         }
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register { entity, world ->
+            if (entity is SummonedVex) SummonedUnits.registerVex(entity)
             if (!Match.isArena(world)) return@register
             if (entity is Monster && entity !is SummonedUnit) entity.discard()
             if (entity is Mob && entity !is SummonedUnit && entity.type.category == net.minecraft.world.entity.MobCategory.MONSTER) {

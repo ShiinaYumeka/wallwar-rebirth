@@ -14,6 +14,7 @@ import shina.wallwarRebirth.copy.GameCopy
 import shina.wallwarRebirth.gui.ItemStackBuilder
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.match.MatchSurrender
+import shina.wallwarRebirth.profession.ProfessionEffects
 import shina.wallwarRebirth.shop.gui.ShopGui
 import shina.wallwarRebirth.shop.match.BaseShop
 import shina.wallwarRebirth.util.hideTooltip
@@ -95,6 +96,7 @@ object BuildingMenus {
         viewer.containerMenu.carried = previous
         viewer.containerMenu.broadcastChanges()
         if (slot == ModuleSlot.DIFFUSION) {
+            if (previous.isEmpty) ProfessionEffects.refundBaseDiffusion(viewer, site)
             gui.close()
             viewer.level().server.execute { BaseShop.open(viewer, site, BaseShop.Page.BASE) }
         } else {
@@ -158,12 +160,13 @@ object BuildingMenus {
 
     private fun lastStandIcon(): ItemStack = ItemStackBuilder.of(Items.NETHER_STAR)
         .setName(plain(BaseLastStand.NAME, ChatFormatting.GOLD))
-        .appendLore(plain("左键发动，每局限1次，持续到对局结束。", ChatFormatting.YELLOW))
-        .appendLore(plain("每种矿物成功产出时获得2个。"))
-        .appendLore(plain("全队各获1把唤灵杀手III剑，材质由发动时的基地等级决定。"))
-        .appendLore(plain("我方玩家8格内的友方唤灵获得速度I和抗性提升I。"))
-        .appendLore(plain("基地每秒失去1点生命，低于20点时可用团队仓库资源抵扣。", ChatFormatting.RED))
-        .appendLore(plain("依次尝试钻石×1 → 青金石×1、红石×1 → 铁锭×2、铜锭×2。"))
+        .appendLore(plain("左键发动，每局限 1 次", ChatFormatting.YELLOW))
+        .appendLore(plain("矿物产量翻倍"))
+        .appendLore(plain("全队获得唤灵杀手 III 剑，材质取决于基地等级"))
+        .appendLore(plain("友方玩家 8 格内的唤灵获得速度 I、抗性提升 I"))
+        .appendLore(plain("基地每秒扣 1 点生命，低于 20 点时可用资源抵扣", ChatFormatting.RED))
+        .appendLore(plain("抵扣顺序：钻石 ×1 → 青金石、红石各 ×1", ChatFormatting.GRAY))
+        .appendLore(plain("最后消耗铁锭、铜锭各 ×2"))
         .build()
 
     private fun surrenderIcon(site: SiteCoreBlockEntity): ItemStack {

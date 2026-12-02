@@ -30,17 +30,17 @@ object MatchMenu {
         val member = Match.member(player.uuid)
         val teamed = member != null && member.team.isNotEmpty()
         reconcile(player, { MatchMenuItem.isMenu(it) }, lobby) {
-            named(ModItems.MENU, "大厅终端", "右键打开大厅终端")
+            named(ModItems.MENU, "大厅终端", "右键打开")
         }
         reconcile(player, { PortableTerminalItem.isTerminal(it) }, !lobby) {
-            named(ModItems.TERMINAL, "局内终端", "右键打开局内终端")
+            named(ModItems.TERMINAL, "局内终端", "右键打开")
         }
         val wantReturn = Match.canReturnToLobby(player)
         reconcile(player, { ReturnLobbyItem.isReturn(it) }, wantReturn) {
-            named(ModItems.RETURN_LOBBY, "返回大厅", "打开背包并点击返回大厅，对局继续进行")
+            named(ModItems.RETURN_LOBBY, "返回大厅", "打开背包，点击此物品返回大厅")
         }
         if (wantReturn) {
-            retitle(player, { ReturnLobbyItem.isReturn(it) }, named(ModItems.RETURN_LOBBY, "返回大厅", "打开背包并点击返回大厅，对局继续进行"))
+            retitle(player, { ReturnLobbyItem.isReturn(it) }, named(ModItems.RETURN_LOBBY, "返回大厅", "打开背包，点击此物品返回大厅"))
         }
         val wantReset = !lobby && Match.needsSettleConsent(player)
         reconcile(player, { SettleResetItem.isReset(it) }, wantReset) {
@@ -50,7 +50,7 @@ object MatchMenu {
             retitle(player, { SettleResetItem.isReset(it) }, named(ModItems.SETTLE_RESET, "重置对局", Match.settleHint(player)))
         }
         reconcile(player, { SwitchTeamItem.isSwitch(it) }, Match.testMode && teamed) {
-            named(ModItems.SWITCH_TEAM, "换队伍", "右键切换到另一队")
+            named(ModItems.SWITCH_TEAM, "换队伍", "右键换队")
         }
     }
 
