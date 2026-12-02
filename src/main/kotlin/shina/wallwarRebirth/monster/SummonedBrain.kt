@@ -28,7 +28,6 @@ import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.building.SiteCores
-import shina.wallwarRebirth.building.SitePartBlock
 import shina.wallwarRebirth.building.SiteStructureBlock
 import java.util.UUID
 import kotlin.math.cos
@@ -799,7 +798,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
                 for (z in -radius..radius) {
                     val pos = origin.offset(x, y, z)
                     val state = world.getBlockState(pos)
-                    if (state.block !is SiteStructureBlock && state.block !is SitePartBlock) continue
+                    if (state.block !is SiteStructureBlock) continue
                     val owner = BuildingMining.resolve(world, pos, state) ?: continue
                     consider(owner, pos)
                 }

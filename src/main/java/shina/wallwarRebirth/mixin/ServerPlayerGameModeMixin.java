@@ -25,7 +25,7 @@ import shina.wallwarRebirth.match.Match;
 
 @SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(value = ServerPlayerGameMode.class, priority = 900)
-public abstract class ServerPlayerGameModeMixin {
+public abstract class ServerPlayerGameModeMixin implements MiningLockAccess {
     @Shadow
     @Final
     protected ServerPlayer player;
@@ -171,6 +171,16 @@ public abstract class ServerPlayerGameModeMixin {
         if (!wallwar$breakLocked) return;
         this.isDestroyingBlock = false;
         wallwar$syncBreakLock();
+    }
+
+    @Override
+    public boolean miningLocked() {
+        return this.wallwar$breakLocked;
+    }
+
+    @Override
+    public BlockPos miningPos() {
+        return this.destroyPos;
     }
 
     @Unique

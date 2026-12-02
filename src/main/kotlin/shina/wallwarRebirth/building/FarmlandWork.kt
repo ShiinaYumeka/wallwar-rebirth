@@ -74,8 +74,7 @@ object FarmlandWork {
                 val fake = level.getBlockEntity(pos) as? SiteStructureBlockEntity
                 val trap = state.block is TrapDoorBlock ||
                     fake?.appearance?.block is TrapDoorBlock ||
-                    state.block is SiteStructureBlock ||
-                    state.block is SitePartBlock
+                    state.block is SiteStructureBlock
                 if (trap && state.block !is SiteCoreBlock) {
                     level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
                 }

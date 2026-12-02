@@ -12,7 +12,6 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.building.SiteCoreBlock
-import shina.wallwarRebirth.building.SitePartBlock
 import shina.wallwarRebirth.building.SiteStructureBlock
 import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.abs
@@ -227,7 +226,7 @@ internal object SummonedEscape {
     }
 
     private fun isSite(state: BlockState): Boolean =
-        state.block is SiteCoreBlock || state.block is SiteStructureBlock || state.block is SitePartBlock
+        state.block is SiteCoreBlock || state.block is SiteStructureBlock
 
     private fun canPillar(mob: Mob, level: ServerLevel, column: BlockPos): Boolean {
         if (!mob.onGround()) return false

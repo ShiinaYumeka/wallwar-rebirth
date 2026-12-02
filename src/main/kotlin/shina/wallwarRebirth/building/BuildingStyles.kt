@@ -168,8 +168,7 @@ object BuildingStyles {
                 val current = level.getBlockState(pos)
                 if (!current.isAir &&
                     current.block !is SiteCoreBlock &&
-                    current.block !is SiteStructureBlock &&
-                    current.block !is SitePartBlock
+                    current.block !is SiteStructureBlock
                 ) {
                     remember(pos, current)
                 }
@@ -300,7 +299,7 @@ object BuildingStyles {
 
     private fun coverable(level: ServerLevel, pos: BlockPos): Boolean {
         val state = level.getBlockState(pos)
-        if (state.block is SiteCoreBlock || state.block is SiteStructureBlock || state.block is SitePartBlock) return false
+        if (state.block is SiteCoreBlock || state.block is SiteStructureBlock) return false
         return state.block != Blocks.BARRIER && state.block != Blocks.BEDROCK
     }
 
@@ -317,7 +316,6 @@ object BuildingStyles {
             val owner = (level.getBlockEntity(pos) as? SiteStructureBlockEntity)?.corePos
             return owner != origin
         }
-        if (state.block is SitePartBlock) return false
         return !isNonSolid(level, pos)
     }
 
@@ -353,7 +351,7 @@ object BuildingStyles {
         if (pos == core.blockPos || pos !in core.partPositions) return false
         val world = core.level as? ServerLevel ?: return false
         val state = world.getBlockState(pos)
-        if (state.block is SiteCoreBlock || state.block is SiteStructureBlock || state.block is SitePartBlock) return false
+        if (state.block is SiteCoreBlock || state.block is SiteStructureBlock) return false
         if (Buildings.byId(core.buildingId)?.realWorldParts == true) return true
         return when (core.buildingId) {
             Buildings.TESLA.id -> state.block == Blocks.POLISHED_DIORITE_STAIRS
@@ -454,7 +452,6 @@ object BuildingStyles {
             if (pos == origin || level.isOutsideBuildHeight(pos)) continue
             val state = level.getBlockState(pos)
             if (state.block is SiteStructureBlock ||
-                state.block is SitePartBlock ||
                 (realWorldParts && !state.isAir && state.block !is SiteCoreBlock)
             ) {
                 level.setBlock(pos, Blocks.AIR.defaultBlockState(), CLEAR)
@@ -467,17 +464,6 @@ object BuildingStyles {
             Buildings.byId(core.buildingId)?.realWorldParts == true
         } == true
         clearTrackedParts(level, origin, previous, real)
-        for (dx in -2..2) {
-            for (dz in -2..2) {
-                for (dy in -1..1) {
-                    if (dx == 0 && dy == 0 && dz == 0) continue
-                    val pos = origin.offset(dx, dy, dz)
-                    if (!level.isOutsideBuildHeight(pos) && level.getBlockState(pos).block is SitePartBlock) {
-                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), CLEAR)
-                    }
-                }
-            }
-        }
     }
 
     private fun setCoreForm(level: ServerLevel, origin: BlockPos, definition: BuildingDefinition) {

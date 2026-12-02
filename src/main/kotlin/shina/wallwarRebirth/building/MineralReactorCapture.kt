@@ -45,7 +45,7 @@ object MineralReactorCapture {
         var lastGroundY = lastPosition.y
     }
 
-    private val jobs = HashMap<Long, Job>()
+    private val jobs = HashMap<UUID, Job>()
 
     fun openRefusal(player: ServerPlayer): String? {
         val team = player.team?.name ?: ""
@@ -67,8 +67,7 @@ object MineralReactorCapture {
         val world = site.level as? ServerLevel ?: return "这个位置不能占领"
         if (Match.phase != Match.Phase.FIGHT) return "只有战斗阶段可以占领"
         if (!Match.isArena(world)) return "这个位置不能占领"
-        val existing = jobs[site.blockPos.asLong()]
-        if (existing != null && existing.team == team && stillValid(world, site, existing)) {
+        if (jobs.values.any { it.pos == site.blockPos && it.team == team && stillValid(world, site, it) }) {
             return "已经有无职业村民正在前往占领"
         }
         val villager = nearestUnemployed(world, site, team)
@@ -78,7 +77,7 @@ object MineralReactorCapture {
         }
         val treasureCapture = Classes.hasProfession(player, Classes.TREASURE)
         val job = Job(site.blockPos.immutable(), villager.uuid, player.uuid, team, treasureCapture, villager.position(), villager.tickCount)
-        jobs[site.blockPos.asLong()] = job
+        jobs[villager.uuid] = job
         if (arrived(villager, job.pos)) {
             capture(world, site, job, villager)
             return "已占领矿物反应堆"
@@ -91,7 +90,7 @@ object MineralReactorCapture {
         val job = jobOf(mob) ?: return false
         val site = SiteCores.find(level, job.pos)
         if (site == null || !stillValid(level, site, job, mob)) {
-            cancel(job.pos, mob, "未能到达，占领中断")
+            cancel(job, mob, "未能到达，占领中断")
             return false
         }
         if (arrived(mob, job.pos)) {
@@ -136,13 +135,13 @@ object MineralReactorCapture {
         }
         if (!grounded && !mob.isInWater) return true
         if (!stillTrying) {
-            cancel(job.pos, mob, "未能到达，占领中断")
+            cancel(job, mob, "未能到达，占领中断")
             return false
         }
         if (navigation.isInProgress && idle < MatchRules.ESCAPE_STUCK_TICKS) return true
         if (now < job.nextPathAt) return true
         SummonPathBudget.request(mob, job) {
-            if (jobs[job.pos.asLong()] !== job) return@request
+            if (jobs[job.villagerId] !== job) return@request
             job.nextPathAt = now + MonsterRules.REPATH_TICKS + (mob.id and 3)
             navigation.stop()
             val path = approachPath(mob, level, job.pos)
@@ -152,13 +151,13 @@ object MineralReactorCapture {
     }
 
     fun tickSite(site: SiteCoreBlockEntity, level: ServerLevel) {
-        val job = jobs[site.blockPos.asLong()] ?: return
-        val villager = level.getEntity(job.villagerId) as? SummonedVillager
-        if (villager == null || !stillValid(level, site, job, villager)) {
-            cancel(job.pos, villager, "未能到达，占领中断")
-            return
+        val here = jobs.values.filter { it.pos == site.blockPos }
+        for (job in here) {
+            val villager = level.getEntity(job.villagerId) as? SummonedVillager
+            if (villager == null || !stillValid(level, site, job, villager)) {
+                cancel(job, villager, "未能到达，占领中断")
+            }
         }
-        if (arrived(villager, job.pos)) capture(level, site, job, villager)
     }
 
     private fun arrived(villager: SummonedVillager, pos: BlockPos): Boolean =
@@ -184,8 +183,7 @@ object MineralReactorCapture {
     }
 
     private fun capture(level: ServerLevel, site: SiteCoreBlockEntity, job: Job, villager: SummonedVillager) {
-        if (jobs[site.blockPos.asLong()] !== job) return
-        jobs.remove(site.blockPos.asLong())
+        if (jobs.remove(job.villagerId) !== job) return
         villager.navigation.stop()
         villager.discard()
         site.dropInstalledModules()
@@ -225,8 +223,8 @@ object MineralReactorCapture {
         return "$base${side}的"
     }
 
-    private fun cancel(pos: BlockPos, villager: SummonedVillager?, message: String) {
-        val job = jobs.remove(pos.asLong()) ?: return
+    private fun cancel(job: Job, villager: SummonedVillager?, message: String) {
+        if (jobs.remove(job.villagerId) !== job) return
         villager?.navigation?.stop()
         val world = villager?.level() as? ServerLevel
         val player = world?.server?.playerList?.getPlayer(job.playerId)
@@ -253,8 +251,7 @@ object MineralReactorCapture {
         return x in min..max && z in min..max
     }
 
-    private fun jobOf(mob: SummonedVillager): Job? =
-        jobs.values.firstOrNull { it.villagerId == mob.uuid }
+    private fun jobOf(mob: SummonedVillager): Job? = jobs[mob.uuid]
 
     private fun nearestUnemployed(world: ServerLevel, site: SiteCoreBlockEntity, team: String): SummonedVillager? {
         val origin = Vec3.atCenterOf(site.blockPos)
@@ -264,6 +261,7 @@ object MineralReactorCapture {
                 villager.level() === world &&
                 villager.unemployed() &&
                 villager.summonedTeam == team &&
+                villager.uuid !in jobs &&
                 insideMap(villager)
         }.minByOrNull { it.position().distanceToSqr(origin) }
     }

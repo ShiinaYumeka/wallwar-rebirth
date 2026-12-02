@@ -182,7 +182,7 @@ object MatchHooks {
 
     private fun keepsDrop(state: BlockState): Boolean {
         val block = state.block
-        if (block is SiteCoreBlock || block is SiteStructureBlock || block is SitePartBlock) return true
+        if (block is SiteCoreBlock || block is SiteStructureBlock) return true
         if (state.`is`(BlockTags.LOGS) || state.`is`(BlockTags.PLANKS)) return true
         return state.`is`(BlockTags.COAL_ORES) ||
             state.`is`(BlockTags.IRON_ORES) ||

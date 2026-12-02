@@ -28,7 +28,6 @@ internal fun SiteCoreBlockEntity.restoreCovered(world: ServerLevel) {
         val state = world.getBlockState(pos)
         val cleared = state.isAir ||
             state.block is SiteStructureBlock ||
-            state.block is SitePartBlock ||
             state.block is SiteCoreBlock
         if (!cleared) continue
         world.setBlock(

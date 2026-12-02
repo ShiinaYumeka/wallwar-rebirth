@@ -276,7 +276,6 @@ internal fun SiteCoreBlockEntity.storedDestroy() {
         parts,
         Buildings.byId(buildingId)?.let { BuildingStyles.hasRealWorldParts(it) } == true,
     )
-    BuildingStructure.clearLegacy(world, blockPos)
     restoreCovered(world)
     if (world.getBlockState(blockPos).block is SiteCoreBlock) {
         world.setBlock(blockPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)

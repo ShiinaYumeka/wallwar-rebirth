@@ -51,7 +51,7 @@ object SiteBuildingQuery : BuildingQuery {
                 for (z in -reach..reach) {
                     val pos = origin.offset(x, y, z)
                     val state = level.getBlockState(pos)
-                    if (state.block !is SiteStructureBlock && state.block !is SitePartBlock) continue
+                    if (state.block !is SiteStructureBlock) continue
                     val owner = BuildingMining.resolve(level, pos, state) ?: continue
                     add(owner, pos)
                 }
