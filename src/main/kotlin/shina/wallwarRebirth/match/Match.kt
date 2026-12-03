@@ -108,6 +108,7 @@ object Match : MatchPort {
     }
 
     fun stop(current: MinecraftServer) {
+        shina.wallwarRebirth.tutorial.TutorialManager.stop(current)
         MatchWorld.release(current)
         MatchPersistence.save(current)
     }
@@ -157,17 +158,36 @@ object Match : MatchPort {
         SkillCooldownDisplay.tick(current)
     }
 
-    override fun isFrozen(level: Level): Boolean = level.dimension() == MatchRules.DIMENSION && phase != Phase.FIGHT
+    override fun isFrozen(level: Level): Boolean =
+        level.dimension() == MatchRules.DIMENSION && phase != Phase.FIGHT
 
     fun frozen(level: Level): Boolean = isFrozen(level)
 
     override fun isFight(): Boolean = phase == Phase.FIGHT
 
-    override fun isArena(level: Level): Boolean = level.dimension() == MatchRules.DIMENSION
+    fun isFighting(level: Level): Boolean =
+        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            shina.wallwarRebirth.tutorial.TutorialManager.isFighting(level)
+        } else {
+            phase == Phase.FIGHT
+        }
 
-    fun restricted(player: ServerPlayer): Boolean = frozen(player.level())
+    fun isFighting(player: ServerPlayer): Boolean =
+        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(player.level())) {
+            shina.wallwarRebirth.tutorial.TutorialManager.isFighting(player)
+        } else {
+            phase == Phase.FIGHT
+        }
 
-    fun member(id: UUID): Member? = members[id]
+    override fun isArena(level: Level): Boolean =
+        level.dimension() == MatchRules.DIMENSION || level.dimension() == MatchRules.TUTORIAL_DIMENSION
+
+    fun restricted(player: ServerPlayer): Boolean =
+        frozen(player.level()) ||
+            (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(player.level()) &&
+                !shina.wallwarRebirth.tutorial.TutorialManager.isFighting(player))
+
+    fun member(id: UUID): Member? = shina.wallwarRebirth.tutorial.TutorialManager.memberOf(id) ?: members[id]
 
     fun bases(): List<Pair<String, BlockPos>> {
         if (!worldReady) return emptyList()
@@ -212,6 +232,9 @@ object Match : MatchPort {
     }
 
     fun useSkill(player: ServerPlayer, stack: ItemStack, context: net.minecraft.world.item.context.UseOnContext?): net.minecraft.world.InteractionResult {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.inTutorial(player)) {
+            return shina.wallwarRebirth.tutorial.TutorialManager.useSkill(player, stack, context)
+        }
         val member = members[player.uuid] ?: return net.minecraft.world.InteractionResult.PASS
         val now = player.level().server.overworld().gameTime
         val cast = Classes.useSkill(
@@ -430,6 +453,7 @@ object Match : MatchPort {
     }
 
     fun onJoin(player: ServerPlayer) {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.onJoin(player)) return
         val member = members[player.uuid]
         val arena = isArena(player.level())
         if (!arena && (phase == Phase.SETTLE || member?.pendingReset == true)) {
@@ -521,6 +545,7 @@ object Match : MatchPort {
     }
 
     fun afterRespawn(player: ServerPlayer) {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.onAfterRespawn(player)) return
         if (phase == Phase.SETTLE && !isArena(player.level())) return
         BoundItems.restore(player)
         val member = members[player.uuid] ?: return
@@ -552,6 +577,10 @@ object Match : MatchPort {
     }
 
     override fun onBaseFallen(level: ServerLevel, team: String) {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            shina.wallwarRebirth.tutorial.TutorialManager.onBaseFallen(level, team)
+            return
+        }
         if (phase == Phase.SETTLE) return
         if (level.dimension() != MatchRules.DIMENSION) return
         val current = level.server
@@ -605,6 +634,7 @@ object Match : MatchPort {
 
     @JvmStatic
     fun canReturnToLobby(player: ServerPlayer): Boolean {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.inTutorial(player)) return true
         if (!isArena(player.level())) return false
         return when (phase) {
             Phase.WATCH, Phase.FIGHT -> player.isSpectator && !isGamePlayer(player)
@@ -614,6 +644,7 @@ object Match : MatchPort {
     }
 
     fun isGamePlayer(player: ServerPlayer): Boolean {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.isPlaying(player)) return true
         if (player.level().dimension() != MatchRules.DIMENSION) return false
         val member = members[player.uuid] ?: return false
         return isTeamed(member)

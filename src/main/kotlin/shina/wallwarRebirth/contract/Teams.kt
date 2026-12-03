@@ -22,7 +22,15 @@ object WallwarTeams : Teams {
     const val RED: String = "红队"
     const val BLUE: String = "蓝队"
 
-    override fun hostile(left: String, right: String): Boolean = left != right
+    override fun hostile(left: String, right: String): Boolean {
+        if (left == right) return false
+        val leftSlot = shina.wallwarRebirth.tutorial.TutorialManager.slotPrefixOf(left)
+        val rightSlot = shina.wallwarRebirth.tutorial.TutorialManager.slotPrefixOf(right)
+        if (leftSlot != null || rightSlot != null) {
+            return leftSlot != null && leftSlot == rightSlot
+        }
+        return true
+    }
 
     fun dye(team: String, color: ChatFormatting?): DyeColor = when (color) {
         ChatFormatting.RED, ChatFormatting.DARK_RED -> DyeColor.RED

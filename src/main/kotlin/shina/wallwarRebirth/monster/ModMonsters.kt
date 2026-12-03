@@ -25,6 +25,7 @@ import shina.wallwarRebirth.building.BuildingHealthLabel
 import shina.wallwarRebirth.building.CannonShell
 import shina.wallwarRebirth.building.TowerArrow
 import shina.wallwarRebirth.building.TowerCrossbow
+import shina.wallwarRebirth.tutorial.TutorialRaiderEntity
 
 object ModMonsters {
     lateinit var ZOMBIE: EntityType<SummonedZombie>
@@ -70,6 +71,8 @@ object ModMonsters {
     lateinit var TOWER_CROSSBOW: EntityType<TowerCrossbow>
         private set
     lateinit var CANNON_SHELL: EntityType<CannonShell>
+        private set
+    lateinit var TUTORIAL_RAIDER: EntityType<shina.wallwarRebirth.tutorial.TutorialRaiderEntity>
         private set
 
     fun init() {
@@ -168,6 +171,15 @@ object ModMonsters {
                 .build(shellKey),
         )
         PolymerEntityUtils.registerType(CANNON_SHELL)
+        TUTORIAL_RAIDER = register(
+            "tutorial_raider",
+            ::TutorialRaiderEntity,
+            MobCategory.MISC,
+            0.6f,
+            1.8f,
+            8,
+        )
+        FabricDefaultAttributeRegistry.register(TUTORIAL_RAIDER, shina.wallwarRebirth.tutorial.TutorialRaiderEntity.createAttributes())
     }
 
     private fun <T : net.minecraft.world.entity.Mob> register(

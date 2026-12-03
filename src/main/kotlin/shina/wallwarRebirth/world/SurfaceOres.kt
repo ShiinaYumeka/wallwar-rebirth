@@ -41,6 +41,7 @@ object SurfaceOres {
         }
         state.spawnAfterBreak(world, pos, tool, true)
         if (!tool.isEmpty) tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
+        shina.wallwarRebirth.tutorial.TutorialManager.onOreMined(player)
         return false
     }
 
@@ -49,11 +50,31 @@ object SurfaceOres {
 
     fun nearestPile(level: ServerLevel, from: Vec3, ignore: Set<Long> = emptySet()): List<BlockPos> {
         val ores = ArrayList<BlockPos>()
-        val size = Match.mapSize
-        val min = -size / 2
-        val max = min + size - 1
-        for (x in min + 1 until max) {
-            for (z in min + 1 until max) {
+        val tutorialBounds = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            shina.wallwarRebirth.tutorial.TutorialManager.slotBoundsFor(from)
+        } else {
+            null
+        }
+        val minX: Int
+        val maxX: Int
+        val minZ: Int
+        val maxZ: Int
+        if (tutorialBounds != null) {
+            minX = tutorialBounds.minX + 1
+            maxX = tutorialBounds.maxX
+            minZ = tutorialBounds.minZ + 1
+            maxZ = tutorialBounds.maxZ
+        } else {
+            val size = Match.mapSize
+            val min = -size / 2
+            val max = min + size - 1
+            minX = min + 1
+            maxX = max
+            minZ = min + 1
+            maxZ = max
+        }
+        for (x in minX until maxX) {
+            for (z in minZ until maxZ) {
                 val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
                 for (y in top - 2..top + 1) {
                     val pos = BlockPos(x, y, z)

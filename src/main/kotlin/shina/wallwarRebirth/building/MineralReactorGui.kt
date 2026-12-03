@@ -78,7 +78,7 @@ class MineralReactorGui(
             .setName(line("占领", ChatFormatting.GREEN))
             .appendLore(line("派最近的无职业村民前来接管"))
         if (site.team.isEmpty()) builder.appendLore(line("当前无主"))
-        else builder.appendLore(line("当前属于：${site.team}"))
+        else builder.appendLore(line("当前属于：${shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(site.team)}"))
         return builder.build()
     }
 
@@ -87,7 +87,7 @@ class MineralReactorGui(
             .setName(line("${definition.displayName}（三级）", ChatFormatting.YELLOW))
         builder.appendLore(line("类别：${definition.categoryText()}"))
         builder.appendLore(line("生命：${site.health}/${site.maxHealth(definition)}"))
-        builder.appendLore(line("队伍：${site.team.ifEmpty { "无" }}"))
+        builder.appendLore(line("队伍：${shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(site.team).ifEmpty { "无" }}"))
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
         val copy = GameCopy.buildingLines(definition.id)
         if (copy.isNotEmpty()) {

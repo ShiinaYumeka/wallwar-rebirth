@@ -39,7 +39,8 @@ object BuildingMenus {
         val viewer = gui.player
         gui.setSlot(22, GuiElement(baseInfo(site), GuiElementInterface.EMPTY_CALLBACK))
         gui.setSlot(18, upgradeButton(viewer, site, Buildings.BASE) { paintBaseShop(gui, site) })
-        if (BaseLastStand.active(site)) {
+        val inTutorial = shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(viewer.level())
+        if (BaseLastStand.active(site) || inTutorial) {
             val empty = ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip()
             gui.setSlot(LAST_STAND_SLOT, GuiElement(empty, GuiElementInterface.EMPTY_CALLBACK))
         } else {
@@ -58,11 +59,16 @@ object BuildingMenus {
                 paintBaseShop(gui, site)
             }))
         }
-        gui.setSlot(53, GuiElement(surrenderIcon(site)) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
-            MatchSurrender.toggle(viewer)
-            paintBaseShop(gui, site)
-        })
+        if (inTutorial) {
+            val empty = ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip()
+            gui.setSlot(53, GuiElement(empty, GuiElementInterface.EMPTY_CALLBACK))
+        } else {
+            gui.setSlot(53, GuiElement(surrenderIcon(site)) { _, click, _, _ ->
+                if (!click.isLeft || click.shift) return@GuiElement
+                MatchSurrender.toggle(viewer)
+                paintBaseShop(gui, site)
+            })
+        }
         gui.markDirty()
     }
 
@@ -73,7 +79,7 @@ object BuildingMenus {
         builder.appendLore(plain("类别：${definition.categoryText()}"))
         builder.appendLore(plain("等级：${site.buildingLevel}"))
         builder.appendLore(plain("生命：${site.health}/${definition.maxHealth(site.buildingLevel)}"))
-        builder.appendLore(plain("队伍：${site.team.ifEmpty { "无" }}"))
+        builder.appendLore(plain("队伍：${shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(site.team).ifEmpty { "无" }}"))
         if (BaseLastStand.active(site)) builder.appendLore(plain("${BaseLastStand.NAME}已发动", ChatFormatting.RED))
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
         for (text in GameCopy.buildingLines(definition.id)) {

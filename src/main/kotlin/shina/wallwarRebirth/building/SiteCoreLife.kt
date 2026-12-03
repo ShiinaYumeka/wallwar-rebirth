@@ -44,7 +44,12 @@ internal fun SiteCoreBlockEntity.friendly(attacker: LivingEntity): Boolean {
 internal fun SiteCoreBlockEntity.warnBase(attackerName: String) {
     val world = level as? ServerLevel ?: return
     val text = Component.literal("${attackerName}正在破坏我方核心 剩余生命 $health")
-    for (player in world.server.playerList.players) {
+    val recipients = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(world)) {
+        shina.wallwarRebirth.tutorial.TutorialManager.sessionAt(blockPos)?.onlinePlayers(world.server).orEmpty()
+    } else {
+        world.server.playerList.players
+    }
+    for (player in recipients) {
         if ((player.team?.name ?: "") != team) continue
         player.showActionBar(text)
         player.playNotifySound(SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 1f, 1f)
@@ -210,22 +215,24 @@ internal fun SiteCoreBlockEntity.repositionDisplays(level: ServerLevel) {
 
 internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = blockPos, attackerName: String? = null, attacker: LivingEntity? = null) {
     if (amount <= 0 || isRemoved || buildingId.isEmpty() || health <= 0) return
+    val effective = shina.wallwarRebirth.tutorial.TutorialManager.clampBuildingDamage(this, amount)
     val world = level as? ServerLevel
     if (world != null) {
         val state = world.getBlockState(struck)
         world.levelEvent(null, LevelEvent.PARTICLES_DESTROY_BLOCK, struck, Block.getId(state))
     }
+    if (effective <= 0) return
     if (commandPost && buildingId == Buildings.BARRACKS.id && !echoing) {
         echoing = true
         try {
-            echoCommandPost(amount, attackerName, attacker)
+            echoCommandPost(effective, attackerName, attacker)
         } finally {
             echoing = false
         }
         return
     }
     val before = health
-    health -= amount
+    health -= effective
     if (health < 0) health = 0
     val dealt = before - health
     if (dealt > 0 && buildingId == Buildings.WALL.id) {
@@ -248,6 +255,7 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
             }
             ProfessionEffects.rewardWrecker(this, attacker as? Player)
             ProfessionEffects.rewardConqueror(this, attacker as? Player)
+            shina.wallwarRebirth.tutorial.TutorialManager.onBuildingDestroyed(this)
             destroy()
         }
 }
@@ -283,6 +291,10 @@ internal fun SiteCoreBlockEntity.storedDestroy() {
 }
 
 internal fun SiteCoreBlockEntity.storedDemolish(player: ServerPlayer): Boolean {
+    if (shina.wallwarRebirth.tutorial.TutorialManager.blocksDemolish(player, this)) {
+        player.sendSystemMessage(Component.literal("教程引导期间暂不允许拆除己方建筑"))
+        return false
+    }
     val definition = Buildings.byId(buildingId) ?: return false
     if (definition.category != BuildingCategory.NORMAL) {
         player.sendSystemMessage(Component.literal("不能拆除"))

@@ -61,6 +61,7 @@ object BarracksWork {
         val current = Monsters.byId(site.producedMonster)
         if (current == null || current.source != producer.source) site.producedMonster = producer.defaultId
         if (!site.marching) return
+        shina.wallwarRebirth.tutorial.TutorialManager.onBarracksTick(site)
         val definition = Monsters.byId(site.producedMonster) ?: Monsters.byId(producer.defaultId) ?: return
         produce(site, level, definition)
         drip(site, level)
@@ -113,6 +114,7 @@ object BarracksWork {
         InventoryCosts.takeAll(site.barracksMaterials, warehouse, costs)
         site.actionAge = 0
         site.setChanged()
+        shina.wallwarRebirth.tutorial.TutorialManager.onBarracksProduced(site, definition, spawned)
     }
 
     private fun drip(site: SiteCoreBlockEntity, level: ServerLevel) {
@@ -293,7 +295,7 @@ object BarracksWork {
                     it.health > 0 &&
                     it.buildingId.isNotEmpty() &&
                     it.blockPos != site.blockPos &&
-                    it.team != site.team
+                    shina.wallwarRebirth.contract.WallwarTeams.hostile(it.team, site.team)
             }
             .minWithOrNull(
                 compareBy<SiteCoreBlockEntity> { dist2(site.blockPos, it.blockPos) }

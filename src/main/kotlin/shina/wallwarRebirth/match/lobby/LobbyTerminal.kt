@@ -26,7 +26,8 @@ enum class LobbyTab(val title: String, val icon: Item) {
 
 object LobbyTerminal {
     fun isLobby(player: ServerPlayer): Boolean =
-        player.level().dimension() != MatchRules.DIMENSION
+        player.level().dimension() != MatchRules.DIMENSION &&
+            player.level().dimension() != MatchRules.TUTORIAL_DIMENSION
 
     fun open(player: ServerPlayer, tab: LobbyTab? = null) {
         if (!isLobby(player)) {
@@ -49,6 +50,22 @@ class LobbyHomeBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENE
         title = line("大厅终端", ChatFormatting.YELLOW)
         fillGlass(this)
         setSlot(8, button(LobbyTab.UPDATES))
+        setSlot(
+            20,
+            GuiElement(
+                named(
+                    Items.WRITABLE_BOOK,
+                    "新手教程",
+                    ChatFormatting.AQUA,
+                    listOf("传送至大厅教程入口", "高空熟图并学习核心玩法，支持多人同行"),
+                    glow = true,
+                ),
+            ) { _, click, _, _ ->
+                if (!click.isLeft || click.shift) return@GuiElement
+                close()
+                shina.wallwarRebirth.tutorial.TutorialManager.sendToLobbyGate(viewer)
+            },
+        )
         setSlot(22, button(LobbyTab.JOIN, "分队、准备和旁观", glow = true))
         setSlot(38, button(LobbyTab.MONSTERS))
         setSlot(40, button(LobbyTab.PROFESSION))

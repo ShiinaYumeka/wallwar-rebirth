@@ -14,6 +14,7 @@ import shina.wallwarRebirth.item.PlunderBannerItem
 import shina.wallwarRebirth.item.PortableTerminalItem
 import shina.wallwarRebirth.item.SkillItem
 import shina.wallwarRebirth.item.SwitchTeamItem
+import shina.wallwarRebirth.item.TutorialReadyItem
 import java.util.UUID
 
 object BoundItems {
@@ -29,7 +30,8 @@ object BoundItems {
             SkillItem.isSkill(stack) ||
             CommandItem.isCommand(stack) ||
             PlunderBannerItem.isBanner(stack) ||
-            SwitchTeamItem.isSwitch(stack)
+            SwitchTeamItem.isSwitch(stack) ||
+            TutorialReadyItem.isReadyItem(stack)
     }
 
     fun offerToMain(player: ServerPlayer, stack: ItemStack): Boolean {
@@ -182,6 +184,7 @@ object BoundItems {
         if (MatchMenuItem.isMenu(incoming)) return MatchMenuItem.isMenu(existing)
         if (PortableTerminalItem.isTerminal(incoming)) return PortableTerminalItem.isTerminal(existing)
         if (SwitchTeamItem.isSwitch(incoming)) return SwitchTeamItem.isSwitch(existing)
+        if (TutorialReadyItem.isReadyItem(incoming)) return TutorialReadyItem.isReadyItem(existing)
         return false
     }
 

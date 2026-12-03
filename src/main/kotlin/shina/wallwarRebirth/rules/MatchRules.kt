@@ -445,4 +445,5 @@ object MatchRules {
     const val SKELETON_BOW_SPEED = 1.6f
 
     val DIMENSION: ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, WallwarMod.idOf("match"))
+    val TUTORIAL_DIMENSION: ResourceKey<Level> = ResourceKey.create(Registries.DIMENSION, WallwarMod.idOf("tutorial"))
 }

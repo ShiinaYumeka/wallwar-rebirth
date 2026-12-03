@@ -32,7 +32,7 @@ internal object SkillCooldownDisplay {
         Math.ceilDiv((readyAt - now).coerceAtLeast(0), MatchRules.TICKS_PER_SECOND.toLong())
 
     fun tick(server: MinecraftServer) {
-        if (!Match.isFight()) {
+        if (!Match.isFight() && !shina.wallwarRebirth.tutorial.TutorialManager.hasActiveFight()) {
             views.clear()
             return
         }
@@ -59,7 +59,7 @@ internal object SkillCooldownDisplay {
 
     fun failed(player: ServerPlayer, member: Match.Member, now: Long, message: String) {
         val hint = Component.literal(message).withStyle(ChatFormatting.RED)
-        if (!Match.isFight() || !holdingSkill(player, member)) {
+        if (!Match.isFighting(player) || !holdingSkill(player, member)) {
             player.showActionBar(hint)
             return
         }

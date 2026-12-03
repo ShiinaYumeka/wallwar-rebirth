@@ -195,6 +195,7 @@ class BuildingPanelGui(
                     site.setChanged()
                     viewer.sendSystemMessage(Component.literal("生产切换为${monster.displayName}，重新计时"))
                 }
+                shina.wallwarRebirth.tutorial.TutorialManager.onBarracksSelectMonster(viewer, site, monster)
                 paintButtons()
             })
         }
@@ -254,7 +255,7 @@ class BuildingPanelGui(
             .setName(line("${definition.displayName}（${levelMark(site.buildingLevel)}级）", ChatFormatting.YELLOW))
         builder.appendLore(line("类别：${definition.categoryText()}"))
         builder.appendLore(line("生命：${site.health}/${site.maxHealth(definition)}"))
-        builder.appendLore(line("队伍：${site.team.ifEmpty { "无" }}"))
+        builder.appendLore(line("队伍：${shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(site.team).ifEmpty { "无" }}"))
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
         val copy = GameCopy.buildingLines(definition.id)
         if (copy.isNotEmpty()) {

@@ -21,6 +21,9 @@ object MatchPlacement {
         team: String,
     ): String? {
         if (!Match.isArena(level)) return null
+        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            return tutorialRejection(level, origin, definition, facing, team)
+        }
         if (Match.phase != Match.Phase.LOBBY && !Match.isFight()) return "现在不能放置"
         if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) return "没有队伍"
         val cells = BuildingFootprints.cells(definition, origin, facing)
@@ -76,8 +79,40 @@ object MatchPlacement {
         return dx * dx + dy * dy + dz * dz <= range * range
     }
 
+    private fun tutorialRejection(
+        level: ServerLevel,
+        origin: BlockPos,
+        definition: BuildingDefinition,
+        facing: Direction,
+        team: String,
+    ): String? {
+        val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionByTeam(team) ?: return "没有队伍"
+        if (!session.isFighting()) return "现在不能放置"
+        val cells = BuildingFootprints.cells(definition, origin, facing)
+        val clearance = MatchRules.BUILDING_BORDER_CLEARANCE
+        val minX = session.bounds.minX + 1 + clearance
+        val maxX = session.bounds.maxX - clearance
+        val minZ = session.bounds.minZ + 1 + clearance
+        val maxZ = session.bounds.maxZ - clearance
+        if (cells.any { it.x < minX || it.x > maxX || it.z < minZ || it.z > maxZ }) {
+            return "建筑须与边界至少间隔${clearance}格"
+        }
+        val bases = session.bases()
+        for (cell in cells) {
+            if (bases.any { chebyshev(cell, it.second) <= MatchRules.BASE_FORBID }) return "离基地太近"
+        }
+        if (!hasFriendlyNearby(level, origin, team)) return "只能放在己方建筑 16 格内"
+        return null
+    }
+
     fun ownHalf(level: ServerLevel, pos: BlockPos, team: String): Boolean {
         if (!Match.isArena(level)) return true
+        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionByTeam(team) ?: return false
+            val own = if (team == session.redTeam) session.redBasePos else session.blueBasePos
+            val enemy = if (team == session.redTeam) session.blueBasePos else session.redBasePos
+            return Match.horizontal(pos, own) < Match.horizontal(pos, enemy)
+        }
         val bases = Match.bases()
         val own = bases.firstOrNull { it.first == team }?.second ?: return false
         val enemy = bases.firstOrNull { it.first != team }?.second ?: return false

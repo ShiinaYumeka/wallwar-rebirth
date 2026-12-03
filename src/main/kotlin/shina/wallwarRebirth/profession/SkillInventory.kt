@@ -17,6 +17,7 @@ object SkillInventory {
     }
 
     fun offer(player: ServerPlayer) {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.inTutorial(player)) return
         if (!Match.isFight()) return
         if (player.isSpectator) return
         val member = Match.member(player.uuid) ?: return

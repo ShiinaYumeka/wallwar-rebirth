@@ -38,10 +38,20 @@ object LiveTargetWorld : TargetWorld {
         if (stamp == time && stamped === level) return
         stamp = time
         stamped = level
-        playerCache = level.players().mapNotNull { player ->
+        val livePlayers = level.players().mapNotNull { player ->
             if (!Targeting.canTargetPlayer(player)) return@mapNotNull null
             ActorTarget(player, player.team?.name ?: "")
         }
+        val raiders = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            level.allEntities.mapNotNull { entity ->
+                val raider = entity as? shina.wallwarRebirth.tutorial.TutorialRaiderEntity ?: return@mapNotNull null
+                if (!raider.isAlive || raider.isRemoved) return@mapNotNull null
+                ActorTarget(raider, raider.raiderTeam)
+            }
+        } else {
+            emptyList()
+        }
+        playerCache = if (raiders.isEmpty()) livePlayers else livePlayers + raiders
         summonCache = SummonedUnits.all().mapNotNull { unit ->
             val living = unit.living()
             if (living.level() !== level) return@mapNotNull null
