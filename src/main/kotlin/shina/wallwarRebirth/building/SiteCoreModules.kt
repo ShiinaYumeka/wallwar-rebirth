@@ -27,7 +27,12 @@ internal fun SiteCoreBlockEntity.setModule(slot: ModuleSlot, stack: ItemStack) {
     val definition = Buildings.byId(buildingId)
     when (slot) {
         ModuleSlot.PRIMARY -> {
+            val had = !reinforce.isEmpty
             reinforce = stack
+            if (definition?.id == Buildings.MINERAL_REACTOR.id && health > 0) {
+                if (!had && !stack.isEmpty) health += MatchRules.MINERAL_REACTOR_REINFORCE_HEALTH
+                health = health.coerceAtMost(maxHealth(definition))
+            }
             if (stack.isEmpty) reinforceMineral = ""
         }
         ModuleSlot.SECONDARY -> {
@@ -63,6 +68,7 @@ internal fun SiteCoreBlockEntity.clearModules() {
     reinforce = ItemStack.EMPTY
     reinforceTwo = ItemStack.EMPTY
     diffuse = ItemStack.EMPTY
+    if (buildingId == Buildings.MINERAL_REACTOR.id) health = health.coerceAtMost(maxHealth(Buildings.MINERAL_REACTOR))
     reinforceMineral = ""
     reinforceTwoMineral = ""
     healAge = 0

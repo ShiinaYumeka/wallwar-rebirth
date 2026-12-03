@@ -1,6 +1,5 @@
 package shina.wallwarRebirth.building
 
-import eu.pb4.sgui.api.ClickType
 import eu.pb4.sgui.api.elements.GuiElement
 import eu.pb4.sgui.api.elements.GuiElementInterface
 import eu.pb4.sgui.api.gui.SimpleGui
@@ -20,8 +19,11 @@ class MineralReactorGui(
     private val site: SiteCoreBlockEntity,
     private val definition: BuildingDefinition,
 ) : SimpleGui(MenuType.GENERIC_9x3, viewer, false) {
+    private val blank = GuiElement(ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip(), GuiElementInterface.EMPTY_CALLBACK)
+
     init {
         title = Component.literal(definition.displayName)
+        for (slot in 0 until size) setSlot(slot, blank)
         paint()
     }
 
@@ -41,33 +43,33 @@ class MineralReactorGui(
     }
 
     private fun paint() {
-        val glass = ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip()
-        for (slot in 0 until size) setSlot(slot, GuiElement(glass, GuiElementInterface.EMPTY_CALLBACK))
         val ally = site.isAlly(viewer)
-        if (MineralReactorCapture.canOccupy(site, viewer)) {
-            setSlot(0, GuiElement(occupyIcon()) { _, click, _, _ ->
+        setSlot(22, if (MineralReactorCapture.canOccupy(site, viewer)) {
+            GuiElement(occupyIcon()) { _, click, _, _ ->
                 if (!click.isLeft || click.shift) return@GuiElement
                 val message = MineralReactorCapture.tryStart(site, viewer)
                 viewer.sendSystemMessage(Component.literal(message))
-                if (message == "已占领矿物反应堆") paint()
-            })
-        }
+                paint()
+            }
+        } else blank)
         setSlot(4, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
-        if (ally) {
-            setSlot(8, GuiElement(demolishIcon()) { _, click, _, _ ->
+        setSlot(8, if (ally) {
+            GuiElement(demolishIcon()) { _, click, _, _ ->
                 if (!click.isLeft || click.shift) return@GuiElement
                 if (site.demolish(viewer)) close()
-            })
-            setSlot(18, GuiElement(moduleIcon(ModuleSlot.PRIMARY, "强化槽")) { _, click, _, _ ->
-                handleModule(ModuleSlot.PRIMARY, click)
-            })
-            setSlot(19, GuiElement(moduleIcon(ModuleSlot.SECONDARY, "强化槽 II")) { _, click, _, _ ->
-                handleModule(ModuleSlot.SECONDARY, click)
-            })
-        }
-        definition.minerals().forEachIndexed { index, mineral ->
-            if (index >= 5) return@forEachIndexed
-            setSlot(9 + index, GuiElement(mineralIcon(mineral), GuiElementInterface.EMPTY_CALLBACK))
+            }
+        } else blank)
+        setSlot(20, if (ally) moduleButton(viewer, site, definition, ModuleSlot.PRIMARY, ::paint) else blank)
+        setSlot(24, if (ally) moduleButton(viewer, site, definition, ModuleSlot.SECONDARY, ::paint) else blank)
+        val minerals = definition.minerals()
+        minerals.forEachIndexed { index, mineral ->
+            // The reactor presents copper before iron.
+            val slot = when (mineral.item) {
+                Items.COPPER_INGOT -> 11
+                Items.IRON_INGOT -> 12
+                else -> 11 + index
+            }
+            setSlot(slot, GuiElement(mineralIcon(site, mineral), GuiElementInterface.EMPTY_CALLBACK))
         }
     }
 
@@ -84,7 +86,7 @@ class MineralReactorGui(
         val builder = ItemStackBuilder.of(definition.icon)
             .setName(line("${definition.displayName}（三级）", ChatFormatting.YELLOW))
         builder.appendLore(line("类别：${definition.categoryText()}"))
-        builder.appendLore(line("生命：${site.health}/${definition.maxHealth(site.buildingLevel)}"))
+        builder.appendLore(line("生命：${site.health}/${site.maxHealth(definition)}"))
         builder.appendLore(line("队伍：${site.team.ifEmpty { "无" }}"))
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
         val copy = GameCopy.buildingLines(definition.id)
@@ -99,78 +101,12 @@ class MineralReactorGui(
         return builder.build()
     }
 
-    private fun mineralIcon(mineral: MineralOutput): ItemStack {
-        val occupied = site.team.isNotEmpty()
-        val interval = site.intervalOf(mineral)
-        val builder = ItemStackBuilder.of(mineral.item)
-            .setName(line(mineral.name, if (occupied) ChatFormatting.YELLOW else ChatFormatting.GRAY))
-        when {
-            !occupied -> builder.appendLore(line("未占领，不产出"))
-            interval == null -> builder.appendLore(line("不生成"))
-            else -> builder.appendLore(line(mineral.describe(interval)))
-        }
-        return builder.build()
-    }
-
     private fun demolishIcon(): ItemStack =
         ItemStackBuilder.of(Items.TNT)
             .setName(line("拆除", ChatFormatting.RED))
             .appendLore(line("打掉后本局消失，槽里的模块掉在核心处"))
             .build()
 
-    private fun moduleIcon(slot: ModuleSlot, label: String): ItemStack {
-        val filled = site.moduleStack(slot)
-        val builder = if (filled.isEmpty) {
-            ItemStackBuilder.of(emptyReactorPane(slot))
-        } else {
-            ItemStackBuilder.of(filled)
-        }
-        builder.setName(line(label, ChatFormatting.YELLOW))
-        if (filled.isEmpty) builder.appendLore(line("左键放入${reactorModuleName(slot)}"))
-        val moduleColor = if (filled.isEmpty) ChatFormatting.GRAY else ChatFormatting.GREEN
-        for (text in BuildingModuleEffects.lines(definition, slot)) builder.appendLore(line(text, moduleColor))
-        return builder.build()
-    }
-
-    private fun handleModule(slot: ModuleSlot, click: ClickType) {
-        if (!site.isAlly(viewer)) {
-            viewer.sendSystemMessage(Component.literal("只有占领方可以装模块"))
-            return
-        }
-        val cursor = viewer.containerMenu.carried
-        if (click.shift || click.isRight) {
-            if (!site.moduleStack(slot).isEmpty) viewer.sendSystemMessage(Component.literal("这个模块不能拆卸"))
-            return
-        }
-        if (!click.isLeft) return
-        if (!cursor.isEmpty && !site.moduleStack(slot).isEmpty) {
-            viewer.sendSystemMessage(Component.literal("这个模块不能拆卸"))
-            return
-        }
-        if (cursor.isEmpty) return
-        val refusal = site.moduleRefusal(slot, cursor)
-        if (refusal != null) {
-            viewer.sendSystemMessage(Component.literal(refusal))
-            return
-        }
-        val previous = site.exchangeModule(slot, cursor)
-        viewer.containerMenu.carried = previous
-        viewer.containerMenu.broadcastChanges()
-        paint()
-    }
-
     private fun line(text: String, color: ChatFormatting = ChatFormatting.GRAY): Component =
         Component.literal(text).withStyle { style -> style.withColor(color).withItalic(false) }
-}
-
-private fun emptyReactorPane(slot: ModuleSlot) = when (slot) {
-    ModuleSlot.PRIMARY -> Items.LIGHT_BLUE_STAINED_GLASS_PANE
-    ModuleSlot.SECONDARY -> Items.BLUE_STAINED_GLASS_PANE
-    ModuleSlot.DIFFUSION -> Items.PURPLE_STAINED_GLASS_PANE
-}
-
-private fun reactorModuleName(slot: ModuleSlot) = when (slot) {
-    ModuleSlot.PRIMARY -> "强化模块"
-    ModuleSlot.SECONDARY -> "强化模块 2"
-    ModuleSlot.DIFFUSION -> "扩散模块"
 }

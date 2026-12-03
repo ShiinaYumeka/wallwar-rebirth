@@ -15,7 +15,6 @@ import net.minecraft.tags.BlockTags
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.Mob
-import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.animal.Animal
 import net.minecraft.world.entity.monster.Monster
 import net.minecraft.world.item.BlockItem
@@ -41,6 +40,7 @@ import shina.wallwarRebirth.monster.SummonedVex
 import shina.wallwarRebirth.monster.SummonedZombie
 import shina.wallwarRebirth.profession.EdgarZombies
 import shina.wallwarRebirth.profession.SkillCooldownDisplay
+import shina.wallwarRebirth.server.MiningLockAccess
 import shina.wallwarRebirth.world.SurfaceOres
 
 object MatchHooks {
@@ -82,9 +82,8 @@ object MatchHooks {
             if (entity is ServerPlayer) {
                 val member = Match.member(entity.uuid)
                 if (member != null) {
-                    val armed = ProfessionEffects.championArmed(entity)
-                    member.championFastRespawn = armed
-                    if (armed) entity.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY)
+                    member.championFastRespawn = ProfessionEffects.championArmed(entity)
+                    ProfessionEffects.removeChampionHelmetOnDeath(entity)
                 }
                 BoundItems.stash(entity)
                 MatchMenu.stripOnDeath(entity)
@@ -119,7 +118,11 @@ object MatchHooks {
             if (player is ServerPlayer && (CannonCrew.busy(player) || SuperWeaponAim.busy(player))) InteractionResult.FAIL else InteractionResult.PASS
         }
         UseEntityCallback.EVENT.register { player, _, _, _, _ ->
-            if (player is ServerPlayer && SuperWeaponAim.reconUse(player)) InteractionResult.FAIL else InteractionResult.PASS
+            if (player is ServerPlayer) {
+                (player.gameMode as? MiningLockAccess)?.stopBuildingMining()
+                if (SuperWeaponAim.reconUse(player)) return@register InteractionResult.FAIL
+            }
+            InteractionResult.PASS
         }
         UseItemCallback.EVENT.register { player, _, hand ->
             if (player is ServerPlayer && SuperWeaponAim.busy(player)) {

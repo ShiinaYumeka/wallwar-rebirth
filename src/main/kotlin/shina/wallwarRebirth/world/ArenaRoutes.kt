@@ -30,6 +30,7 @@ internal class ArenaRoutes(
     fun z(cell: Int): Int = min + cell % span
     fun ground(cell: Int): BlockPos = BlockPos(x(cell), height[cell], z(cell))
     fun mineable(cell: Int): Boolean = soil[cell] && open[cell]
+    fun oreColumnsTouch(first: Int, second: Int): Boolean = abs(height[first] - height[second]) <= 1
     fun inside(x: Int, z: Int): Boolean = x in min..max && z in min..max
 
     // Reflection across the line separating the two bases leaves both corner reactors on the line.

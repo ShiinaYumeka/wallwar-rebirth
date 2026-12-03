@@ -17,7 +17,6 @@ import shina.wallwarRebirth.util.hideTooltip
 internal class ReleaseCountGui(
     private val viewer: ServerPlayer,
     private val site: SiteCoreBlockEntity,
-    private val definition: BuildingDefinition,
 ) : SimpleGui(MenuType.GENERIC_9x1, viewer, false) {
     init {
         title = Component.literal("选择放出只数")
@@ -32,7 +31,7 @@ internal class ReleaseCountGui(
                 }
                 site.chooseReleaseCount(count)
                 close()
-                viewer.level().server.execute { UpgradePanelGui(viewer, site, definition).open() }
+                viewer.level().server.execute { BuildingMenus.open(viewer, site) }
             })
         }
     }

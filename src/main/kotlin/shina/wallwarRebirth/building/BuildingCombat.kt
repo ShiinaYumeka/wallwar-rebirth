@@ -46,7 +46,7 @@ object BuildingCombat {
         val beforeEgg = site.eggReleaseAge
         when (site.buildingId) {
             Buildings.BASE.id, Buildings.MINERAL_REACTOR.id -> {
-                tickBase(site)
+                tickBase(site, if (site.buildingId == Buildings.MINERAL_REACTOR.id) MatchRules.MINERAL_REACTOR_REGEN_TICKS else MatchRules.BASE_REGEN_TICKS)
                 if (site.buildingId == Buildings.MINERAL_REACTOR.id) MineralReactorCapture.tickSite(site, level)
             }
             Buildings.WALL.id -> tickWall(site)
@@ -62,16 +62,16 @@ object BuildingCombat {
         if (site.eggReleaseAge != beforeEgg && site.eggReleaseAge == 0) site.setChanged()
     }
 
-    private fun tickBase(site: SiteCoreBlockEntity) {
+    private fun tickBase(site: SiteCoreBlockEntity, regenTicks: Int) {
         if (site.reinforceTwo.isEmpty || site.health <= 0) {
             site.healAge = 0
             return
         }
         site.healAge++
-        if (site.healAge < MatchRules.BASE_REGEN_TICKS) return
+        if (site.healAge < regenTicks) return
         site.healAge = 0
         val definition = Buildings.byId(site.buildingId) ?: return
-        val maxHealth = definition.maxHealth(site.buildingLevel)
+        val maxHealth = site.maxHealth(definition)
         if (site.health >= maxHealth) return
         site.health = minOf(maxHealth, site.health + MatchRules.BASE_REGEN_AMOUNT)
         site.setChanged()

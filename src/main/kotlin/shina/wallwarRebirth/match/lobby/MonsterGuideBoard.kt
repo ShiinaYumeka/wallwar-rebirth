@@ -187,6 +187,7 @@ private fun seekLines(definition: MonsterDefinition): List<String> {
 }
 
 private fun supplement(definition: MonsterDefinition): List<String> = buildList {
+    definition.knockbackResistance?.let { add("击退抗性 ${(it * 100).toInt()}%") }
     if (definition.explodes) add("爆炸威力 ${MatchRules.CREEPER_POWER.toInt()}")
     if (definition.miner) {
         add("可感知 16 格内的玩家，遇敌时绕塔撤退")

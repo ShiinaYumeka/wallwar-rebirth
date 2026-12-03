@@ -1,6 +1,9 @@
 package shina.wallwarRebirth.profession
 
 import net.minecraft.ChatFormatting
+import net.minecraft.core.component.DataComponents
+import net.minecraft.core.registries.Registries
+import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
@@ -13,6 +16,9 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.context.UseOnContext
+import net.minecraft.world.item.component.CustomData
+import net.minecraft.world.item.enchantment.EnchantmentHelper
+import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.HitResult
 import shina.wallwarRebirth.WallwarMod
@@ -29,6 +35,8 @@ import shina.wallwarRebirth.shop.element.BaseShopItem
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 
 object ProfessionEffects {
+    private const val CHAMPION_HELMET_TAG = "WallwarChampionHelmet"
+    private val championHelmetTag = CompoundTag().apply { putBoolean(CHAMPION_HELMET_TAG, true) }
     private val championHealth = AttributeModifier(
         WallwarMod.idOf("champion_health"),
         MatchRules.CHAMPION_HEALTH_MULTIPLIER,
@@ -127,11 +135,28 @@ object ProfessionEffects {
         if (!Match.isFight() || player.isSpectator) return false
         val member = Match.member(player.uuid) ?: return false
         if (!Classes.isChampion(member.classLocked, member.classId)) return false
-        return player.getItemBySlot(EquipmentSlot.HEAD).`is`(Items.DIAMOND_HELMET) &&
-            player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.DIAMOND_CHESTPLATE) &&
-            player.getItemBySlot(EquipmentSlot.LEGS).`is`(Items.DIAMOND_LEGGINGS) &&
-            player.getItemBySlot(EquipmentSlot.FEET).`is`(Items.DIAMOND_BOOTS)
+        val helmet = player.getItemBySlot(EquipmentSlot.HEAD)
+        if (!helmet.`is`(Items.DIAMOND_HELMET) ||
+            !player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.DIAMOND_CHESTPLATE) ||
+            !player.getItemBySlot(EquipmentSlot.LEGS).`is`(Items.DIAMOND_LEGGINGS) ||
+            !player.getItemBySlot(EquipmentSlot.FEET).`is`(Items.DIAMOND_BOOTS)
+        ) return false
+        if (!isChampionHelmet(helmet)) {
+            val curse = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.BINDING_CURSE)
+            if (EnchantmentHelper.getItemEnchantmentLevel(curse, helmet) == 0) helmet.enchant(curse, 1)
+            CustomData.update(DataComponents.CUSTOM_DATA, helmet) { it.putBoolean(CHAMPION_HELMET_TAG, true) }
+        }
+        return true
     }
+
+    internal fun removeChampionHelmetOnDeath(player: ServerPlayer) {
+        if (Match.isFight() && isChampionHelmet(player.getItemBySlot(EquipmentSlot.HEAD))) {
+            player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY)
+        }
+    }
+
+    private fun isChampionHelmet(stack: ItemStack): Boolean =
+        stack.`is`(Items.DIAMOND_HELMET) && stack.get(DataComponents.CUSTOM_DATA)?.matchedBy(championHelmetTag) == true
 
     fun syncChampion(player: ServerPlayer) {
         val health = player.getAttribute(Attributes.MAX_HEALTH)

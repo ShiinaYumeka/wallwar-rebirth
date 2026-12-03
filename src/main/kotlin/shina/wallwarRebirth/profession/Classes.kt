@@ -94,7 +94,7 @@ object Classes {
             "冠军",
             { ModItems.SKILL_CHAMPION },
             Items.GOLDEN_APPLE,
-            "穿齐钻石护甲时，生命上限为 40\n复活时间减半，免疫击退\n受到的非玩家伤害降低 30%\n对非玩家生物增伤 30%，挖建筑伤害翻倍\n死亡时失去钻石头盔",
+            "穿齐钻石护甲时，生命上限为 40\n复活时间减半，免疫击退\n受到的非玩家伤害降低 30%\n对非玩家生物增伤 30%，挖建筑伤害翻倍\n触发后头盔获得绑定诅咒，死亡时消失",
             "加冕：回满饱食度\n穿齐钻石护甲时，额外回满饱和度\n清除状态效果并回复 20 点生命\n冷却 90 秒",
         ),
         Spec(
@@ -134,7 +134,7 @@ object Classes {
             "宝藏先生",
             { ModItems.SKILL_TREASURE },
             Items.DIAMOND,
-            "你占领的反应堆每 6 秒生产一次",
+            "你占领的反应堆基础生产间隔为 ${MatchRules.secondsText(MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)} 秒",
             "钻石馈赠：获得 1 颗钻石\n冷却 400 秒",
         ),
         Spec(
@@ -159,7 +159,7 @@ object Classes {
             { ModItems.SKILL_MECHANIC },
             Items.SPYGLASS,
             "本队拥有对应建筑时生效\n晶化反应炉：靠近晶震装置 16 格时获得速度 I\n传送尖塔：确认标记后传送至落点\n晶核制导炮：标记点引爆一枚投掷 TNT",
-            "战术标记：俯瞰 ${MatchRules.MECHANIC_AIM_SECONDS} 秒，左键标记\n目标须位于我方建筑可放置范围内\n使 ${MatchRules.MECHANIC_MARK_RADIUS.toInt()} 格内敌人发光 ${MatchRules.MECHANIC_GLOW_SECONDS} 秒\n标记成功或按 Shift 取消后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
+            "战术标记：俯瞰 ${MatchRules.MECHANIC_AIM_SECONDS} 秒，左键标记\n目标须位于我方建筑可放置范围内\n使 ${MatchRules.MECHANIC_MARK_RADIUS.toInt()} 格内敌人发光 ${MatchRules.MECHANIC_GLOW_SECONDS} 秒\n标记、超时或按 Shift 结束后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
         ),
     )
 

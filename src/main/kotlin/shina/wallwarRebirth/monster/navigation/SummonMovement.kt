@@ -69,7 +69,7 @@ internal class SummonMovement(private val mob: Mob) {
                 if (mob.position().distanceToSqr(progressPosition) >= PROGRESS_DISTANCE_SQR) {
                     progressPosition = mob.position()
                     progressAt = now
-                    failures = 0
+                    if (arrived == null) failures = 0
                 }
                 val stalled = now - progressAt >= MatchRules.STUCK_TICKS
                 val invalid = now >= nextValidationAt && !validate(existing)

@@ -1,6 +1,7 @@
 package shina.wallwarRebirth.mixin;
 
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundSwingPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -17,6 +18,11 @@ import shina.wallwarRebirth.building.SuperWeaponAim;
 public class SuperWeaponClickMixin {
     @Shadow
     public ServerPlayer player;
+
+    @Inject(method = "handleMovePlayer", at = @At("RETURN"))
+    private void wallwar$keepAimFlightHeight(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
+        if (packet.hasPosition()) SuperWeaponAim.keepFlightHeight(player);
+    }
 
     @Inject(
         method = "handleAnimate",

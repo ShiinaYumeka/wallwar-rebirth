@@ -30,36 +30,28 @@ class BuildingPanelGui(
     private val site: SiteCoreBlockEntity,
     private val definition: BuildingDefinition,
 ) : SimpleGui(
-    if (definition.showsContainer || isProducer(definition)) MenuType.GENERIC_9x6 else MenuType.GENERIC_9x2,
+    if (definition.showsContainer || isProducer(definition)) MenuType.GENERIC_9x6 else MenuType.GENERIC_9x3,
     viewer,
     false,
 ) {
     private val producer = isProducer(definition)
     private val pillagerTower = definition.id == Buildings.PILLAGER.id
+    private val blank = GuiElement(ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip(), GuiElementInterface.EMPTY_CALLBACK)
 
     init {
         title = Component.literal(definition.displayName)
-        val glass = ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip()
-        val decorated = when {
-            producer -> size
-            definition.showsContainer -> STORAGE_ORIGIN
-            else -> size
-        }
-        for (slot in 0 until decorated) {
-            setSlot(slot, GuiElement(glass, GuiElementInterface.EMPTY_CALLBACK))
-        }
+        val decorated = if (definition.showsContainer) STORAGE_ORIGIN else size
+        for (slot in 0 until decorated) setSlot(slot, blank)
         if (definition.showsContainer) {
             for (slot in 0 until site.storage.containerSize) {
                 setSlotRedirect(STORAGE_ORIGIN + slot, Slot(site.storage, slot, 0, 0))
             }
         }
         if (producer) {
-            for (row in 0 until 4) {
-                for (column in 0 until 4) {
-                    val guiSlot = STORAGE_ORIGIN + row * 9 + column
-                    setSlotRedirect(guiSlot, FilterSlot(site.barracksMaterials, row * 4 + column) { BarracksSlots.acceptsMaterial(it, wheat = definition.id == Buildings.PILLAGER.id) })
-                }
+            MATERIAL_SLOTS.forEachIndexed { index, slot ->
+                setSlotRedirect(slot, FilterSlot(site.barracksMaterials, index) { BarracksSlots.acceptsMaterial(it, wheat = pillagerTower) })
             }
+            paintLegacyStorage()
         }
         paintButtons()
     }
@@ -67,25 +59,35 @@ class BuildingPanelGui(
     override fun onTick() {
         super.onTick()
         val world = site.level
-        if (world == null || world.getBlockEntity(site.blockPos) !== site) {
+        if (world == null || world.getBlockEntity(site.blockPos) !== site || site.health <= 0 ||
+            (site.team.isNotEmpty() && !site.isAlly(viewer))
+        ) {
             close()
             return
         }
+        if (producer) paintLegacyStorage()
         paintButtons()
     }
 
-    private fun paintButtons() {
-        if (definition.category == BuildingCategory.CORE) {
-            setSlot(UPGRADE_SLOT, GuiElement(shopIcon()) { _, clickType, _, _ ->
-                if (!clickType.isLeft || clickType.shift) return@GuiElement
-                close()
-                viewer.level().server.execute { BaseShop.open(viewer, site) }
-            })
-            setSlot(INFO_SLOT, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
-            return
+    private fun paintLegacyStorage() {
+        // Keep materials from the old 16-slot panels accessible until they are used or withdrawn.
+        for (index in MATERIAL_SLOTS.size until site.barracksMaterials.containerSize) {
+            val slot = 9 + index - MATERIAL_SLOTS.size
+            val alreadyShown = getSlotRedirect(slot) != null
+            val occupied = !site.barracksMaterials.getItem(index).isEmpty
+            if (occupied && !alreadyShown) setSlotRedirect(slot, FilterSlot(site.barracksMaterials, index) { false })
+            if (!occupied && alreadyShown) setSlot(slot, blank)
         }
+    }
+
+    private fun paintButtons() {
+        setSlot(INFO_SLOT, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
+        setSlot(DEMOLISH_SLOT, GuiElement(demolishIcon()) { _, clickType, _, _ ->
+            if (!clickType.isLeft || clickType.shift) return@GuiElement
+            if (site.demolish(viewer)) close()
+        })
         if (definition.id == Buildings.RELAY.id) {
-            setSlot(0, GuiElement(openShopIcon()) { _, clickType, _, _ ->
+            setSlot(ACTION_SLOT, GuiElement(openShopIcon()) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
                 val world = site.level as? ServerLevel ?: return@GuiElement
                 val base = Relay.teamBase(world, site.team)
@@ -96,22 +98,17 @@ class BuildingPanelGui(
                 close()
                 viewer.level().server.execute { BaseShop.open(viewer, base) }
             })
-            setSlot(8, GuiElement(callIcon()) { _, clickType, _, _ ->
+            setSlot(UPGRADE_SLOT, GuiElement(callIcon()) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
                 val world = site.level as? ServerLevel
                 if (world == null || !Relay.summon(site, world)) {
                     viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
                 }
             })
-            setSlot(INFO_SLOT, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
-            setSlot(DEMOLISH_SLOT, GuiElement(demolishIcon()) { _, clickType, _, _ ->
-                if (!clickType.isLeft || clickType.shift) return@GuiElement
-                if (site.demolish(viewer)) close()
-            })
             return
         }
         if (definition.id == Buildings.FARMLAND.id) {
-            setSlot(0, GuiElement(farmCallIcon()) { _, clickType, _, _ ->
+            setSlot(ACTION_SLOT, GuiElement(farmCallIcon()) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
                 val world = site.level as? ServerLevel
                 if (world == null || !FarmlandWork.call(site, world)) {
@@ -119,18 +116,8 @@ class BuildingPanelGui(
                 }
             })
         }
-        if (definition.maxLevel > 1) {
-            setSlot(UPGRADE_SLOT, GuiElement(upgradeIcon()) { _, clickType, _, _ ->
-                if (!clickType.isLeft || clickType.shift) return@GuiElement
-                close()
-                viewer.level().server.execute { UpgradePanelGui(viewer, site, definition).open() }
-            })
-        }
-        setSlot(INFO_SLOT, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
-        setSlot(DEMOLISH_SLOT, GuiElement(demolishIcon()) { _, clickType, _, _ ->
-            if (!clickType.isLeft || clickType.shift) return@GuiElement
-            if (site.demolish(viewer)) close()
-        })
+        if (definition.upgrades.isNotEmpty()) setSlot(UPGRADE_SLOT, upgradeButton(viewer, site, definition, ::paintButtons))
+        if (definition.acceptsModules) paintModules()
         if (definition.teamUnique) {
             setSlot(ACTION_SLOT, GuiElement(superWeaponIcon()) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
@@ -168,6 +155,22 @@ class BuildingPanelGui(
         }
     }
 
+    private fun paintModules() {
+        val slots = if (producer) PRODUCER_MODULE_SLOTS else DEFENSE_MODULE_SLOTS
+        ModuleSlot.entries.forEachIndexed { index, slot ->
+            if (slot == ModuleSlot.DIFFUSION && !definition.acceptsDiffusion) return@forEachIndexed
+            val releasePicker = if (definition.id == Buildings.BARRACKS.id && slot == ModuleSlot.SECONDARY) {
+                ::openReleaseCount
+            } else null
+            setSlot(slots[index], moduleButton(viewer, site, definition, slot, ::paintButtons, releasePicker))
+        }
+    }
+
+    private fun openReleaseCount() {
+        close()
+        viewer.level().server.execute { ReleaseCountGui(viewer, site).open() }
+    }
+
     private fun paintProduction() {
         val monsters = Monsters.selectable(
             if (pillagerTower) shina.wallwarRebirth.monster.MonsterSource.TOWER
@@ -177,12 +180,13 @@ class BuildingPanelGui(
             val slot = PRODUCTION_SLOTS.getOrElse(index) { return@forEachIndexed }
             setSlot(slot, GuiElement(monsterIcon(monster)) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
-                if (!monster.productionReady) {
-                    viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
+                val refusal = productionRefusal(monster)
+                if (refusal != null) {
+                    viewer.sendSystemMessage(line(refusal))
                     return@GuiElement
                 }
-                if (site.buildingLevel < monster.rank) {
-                    viewer.sendSystemMessage(Component.literal(rankShortage()))
+                if (!monster.productionReady) {
+                    viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
                     return@GuiElement
                 }
                 if (site.producedMonster != monster.id) {
@@ -197,10 +201,16 @@ class BuildingPanelGui(
     }
 
     private fun monsterIcon(monster: MonsterDefinition): ItemStack {
+        val refusal = productionRefusal(monster)
+        if (refusal != null) {
+            return ItemStackBuilder.of(Items.BARRIER)
+                .setName(line(monster.displayName, ChatFormatting.RED))
+                .appendLore(line(refusal))
+                .build()
+        }
         val selected = site.producedMonster == monster.id
         val lore = buildList {
             if (selected) add(line("当前生产", ChatFormatting.GREEN))
-            if (site.buildingLevel < monster.rank) add(line(rankShortage()))
             for (text in monster.detailLines(site.buildingLevel)) {
                 add(DescriptionStyle.styled(text, site.buildingLevel, maxLevel = 3))
             }
@@ -210,23 +220,14 @@ class BuildingPanelGui(
             }
             add(line("生产间隔：${MatchRules.secondsText(BarracksWork.productionTicks(site, monster))} 秒"))
         }
+        val seconds = productionSeconds(BarracksWork.productionTicks(site, monster), site.actionAge)
         val stack = ItemStackBuilder.of(monster.egg)
             .setName(line(monster.displayName, if (selected) ChatFormatting.GREEN else ChatFormatting.YELLOW))
             .setLore(lore)
             .build()
         if (selected) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
-        if (selected && producer) showRemainingSeconds(stack, monster)
+        if (selected) stack.withCountdownCount(seconds)
         return stack
-    }
-
-    private fun showRemainingSeconds(stack: ItemStack, monster: MonsterDefinition) {
-        val interval = BarracksWork.productionTicks(site, monster)
-        val remainingTicks = (interval - site.actionAge).coerceAtLeast(0)
-        val seconds = ((remainingTicks + MatchRules.TICKS_PER_SECOND - 1) / MatchRules.TICKS_PER_SECOND)
-            .coerceAtLeast(1)
-        val count = seconds.coerceAtMost(MAX_DISPLAY_STACK)
-        stack.set(DataComponents.MAX_STACK_SIZE, count)
-        stack.count = count
     }
 
     private fun openShopIcon(): ItemStack =
@@ -246,13 +247,6 @@ class BuildingPanelGui(
             .setName(line("召集", ChatFormatting.GOLD))
             .appendLore(line("召集最近的无职业友方村民"))
             .appendLore(line("赶到后成为农民"))
-            .build()
-
-    private fun shopIcon(): ItemStack =
-        ItemStackBuilder.of(Items.EMERALD)
-            .setName(line("商店", ChatFormatting.GREEN))
-            .appendLore(line("建筑核心、强化、装备"))
-            .appendLore(line("只在战斗阶段可以购买"))
             .build()
 
     private fun infoIcon(): ItemStack {
@@ -276,23 +270,18 @@ class BuildingPanelGui(
         if (producer) {
             val monster = Monsters.byId(site.producedMonster) ?: if (pillagerTower) Monsters.PILLAGER else Monsters.ZOMBIE
             builder.appendLore(line("当前生产：${monster.displayName}"))
-            builder.appendLore(line("当前间隔：${MatchRules.secondsText(BarracksWork.productionTicks(site, monster))} 秒"))
+            val refusal = productionRefusal(monster)
+            if (refusal != null) {
+                builder.appendLore(line("生产暂停：$refusal"))
+            } else {
+                builder.appendLore(line("当前间隔：${MatchRules.secondsText(BarracksWork.productionTicks(site, monster))} 秒"))
+            }
         }
         val built = builder.build()
         if (definition.id == Buildings.PILLAGER.id) {
             OminousBanners.apply(built, viewer.registryAccess())
         }
         return built
-    }
-
-    private fun upgradeIcon(): ItemStack {
-        val builder = ItemStackBuilder.of(Items.EXPERIENCE_BOTTLE)
-            .setName(line(if (site.buildingLevel >= definition.maxLevel) "已满级" else "升级", ChatFormatting.YELLOW))
-        for (upgrade in definition.upgrades) {
-            val color = if (upgrade.toLevel == site.buildingLevel + 1) ChatFormatting.YELLOW else ChatFormatting.GRAY
-            builder.appendLore(line(upgrade.describe(), color))
-        }
-        return builder.build()
     }
 
     private fun useSuperWeapon() {
@@ -305,10 +294,9 @@ class BuildingPanelGui(
 
     private fun superWeaponIcon(): ItemStack {
         val teleport = definition.id == Buildings.TELEPORT_SPIRE.id
-        val icon = if (teleport) Items.AMETHYST_SHARD else Items.TNT
         val title = if (teleport) "传送" else "开炮"
         val ready = SuperWeapons.ready(site) && Match.phase == Match.Phase.FIGHT
-        val builder = ItemStackBuilder.of(if (ready) icon else Items.BARRIER)
+        val builder = ItemStackBuilder.of(Items.TARGET)
             .setName(line(title, if (ready) ChatFormatting.YELLOW else ChatFormatting.GRAY))
         if (Match.phase != Match.Phase.FIGHT) {
             builder.appendLore(line("只有战斗阶段能用"))
@@ -324,7 +312,7 @@ class BuildingPanelGui(
     private fun furnaceSwitchIcon(): ItemStack {
         val on = site.crystalFurnaceOn
         val canToggleOn = Match.isFight()
-        val builder = ItemStackBuilder.of(if (on) Items.REDSTONE_TORCH else Items.LEVER)
+        val builder = ItemStackBuilder.of(Items.BELL)
             .setName(line(if (on) "关闭" else "开启", if (on) ChatFormatting.RED else if (canToggleOn) ChatFormatting.GREEN else ChatFormatting.GRAY))
         builder.appendLore(line(if (on) "已开启" else "已关闭"))
         if (!on && !canToggleOn) {
@@ -352,7 +340,11 @@ class BuildingPanelGui(
             .build()
     }
 
-    private fun rankShortage(): String = if (pillagerTower) "哨塔等级不够" else "兵营等级不够"
+    private fun productionRefusal(monster: MonsterDefinition): String? = when {
+        site.buildingLevel < monster.rank -> "需要${monster.rank}级${if (pillagerTower) "哨塔" else "兵营"}"
+        BarracksWork.workshopLocked(site, monster) -> "需要己方有一座仍存在的晶核工坊"
+        else -> null
+    }
 
     private fun marchIcon(): ItemStack {
         val marching = site.marching
@@ -365,16 +357,18 @@ class BuildingPanelGui(
     private fun line(text: String, color: ChatFormatting = ChatFormatting.GRAY): Component =
         Component.literal(text).withStyle { style -> style.withColor(color).withItalic(false) }
 
-    companion object {
-        const val UPGRADE_SLOT = 2
+    private companion object {
+        const val UPGRADE_SLOT = 0
         const val INFO_SLOT = 4
-        const val DEMOLISH_SLOT = 6
-        const val ACTION_SLOT = 8
+        const val DEMOLISH_SLOT = 8
+        const val ACTION_SLOT = 22
         const val STORAGE_ORIGIN = 18
         const val MARCH_SLOT = 53
         const val HOLD_SLOT = 52
-        val PRODUCTION_SLOTS = intArrayOf(23, 24, 25, 26, 32, 33, 34, 35, 41, 42, 43, 44)
-        const val MAX_DISPLAY_STACK = 99
+        val MATERIAL_SLOTS = intArrayOf(18, 19, 20, 27, 28, 29, 36, 37, 38)
+        val PRODUCTION_SLOTS = intArrayOf(22, 23, 24, 25, 26, 31, 32, 33, 34, 35, 40, 41, 42, 43, 44)
+        val DEFENSE_MODULE_SLOTS = intArrayOf(20, 22, 24)
+        val PRODUCER_MODULE_SLOTS = intArrayOf(45, 46, 47)
     }
 }
 

@@ -67,6 +67,11 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var returningHome = false
     private var fuseLive = false
     private var fuseBuilding: SiteCoreBlockEntity? = null
+    private val travelSpeed = when (mob) {
+        is SummonedIllusioner -> MatchRules.ILLUSIONER_WALK_SPEED
+        is SummonedVillager -> MatchRules.VILLAGER_WALK_SPEED
+        else -> 1.0
+    }
 
     fun following(): Boolean = commandMode == CommandMode.FOLLOW
 
@@ -256,7 +261,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val direction = if (away.lengthSqr() > 0.01) away else Vec3(1.0, 0.0, 0.0)
         val threatPos = threat.position()
         val goal = mob.position().add(direction.scale(6.0))
-        movement.move(Travel.RETREAT to threat.uuid, goal, 1.0, urgent = true, refreshDistance = 4.0, validate = { path ->
+        movement.move(Travel.RETREAT to threat.uuid, goal, MatchRules.EVOKER_RETREAT_SPEED, urgent = true, refreshDistance = 4.0, validate = { path ->
             val farther = Vec3.atBottomCenterOf(path.target).distanceToSqr(threatPos) > mob.position().distanceToSqr(threatPos)
             path.canReach() && farther && (anchor == null || leash == null ||
                 (path.nextNodeIndex until path.nodeCount).all {
@@ -598,7 +603,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         if (phase != Phase.PATH) enterPath()
         siegeRoutes.stop()
         mob.target = null
-        movement.move(Travel.HOLD_PATROL, origin, 1.0, accept = { it.canReach() }) {
+        movement.move(Travel.HOLD_PATROL, origin, travelSpeed, accept = { it.canReach() }) {
             val stands = LinkedHashSet<BlockPos>()
             repeat(6) {
                 val angle = mob.random.nextDouble() * Math.PI * 2
@@ -718,7 +723,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             enterPath()
             return
         }
-        siegeRoutes.approach(level, core, stats.attackRange)
+        siegeRoutes.approach(level, core, stats.attackRange, travelSpeed)
     }
 
     internal var buildingSwing: (ServerLevel) -> Unit = { _ ->
@@ -1155,7 +1160,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     private fun travelNear(level: ServerLevel, travel: Travel, goal: Vec3, reach: Double) {
         siegeRoutes.stop()
-        movement.move(travel, goal, 1.0, accept = movement::useful) {
+        movement.move(travel, goal, travelSpeed, accept = movement::useful) {
             StandingTargets.approach(level, mob, BlockPos.containing(goal), reach)
         }
     }

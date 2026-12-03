@@ -1,11 +1,13 @@
 package shina.wallwarRebirth.monster.navigation
 
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.SectionPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.pathfinder.Path
 import net.minecraft.world.phys.Vec3
+import net.minecraft.world.phys.shapes.CollisionContext
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
@@ -22,11 +24,25 @@ internal object StandingTargets {
         return null
     }
 
-    fun canStand(level: ServerLevel, mob: Mob, feet: BlockPos): Boolean {
-        if (level.isOutsideBuildHeight(feet) || !loaded(level, feet)) return false
-        if (!level.loadedAndEntityCanStandOn(feet.below(), mob) || !level.getFluidState(feet).isEmpty) return false
-        val box = mob.boundingBox.move(Vec3.atBottomCenterOf(feet).subtract(mob.position()))
-        return !level.getBlockCollisions(mob, box).iterator().hasNext()
+    fun canStand(level: ServerLevel, mob: Mob, feet: BlockPos): Boolean =
+        standingPosition(level, mob, feet, partialFloor = false) != null
+
+    private fun standingPosition(level: ServerLevel, mob: Mob, feet: BlockPos, partialFloor: Boolean): Vec3? {
+        if (level.isOutsideBuildHeight(feet) || !loaded(level, feet)) return null
+        val floor = feet.below()
+        val stand = if (partialFloor) {
+            val shape = level.getBlockState(floor).getCollisionShape(level, floor, CollisionContext.of(mob))
+            val surface = shape.max(Direction.Axis.Y, 0.5, 0.5)
+            if (!surface.isFinite() || surface <= 0.0) return null
+            Vec3(feet.x + 0.5, floor.y + surface, feet.z + 0.5)
+        } else {
+            if (!level.loadedAndEntityCanStandOn(floor, mob)) return null
+            Vec3.atBottomCenterOf(feet)
+        }
+        val actualFeet = BlockPos.containing(stand)
+        if (level.isOutsideBuildHeight(actualFeet) || !level.getFluidState(actualFeet).isEmpty) return null
+        val box = mob.boundingBox.move(stand.subtract(mob.position()))
+        return stand.takeUnless { level.getBlockCollisions(mob, box).iterator().hasNext() }
     }
 
     fun loaded(level: ServerLevel, pos: BlockPos): Boolean =
@@ -38,6 +54,7 @@ internal object StandingTargets {
         parts: Collection<BlockPos>,
         reach: Double,
         excluded: BlockPos? = null,
+        partialFloor: Boolean = false,
     ): Set<BlockPos> {
         val out = LinkedHashSet<BlockPos>()
         val radius = ceil(reach).toInt()
@@ -49,8 +66,10 @@ internal object StandingTargets {
                 for (step in 1..radius) {
                     for (direction in directions) {
                         val feet = part.offset(direction.first * step, offset, direction.second * step)
-                        if (feet == excluded || feet in out || Vec3.atBottomCenterOf(feet).distanceToSqr(center) > reach * reach) continue
-                        if (canStand(level, mob, feet)) out.add(feet)
+                        if (feet == excluded || feet in out) continue
+                        if (!partialFloor && Vec3.atBottomCenterOf(feet).distanceToSqr(center) > reach * reach) continue
+                        val stand = standingPosition(level, mob, feet, partialFloor) ?: continue
+                        if (stand.distanceToSqr(center) <= reach * reach) out.add(feet)
                         if (out.size == MAX_STANDS) return out
                     }
                 }
@@ -62,9 +81,17 @@ internal object StandingTargets {
     fun path(mob: Mob, stands: Set<BlockPos>): Path? =
         if (stands.isEmpty()) null else mob.navigation.createPath(stands, 0)
 
-    fun approach(level: ServerLevel, mob: Mob, pos: BlockPos, reach: Double, excluded: BlockPos? = null): Path? {
-        val stands = interaction(level, mob, listOf(pos), reach, excluded)
-        return if (stands.isEmpty()) mob.navigation.createPath(pos, 1) else path(mob, stands)
+    fun approach(
+        level: ServerLevel,
+        mob: Mob,
+        pos: BlockPos,
+        reach: Double,
+        excluded: BlockPos? = null,
+        partialFloor: Boolean = false,
+    ): Path? {
+        val stands = interaction(level, mob, listOf(pos), reach, excluded, partialFloor)
+        if (stands.isEmpty() && !partialFloor) return mob.navigation.createPath(pos, 1)
+        return path(mob, stands)
     }
 
     fun nextStep(mob: Mob): Vec3? {

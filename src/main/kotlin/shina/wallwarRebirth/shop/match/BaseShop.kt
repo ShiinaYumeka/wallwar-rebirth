@@ -47,7 +47,7 @@ object BaseShop {
         BUILDING("建筑", ItemStack(Items.BRICKS), 1),
         WEAPON("武器", ItemStack(Items.IRON_SWORD), 2),
         ARMOR("护甲", ItemStack(Items.IRON_CHESTPLATE), 3),
-        BASE("基地总览", ItemStack(Items.BEACON), 6),
+        BASE("基地总览", ItemStack(Items.BEACON), 8),
     }
 
     private const val ROWS = 3
@@ -284,7 +284,7 @@ private class PageGui(
             if (slot !in reserved) setSlot(slot, GuiElement(border, GuiElementInterface.EMPTY_CALLBACK))
         }
         val barrier = ItemStack(Items.BARRIER).hideTooltip()
-        for (slot in listOf(4, 5)) setSlot(slot, GuiElement(barrier, GuiElementInterface.EMPTY_CALLBACK))
+        for (slot in 4..7) setSlot(slot, GuiElement(barrier, GuiElementInterface.EMPTY_CALLBACK))
         if (page != BaseShop.Page.WAREHOUSE && page != BaseShop.Page.BUILDING) {
             val marker = ItemStack(Items.LIME_STAINED_GLASS_PANE).hideTooltip()
             setSlot(9 + page.tabSlot, GuiElement(marker, GuiElementInterface.EMPTY_CALLBACK))
@@ -298,9 +298,10 @@ private class PageGui(
     override fun canSpectatorsClick(): Boolean = true
 
     override fun onTick() {
+        val valid = stillOpen()
+        session.valid = valid
+        if (page == BaseShop.Page.BASE && valid) BuildingMenus.paintBaseShop(this, site)
         super.onTick()
-        session.valid = stillOpen()
-        if (page == BaseShop.Page.BASE && stillOpen()) BuildingMenus.paintBaseShop(this, site)
     }
 
     private fun fillWarehouse(sheet: Int) {

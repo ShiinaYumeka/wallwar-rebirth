@@ -153,7 +153,7 @@ object Buildings {
         ),
         production = emptyList(),
         healthByLevel = MatchRules.BARRACKS_HEALTH,
-        icon = Items.IRON_BARS,
+        icon = Items.CRAFTER,
         summary = "消耗资源生产唤灵",
         details = listOf(
             LevelNote(
@@ -422,7 +422,7 @@ object Buildings {
         maxLevel = 3,
         structure = { _ -> WallwarMod.idOf("building/mineral_reactor/level_3") },
         upgrades = emptyList(),
-        production = BASE.production,
+        production = BASE.production.map { it.copy(everyTicks = MatchRules.MINERAL_REACTOR_PRODUCTION_TICKS) },
         healthByLevel = List(3) { MatchRules.MINERAL_REACTOR_HEALTH },
         icon = Items.FURNACE,
         summary = "占领后为本队生产资源",

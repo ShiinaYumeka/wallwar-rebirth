@@ -10,6 +10,8 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.PositionMoveRotation
+import net.minecraft.world.entity.Relative
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
@@ -53,6 +55,7 @@ object SuperWeaponAim {
     )
 
     private val sessions = HashMap<UUID, Session>()
+    private val keepHorizontalMovement = setOf(Relative.X, Relative.Z, Relative.DELTA_X, Relative.DELTA_Z, Relative.X_ROT, Relative.Y_ROT)
 
     @JvmStatic
     fun busy(player: Player): Boolean = sessions.containsKey(player.uuid)
@@ -108,6 +111,7 @@ object SuperWeaponAim {
                 cancel(player, site)
                 continue
             }
+            if (expireRecon(player, session)) continue
             conceal(player, session)
             prompt(player, session)
             if (session.recon != null) continue
@@ -128,6 +132,7 @@ object SuperWeaponAim {
     @JvmStatic
     fun handleClick(player: ServerPlayer): Boolean {
         val session = sessions[player.uuid] ?: return false
+        if (expireRecon(player, session)) return true
         if (session.recon != null && session.ignoreUseSwing) return true
         val level = player.level()
         val site = siteOf(level, session)
@@ -173,6 +178,7 @@ object SuperWeaponAim {
     fun reconInput(player: ServerPlayer, shift: Boolean) {
         val session = sessions[player.uuid] ?: return
         val recon = session.recon ?: return
+        if (expireRecon(player, session)) return
         if (!shift) {
             session.sneakArmed = true
             return
@@ -218,7 +224,7 @@ object SuperWeaponAim {
 
     private fun canContinue(player: ServerPlayer, level: ServerLevel, session: Session, site: SiteCoreBlockEntity?): Boolean {
         if (player.level() !== level || !Match.isArena(level) || !Match.isFight() || !player.isAlive || !canUseAimView(player)) return false
-        if (session.recon != null) return session.recon.remainingTicks(level.server) > 0
+        if (session.recon != null) return true
         return site != null && SuperWeapons.ready(site) && site.isAlly(player)
     }
 
@@ -252,6 +258,17 @@ object SuperWeaponAim {
     private fun startReconCooldown(player: ServerPlayer) {
         val now = player.level().server.overworld().gameTime
         Match.completeSkill(player, now + MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS * MatchRules.TICKS_PER_SECOND)
+    }
+
+    private fun expireRecon(player: ServerPlayer, session: Session): Boolean {
+        val recon = session.recon ?: return false
+        val level = player.level()
+        if (recon.remainingTicks(level.server) > 0) return false
+        if (canContinue(player, level, session, null) && WorkshopMechanic.canAim(player, recon.team)) {
+            startReconCooldown(player)
+        }
+        cancel(player, null)
+        return true
     }
 
     private fun cancel(player: ServerPlayer, site: SiteCoreBlockEntity?) {
@@ -336,12 +353,19 @@ object SuperWeaponAim {
         player.releaseUsingItem()
         player.deltaMovement = Vec3.ZERO
         player.fallDistance = 0.0
-        val offPlane = abs(player.y - session.flightY) > 2.0
-        if (offPlane || player.xRot < 45f) {
-            val height = if (offPlane) session.flightY else player.y
-            player.connection.teleport(player.x, height, player.z, player.yRot, player.xRot.coerceAtLeast(45f))
-        }
+        keepFlightHeight(player, session.flightY)
         MatchRoster.followChunks(player)
+    }
+
+    @JvmStatic
+    fun keepFlightHeight(player: ServerPlayer) {
+        val session = sessions[player.uuid] ?: return
+        if (Match.isArena(player.level())) keepFlightHeight(player, session.flightY)
+    }
+
+    private fun keepFlightHeight(player: ServerPlayer, height: Double) {
+        if (abs(player.y - height) <= 1.0e-4) return
+        player.connection.teleport(PositionMoveRotation(Vec3(0.0, height, 0.0), Vec3.ZERO, 0f, 0f), keepHorizontalMovement)
     }
 
     private fun reveal(player: ServerPlayer) {

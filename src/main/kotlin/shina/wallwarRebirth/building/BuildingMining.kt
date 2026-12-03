@@ -22,11 +22,11 @@ import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
-import shina.wallwarRebirth.mixin.MiningLockAccess
 import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.profession.ProfessionEffects
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.server.MiningLockAccess
 import xyz.nucleoid.packettweaker.PacketContext
 import java.util.UUID
 

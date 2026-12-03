@@ -20,8 +20,8 @@ object MatchRules {
     const val SURFACE_ORE_VEIN = 32
     const val CORNER_ORE_IRON = 128
     const val CORNER_ORE_COPPER = 128
-    const val CENTER_ORE_IRON = 128
-    const val CENTER_ORE_COPPER = 128
+    const val CENTER_ORE_IRON = 384
+    const val CENTER_ORE_COPPER = 384
     const val BARRIER_TOP = 128
     const val DAY_TIME = 1000L
     const val TICKS_PER_SECOND = 20
@@ -30,7 +30,10 @@ object MatchRules {
     const val BUILDING_FALL_TICKS = 2 * TICKS_PER_SECOND
     const val RESPAWN_TICKS = 8 * TICKS_PER_SECOND
 
-    const val MINERAL_REACTOR_HEALTH = 50
+    const val MINERAL_REACTOR_HEALTH = 30
+    const val MINERAL_REACTOR_REINFORCE_HEALTH = 10
+    const val MINERAL_REACTOR_REGEN_TICKS = 10 * TICKS_PER_SECOND
+    const val MINERAL_REACTOR_PRODUCTION_TICKS = 10 * TICKS_PER_SECOND
 
     fun minimumMapSize(): Int = 120
 
@@ -71,7 +74,7 @@ object MatchRules {
     const val CARPENTER_TOWER_LEVEL = 2
     const val CARPENTER_SKILL_COOLDOWN_TICKS = 30 * TICKS_PER_SECOND
     const val TREASURE_SKILL_COOLDOWN_TICKS = 400 * TICKS_PER_SECOND
-    const val TREASURE_REACTOR_PRODUCTION_TICKS = 6 * TICKS_PER_SECOND
+    const val TREASURE_REACTOR_PRODUCTION_TICKS = 9 * TICKS_PER_SECOND
     const val LORD_TOWER_HEALTH_BONUS = 5
     const val LORD_FORMATION_RADIUS = 16.0
     const val LORD_FORMATION_TICKS = 25 * TICKS_PER_SECOND
@@ -125,7 +128,7 @@ object MatchRules {
     const val WALL_HEAL_AMOUNT = 1
     const val WALL_HEAL_TICKS = 2 * TICKS_PER_SECOND
 
-    val TOWER_HEALTH = listOf(20, 20, 20)
+    val TOWER_HEALTH = listOf(10, 15, 20)
     val TOWER_RANGE = listOf(16.0, 16.0, 16.0)
     val TOWER_SPEED = listOf(2f, 3f, 4f)
     const val TOWER_ARROW_BASE_DAMAGE = 2.0
@@ -203,6 +206,7 @@ object MatchRules {
     const val FARMER_WHEAT_CAP = 20
     const val FARMLAND_PRESENCE = 8.0
     const val FARMLAND_CALL_RANGE = RELAY_INTERACT_RANGE
+    const val VILLAGER_WALK_SPEED = 0.5
     const val WORKSHOP_HEALTH = 40
     const val WORKSHOP_PRICE_DIAMOND = 8
     const val WORKSHOP_PRICE_LAPIS = 64
@@ -278,6 +282,8 @@ object MatchRules {
     const val HUSK_BUILDING_DAMAGE = 1
     const val HUSK_SPEED_SCALE = 0.75
     const val ARMORED_HUSK_HEALTH = HUSK_HEALTH
+    const val HUSK_KNOCKBACK_RESISTANCE = 0.5
+    const val ARMORED_HUSK_KNOCKBACK_RESISTANCE = 1.0
     const val ARMORED_HUSK_ARMOR = 15.0
     const val IRON_SWORD_ATTACK = 5.0
     const val ARMORED_HUSK_ATTACK = ZOMBIE_ATTACK + IRON_SWORD_ATTACK
@@ -336,7 +342,7 @@ object MatchRules {
     const val HUSK_PRODUCTION_TICKS = 20 * TICKS_PER_SECOND
     const val CREEPER_PRODUCTION_TICKS = 20 * TICKS_PER_SECOND
     const val WARRIOR_PRODUCTION_TICKS = 20 * TICKS_PER_SECOND
-    const val SKELETON_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
+    const val SKELETON_PRODUCTION_TICKS = 25 * TICKS_PER_SECOND
     const val SPIDER_PRODUCTION_TICKS = 15 * TICKS_PER_SECOND
     const val GOLEM_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
     const val PILLAGER_HEALTH = 48.0
@@ -361,6 +367,7 @@ object MatchRules {
     const val EVOKER_PRODUCTION_TICKS = 60 * TICKS_PER_SECOND
     const val EVOKER_CHASE_RADIUS = 32.0
     const val EVOKER_BUILDING_RANGE = 24.0
+    const val EVOKER_RETREAT_SPEED = 0.6
     const val EVOKER_FANG_RANGE = 20.0
     const val EVOKER_FANG_MELEE = 3.0
     const val EVOKER_FANG_LINE = 10.0
@@ -373,6 +380,7 @@ object MatchRules {
     const val EVOKER_VEX_COOLDOWN_TICKS = EVOKER_VEX_COOLDOWN_SECONDS * TICKS_PER_SECOND
     const val ILLUSIONER_HEALTH = 64.0
     const val ILLUSIONER_ATTACK = 4.0
+    const val ILLUSIONER_WALK_SPEED = 0.6
     const val ILLUSIONER_COST_REDSTONE = 4
     const val ILLUSIONER_COST_WHEAT = 32
     const val ILLUSIONER_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND

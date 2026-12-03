@@ -28,7 +28,6 @@ object MineralReactorCapture {
     private const val REACH = MatchRules.MINERAL_REACTOR_CAPTURE_RANGE
     private const val REACH_SQR = REACH * REACH
     private const val STUCK_TICKS = 10 * MatchRules.TICKS_PER_SECOND
-    private const val WALK_SPEED = 1.0
     private const val DROP_REPATH_DISTANCE = 1.5
 
     private data class Job(
@@ -145,7 +144,7 @@ object MineralReactorCapture {
             job.nextPathAt = now + MonsterRules.REPATH_TICKS + (mob.id and 3)
             navigation.stop()
             val path = approachPath(mob, level, job.pos)
-            if (path != null && path.nodeCount >= 2) navigation.moveTo(path, WALK_SPEED)
+            if (path != null && path.nodeCount >= 2) navigation.moveTo(path, MatchRules.VILLAGER_WALK_SPEED)
         }
         return true
     }

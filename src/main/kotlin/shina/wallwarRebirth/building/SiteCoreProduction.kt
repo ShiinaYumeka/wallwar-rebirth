@@ -44,7 +44,7 @@ internal fun SiteCoreBlockEntity.insert(stack: ItemStack): ItemStack {
 
 internal fun SiteCoreBlockEntity.intervalOf(mineral: MineralOutput): Int? {
     if (buildingLevel < mineral.minLevel) return null
-    val boosted = (buildingId == Buildings.BASE.id || buildingId == Buildings.MINERAL_REACTOR.id) && !reinforce.isEmpty
+    val boosted = buildingId == Buildings.BASE.id && !reinforce.isEmpty
     val levelOneGem = buildingId == Buildings.BASE.id &&
         buildingLevel == 1 &&
         (mineral.item == Items.REDSTONE || mineral.item == Items.LAPIS_LAZULI)
@@ -53,7 +53,7 @@ internal fun SiteCoreBlockEntity.intervalOf(mineral: MineralOutput): Int? {
         levelOneGem -> MatchRules.BASE_LEVEL1_GEM_TICKS
         boosted -> MatchRules.BASE_BOOSTED_TICKS
         buildingId == Buildings.MINERAL_REACTOR.id && treasureReactor ->
-            minOf(mineral.baseTicks, MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)
+            MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS
         else -> mineral.baseTicks
     }
     return maxOf(MatchRules.MIN_PRODUCTION_TICKS, ticks)

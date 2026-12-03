@@ -17,8 +17,6 @@ object VillagerAi {
 
     private const val WANDER_HORIZONTAL = 10
     private const val WANDER_VERTICAL = 7
-    private const val WANDER_SPEED = 0.6
-    private const val WORK_SPEED = 1.0
 
     fun tick(mob: SummonedVillager, level: ServerLevel) {
         if (!mob.isAlive) return
@@ -62,7 +60,7 @@ object VillagerAi {
             mob.becomeFarmer()
             return
         }
-        pathTo(mob, level, Work.CALL, site.blockPos, WORK_SPEED, MatchRules.FARMLAND_CALL_RANGE)
+        pathTo(mob, level, Work.CALL, site.blockPos, MatchRules.FARMLAND_CALL_RANGE)
     }
 
     private fun tickFarmer(mob: SummonedVillager, level: ServerLevel) {
@@ -87,7 +85,7 @@ object VillagerAi {
                 mob.swing(InteractionHand.MAIN_HAND)
                 return
             }
-            pathTo(mob, level, Work.HARVEST, target.pos, WORK_SPEED, MatchRules.FARMER_WORK_RANGE)
+            pathTo(mob, level, Work.HARVEST, target.pos, MatchRules.FARMER_WORK_RANGE)
             return
         }
         if (mob.wheatCount() > 0) {
@@ -115,7 +113,7 @@ object VillagerAi {
             }
             return
         }
-        pathTo(mob, level, Work.DEPOSIT, site.blockPos, WORK_SPEED, MatchRules.FARMLAND_CALL_RANGE)
+        pathTo(mob, level, Work.DEPOSIT, site.blockPos, MatchRules.FARMLAND_CALL_RANGE)
     }
 
     private fun wanderNearFarm(mob: SummonedVillager, level: ServerLevel) {
@@ -127,22 +125,29 @@ object VillagerAi {
             return
         }
         if (mob.mind.distanceToCenter(site.blockPos) > MatchRules.FARMLAND_PRESENCE) {
-            pathTo(mob, level, Work.NEAR_FARM, site.blockPos, WANDER_SPEED, MatchRules.FARMLAND_PRESENCE)
+            pathTo(mob, level, Work.NEAR_FARM, site.blockPos, MatchRules.FARMLAND_PRESENCE)
             return
         }
         wander(mob)
     }
 
     private fun wander(mob: SummonedVillager) {
-        mob.workMovement.move(Work.WANDER, mob.position(), WANDER_SPEED, refreshDistance = Double.POSITIVE_INFINITY) {
+        mob.workMovement.move(Work.WANDER, mob.position(), MatchRules.VILLAGER_WALK_SPEED, refreshDistance = Double.POSITIVE_INFINITY) {
             val dest = DefaultRandomPos.getPos(mob, WANDER_HORIZONTAL, WANDER_VERTICAL) ?: return@move null
             mob.navigation.createPath(BlockPos.containing(dest), 0)
         }
     }
 
-    private fun pathTo(mob: SummonedVillager, level: ServerLevel, work: Work, pos: BlockPos, speed: Double, reach: Double) {
-        mob.workMovement.move(work to pos, Vec3.atCenterOf(pos), speed, accept = mob.workMovement::useful) {
-            StandingTargets.approach(level, mob, pos, reach)
+    private fun pathTo(mob: SummonedVillager, level: ServerLevel, work: Work, pos: BlockPos, reach: Double) {
+        val goal = Vec3.atCenterOf(pos)
+        mob.workMovement.move(
+            work to pos,
+            goal,
+            MatchRules.VILLAGER_WALK_SPEED,
+            accept = mob.workMovement::useful,
+            arrived = { mob.position().distanceToSqr(goal) <= reach * reach },
+        ) {
+            StandingTargets.approach(level, mob, pos, reach, mob.workMovement.rejectedTarget, partialFloor = true)
         }
     }
 

@@ -8,6 +8,7 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayerGameMode;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import shina.wallwarRebirth.building.BuildingMining;
 import shina.wallwarRebirth.building.SiteCoreBlockEntity;
 import shina.wallwarRebirth.match.Match;
+import shina.wallwarRebirth.server.MiningLockAccess;
 
 @SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(value = ServerPlayerGameMode.class, priority = 900)
@@ -71,10 +73,18 @@ public abstract class ServerPlayerGameModeMixin implements MiningLockAccess {
         int sequence,
         CallbackInfo ci
     ) {
-        if (action != ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK) return;
+        boolean usingItem = action == ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK && this.player.isUsingItem();
+        if (!usingItem && action != ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK) return;
         if (!this.player.isWithinBlockInteractionRange(pos, 1.0)) return;
         ServerLevel level = this.player.level();
         BlockState state = level.getBlockState(pos);
+        if (usingItem) {
+            if (!BuildingMining.holds(level, pos, state)) return;
+            stopBuildingMining();
+            BuildingMining.syncMiningView(this.player, pos, state);
+            ci.cancel();
+            return;
+        }
         // A late STOP for a destroyed building must not break the block it uncovered.
         if (!pos.equals(wallwar$lastBuildingPos) && !BuildingMining.holds(level, pos, state)) return;
         BuildingMining.syncMiningView(this.player, pos, state);
@@ -125,7 +135,7 @@ public abstract class ServerPlayerGameModeMixin implements MiningLockAccess {
         cir.setReturnValue(0f);
         if (!held || !wallwar$breakLocked || wallwar$minedCore != BuildingMining.resolve(level, pos, state) ||
             !this.isDestroyingBlock || !pos.equals(this.destroyPos) ||
-            Match.INSTANCE.frozen(level) || this.player.isSpectator() || !this.player.isAlive() ||
+            Match.INSTANCE.frozen(level) || this.player.isUsingItem() || this.player.isSpectator() || !this.player.isAlive() ||
             this.player.getAbilities().instabuild ||
             !this.player.isWithinBlockInteractionRange(pos, 1.0)) {
             this.isDestroyingBlock = false;
@@ -181,6 +191,19 @@ public abstract class ServerPlayerGameModeMixin implements MiningLockAccess {
     @Override
     public BlockPos miningPos() {
         return this.destroyPos;
+    }
+
+    @Inject(method = {"useItem", "useItemOn"}, at = @At("HEAD"))
+    private void wallwar$stopMiningOnUse(CallbackInfoReturnable<InteractionResult> cir) {
+        stopBuildingMining();
+    }
+
+    @Override
+    public void stopBuildingMining() {
+        if (!this.wallwar$breakLocked) return;
+        this.isDestroyingBlock = false;
+        wallwar$updateCracks(this.player.level(), this.destroyPos, -1);
+        wallwar$syncBreakLock();
     }
 
     @Unique

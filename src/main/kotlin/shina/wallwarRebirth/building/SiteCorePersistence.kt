@@ -178,7 +178,9 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
         // Old towers already had the module equipped, but their saved health did not include its bonus.
         health += MatchRules.TESLA_REINFORCE_TWO_HEALTH
     }
-    if (buildingId == Buildings.TESLA.id || buildingId == Buildings.QUAKE.id) {
+    if (buildingId == Buildings.TESLA.id || buildingId == Buildings.QUAKE.id ||
+        buildingId == Buildings.TOWER.id || buildingId == Buildings.MINERAL_REACTOR.id
+    ) {
         val definition = Buildings.byId(buildingId) ?: error("Unknown building $buildingId")
         health = health.coerceAtMost(maxHealth(definition))
     }

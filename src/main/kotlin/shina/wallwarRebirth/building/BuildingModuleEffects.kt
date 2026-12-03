@@ -10,8 +10,8 @@ object BuildingModuleEffects {
             ModuleSlot.DIFFUSION -> listOf("解锁移动终端的购买功能。")
         }
         Buildings.MINERAL_REACTOR.id -> when (slot) {
-            ModuleSlot.PRIMARY -> listOf("矿物生产间隔缩短至 5 秒")
-            ModuleSlot.SECONDARY -> listOf("每 5 秒回复 1 点生命")
+            ModuleSlot.PRIMARY -> listOf("生命上限和当前生命各 +${MatchRules.MINERAL_REACTOR_REINFORCE_HEALTH}")
+            ModuleSlot.SECONDARY -> listOf("每 ${MatchRules.secondsText(MatchRules.MINERAL_REACTOR_REGEN_TICKS)} 秒回复 1 点生命")
             ModuleSlot.DIFFUSION -> emptyList()
         }
         Buildings.WALL.id -> when (slot) {

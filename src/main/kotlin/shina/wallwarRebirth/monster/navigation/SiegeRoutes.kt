@@ -25,7 +25,7 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
         core.blockPos == site && !movement.isMoving() &&
             (movement.failures >= MAX_FAILURES || (detours >= MAX_DETOURS && !triedDetour && movement.failures > 0))
 
-    fun approach(level: ServerLevel, core: SiteCoreBlockEntity, reach: Double) {
+    fun approach(level: ServerLevel, core: SiteCoreBlockEntity, reach: Double, speed: Double) {
         if (site != core.blockPos) {
             site = core.blockPos
             bypass = null
@@ -39,7 +39,7 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
             closest = distance
             detours = 0
         }
-        movement.move(core.blockPos, goal, 1.0, accept = ::advances) {
+        movement.move(core.blockPos, goal, speed, accept = ::advances) {
             if (movement.blockedAt != null && !triedDetour) {
                 triedDetour = true
                 detours++

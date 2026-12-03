@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import shina.wallwarRebirth.rules.MatchRules
+import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -26,7 +27,7 @@ internal object ArenaOres {
 
     data class Corner(val oreX: Int, val oreZ: Int, val reactorX: Int, val reactorZ: Int)
 
-    /** Keep the default amount at 160 blocks and round to complete reflected two-layer columns. */
+    /** Scale the default amount for a 160-block map, preserving the split into two-layer piles. */
     fun scaledAmount(base: Int, size: Int): Int = (base * size / (MatchRules.MAP_SIZE * 4.0)).roundToInt() * 4
 
     fun corners(min: Int, max: Int, size: Int): List<Corner> {
@@ -81,6 +82,9 @@ internal object ArenaOres {
 
         private data class Deposit(val floor: BlockPos, val ore: Block, val stacked: Boolean)
         private data class Approach(val name: String, val red: Int, val blue: Int, val tolerance: Int)
+        private data class OrePile(val x: Int, val z: Int, val iron: Int, val copper: Int) {
+            val radius = radius(iron + copper)
+        }
 
         fun generate(corners: List<Corner>, reactors: List<BlockPos>): Boolean {
             protectBase(redBase)
@@ -89,14 +93,25 @@ internal object ArenaOres {
 
             val centerX = Math.floorDiv(divider, 2)
             val centerZ = divider - centerX
-            val centerIron = scaledAmount(MatchRules.CENTER_ORE_IRON, size)
-            val centerCopper = scaledAmount(MatchRules.CENTER_ORE_COPPER, size)
-            val entry = radius(centerIron + centerCopper) + 1
-            val west = (-1..2).map { surface.cell(centerX - entry, centerZ + it) }
-            val north = (-1..2).map { surface.cell(centerX + it, centerZ - entry) }
-            if (!approach("center-west", west, CENTER_DISTANCE_GAP) ||
-                !approach("center-north", north, CENTER_DISTANCE_GAP)
-            ) return fail("central approaches")
+            val offset = size / 10
+            val innerIron = scaledAmount(MatchRules.CENTER_ORE_IRON, size) / 2
+            val innerCopper = scaledAmount(MatchRules.CENTER_ORE_COPPER, size) / 2
+            val redInner = OrePile(centerX - offset, centerZ - offset, innerIron, innerCopper)
+            val blueInner = redInner.copy(x = divider - redInner.z, z = divider - redInner.x)
+            val cornerIron = scaledAmount(MatchRules.CORNER_ORE_IRON, size)
+            val cornerCopper = scaledAmount(MatchRules.CORNER_ORE_COPPER, size)
+            used.addAll(protected)
+            if (!landmark(redInner) || !landmark(blueInner)) return fail("inner ores")
+            for (corner in corners) {
+                if (!landmark(OrePile(corner.oreX, corner.oreZ, cornerIron, cornerCopper))) return fail("corner ores")
+            }
+            // Plan walking routes on the finished terrain so protected routes cannot cut through a pile.
+            if (!place(deposits)) return fail("deep ore blocks")
+            redPaths = surface.pathsFrom(redStart)
+            bluePaths = surface.pathsFrom(blueStart)
+
+            val (west, north) = entrances(redInner)
+            if (!approach("inner-mines", west + north, CENTER_DISTANCE_GAP)) return fail("inner mine approaches")
 
             for (core in reactors) {
                 val target = Vec3.atCenterOf(core)
@@ -116,13 +131,6 @@ internal object ArenaOres {
             }
 
             used.addAll(protected)
-            val cornerIron = scaledAmount(MatchRules.CORNER_ORE_IRON, size)
-            val cornerCopper = scaledAmount(MatchRules.CORNER_ORE_COPPER, size)
-            if (!landmark(centerX, centerZ, centerIron, centerCopper)) return fail("central ores")
-            for (corner in corners) {
-                if (!landmark(corner.oreX, corner.oreZ, cornerIron, cornerCopper)) return fail("corner ores")
-            }
-
             val redRear = rearCells(redBase, redPaths.distances, towardMin = true)
             val blueRear = rearCells(blueBase, bluePaths.distances, towardMin = false)
             val starterFrom = deposits.size
@@ -138,12 +146,12 @@ internal object ArenaOres {
             val scatter = ArrayList<Int>(reds.size)
             for (band in reds.indices) {
                 val quota = minOf(reds[band].size, blues[band].size) / (2 * MatchRules.SURFACE_ORE_EVERY)
-                val iron = veins(reds[band], blues[band], Blocks.IRON_ORE, quota, SCATTER_DISTANCE_GAP)
-                val copper = veins(reds[band], blues[band], Blocks.COPPER_ORE, quota, SCATTER_DISTANCE_GAP)
+                val iron = scatterVeins(reds[band], blues[band], Blocks.IRON_ORE, quota)
+                val copper = scatterVeins(reds[band], blues[band], Blocks.COPPER_ORE, quota)
                 scatter.add(iron + copper)
             }
 
-            if (!place()) return fail("ore blocks")
+            if (!place(deposits.subList(starterFrom, deposits.size))) return fail("surface ore blocks")
             val red = surface.pathsFrom(redStart).distances
             val blue = surface.pathsFrom(blueStart).distances
             if (approaches.any { red[it.red] < 0 || blue[it.blue] < 0 }) return fail("final walking routes")
@@ -161,8 +169,8 @@ internal object ArenaOres {
                 logger.warn("竞技场 {}（种子 {}）有争夺点的最短步行距离超出目标差值：{}", size, seed, distances)
             }
             logger.info(
-                "竞技场 {}（种子 {}）矿石：中央铁/铜 {}/{}，每座角矿 {}/{}，每队后方 16/16，近/中/远散矿 {}，后矿步行 {}，争夺点步行 {}",
-                size, seed, centerIron, centerCopper, cornerIron, cornerCopper, scatter, starterRoutes, distances,
+                "竞技场 {}（种子 {}）矿石：每座近中央矿铁/铜 {}/{}，每座角矿 {}/{}，每队后方 16/16，近/中/远散矿 {}，后矿步行 {}，争夺点步行 {}",
+                size, seed, innerIron, innerCopper, cornerIron, cornerCopper, scatter, starterRoutes, distances,
             )
             return true
         }
@@ -219,29 +227,59 @@ internal object ArenaOres {
             return true
         }
 
-        private fun landmark(x: Int, z: Int, iron: Int, copper: Int): Boolean {
-            val ores = (List(iron / 4) { Blocks.DEEPSLATE_IRON_ORE } +
-                List(copper / 4) { Blocks.DEEPSLATE_COPPER_ORE }).shuffled(random)
-            val reach = radius(iron + copper) + LANDMARK_SEARCH_MARGIN
-            val choices = ArrayList<Pair<Int, Double>>()
+        private fun entrances(pile: OrePile): Pair<List<Int>, List<Int>> {
+            val entry = pile.radius + 1
+            val west = (-1..2).map { surface.cell(pile.x - entry, pile.z + it) }
+            val north = (-1..2).map { surface.cell(pile.x + it, pile.z - entry) }
+            return west to north
+        }
+
+        private fun landmark(pile: OrePile): Boolean {
+            val ores = (List(pile.iron / 2) { Blocks.DEEPSLATE_IRON_ORE } +
+                List(pile.copper / 2) { Blocks.DEEPSLATE_COPPER_ORE }).shuffled(random)
+            val reach = pile.radius + LANDMARK_SEARCH_MARGIN
+            val choices = HashMap<Int, Double>()
             for (dx in -reach..reach) {
                 for (dz in -reach..reach) {
-                    if (!surface.inside(x + dx, z + dz) || x + dx + z + dz >= divider) continue
-                    val cell = surface.cell(x + dx, z + dz)
-                    val other = surface.opposite(cell)
-                    if (!available(cell) || !available(other)) continue
-                    if (redPaths.distances[cell] < 0 || bluePaths.distances[other] < 0) continue
-                    choices.add(cell to (dx * dx + dz * dz + random.nextDouble(8.0)))
+                    val x = pile.x + dx
+                    val z = pile.z + dz
+                    if (!surface.inside(x, z)) continue
+                    val cell = surface.cell(x, z)
+                    if (!available(cell) || (redPaths.distances[cell] < 0 && bluePaths.distances[cell] < 0)) continue
+                    choices[cell] = dx * dx + dz * dz + random.nextDouble(8.0)
                 }
             }
-            if (choices.size < ores.size) return false
-            choices.sortBy { it.second }
-            for ((index, ore) in ores.withIndex()) {
-                val cell = choices[index].first
-                deposit(cell, ore, stacked = true)
-                deposit(surface.opposite(cell), ore, stacked = true)
+            val checked = HashSet<Int>()
+            for (seed in choices.keys.sortedBy(choices::getValue)) {
+                if (seed in checked) continue
+                val columns = growLandmark(seed, choices, ores.size)
+                if (columns.size < ores.size) {
+                    checked.addAll(columns)
+                    continue
+                }
+                for ((index, cell) in columns.withIndex()) {
+                    deposit(cell, ores[index], stacked = true)
+                }
+                // Keep distinct piles separated even when their irregular edges extend farther than average.
+                for (cell in columns) surface.neighbors(cell) { used.add(it) }
+                return true
             }
-            return true
+            return false
+        }
+
+        private fun growLandmark(seed: Int, choices: Map<Int, Double>, limit: Int): List<Int> {
+            val frontier = PriorityQueue(compareBy<Int>(choices::getValue))
+            frontier.add(seed)
+            val seen = hashSetOf(seed)
+            val columns = ArrayList<Int>(limit)
+            while (frontier.isNotEmpty() && columns.size < limit) {
+                val cell = frontier.remove()
+                columns.add(cell)
+                surface.neighbors(cell) { next ->
+                    if (next in choices && surface.oreColumnsTouch(cell, next) && seen.add(next)) frontier.add(next)
+                }
+            }
+            return columns
         }
 
         private fun rearCells(base: BlockPos, distances: IntArray, towardMin: Boolean): List<Int> =
@@ -295,6 +333,31 @@ internal object ArenaOres {
             return placed
         }
 
+        private fun scatterVeins(reds: List<Int>, blues: List<Int>, ore: Block, quota: Int): Int {
+            if (quota <= 0) return 0
+            val blueCells = blues.toHashSet()
+            val redDistances = redPaths.distances
+            val blueDistances = bluePaths.distances
+            val mirrored = reds.filterTo(LinkedHashSet()) { cell ->
+                val other = surface.opposite(cell)
+                cell !in used && other !in used && other in blueCells &&
+                    abs(redDistances[cell] - blueDistances[other]) <= SCATTER_DISTANCE_GAP
+            }
+            var placed = 0
+            for (seed in mirrored.shuffled(random)) {
+                if (placed >= quota) break
+                if (seed in used) continue
+                val limit = minOf(random.nextInt(8, MatchRules.SURFACE_ORE_VEIN + 1), quota - placed)
+                val columns = grow(seed, mirrored, redDistances, limit)
+                for (cell in columns) {
+                    deposit(cell, ore)
+                    deposit(surface.opposite(cell), ore)
+                }
+                placed += columns.size
+            }
+            return placed + veins(reds, blues, ore, quota - placed, SCATTER_DISTANCE_GAP)
+        }
+
         private fun grow(start: Int, cells: Set<Int>, distances: IntArray, limit: Int): List<Int> {
             val frontier = arrayListOf(start)
             val seen = hashSetOf(start)
@@ -317,14 +380,14 @@ internal object ArenaOres {
             deposits.add(Deposit(surface.ground(cell), ore, stacked))
         }
 
-        private fun place(): Boolean {
-            for ((floor, ore, stacked) in deposits) {
+        private fun place(batch: List<Deposit>): Boolean {
+            for ((floor, ore, stacked) in batch) {
                 val state = ore.defaultBlockState()
                 if (!level.setBlock(floor, state, Block.UPDATE_NONE)) return false
                 if (stacked && !level.setBlock(floor.above(), state, Block.UPDATE_NONE)) return false
                 if (stacked) surface.refresh(surface.cell(floor.x, floor.z))
             }
-            return deposits.all { (floor, ore, stacked) ->
+            return batch.all { (floor, ore, stacked) ->
                 level.getBlockState(floor).`is`(ore) && (!stacked || level.getBlockState(floor.above()).`is`(ore))
             }
         }

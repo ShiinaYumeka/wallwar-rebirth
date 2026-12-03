@@ -44,6 +44,7 @@ object SummonedGear {
 
     fun apply(mob: Mob, unit: SummonedUnit) {
         val definition = Monsters.byId(unit.kindId) ?: return
+        definition.knockbackResistance?.let { mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE)?.baseValue = it }
         val server = (mob.level() as? ServerLevel)?.server
         val scoreTeam = if (unit.summonedTeam.isEmpty() || server == null) {
             null

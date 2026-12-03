@@ -10,6 +10,9 @@ import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.ai.goal.AvoidEntityGoal
+import net.minecraft.world.entity.monster.creaking.Creaking
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.entity.projectile.EvokerFangs
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
@@ -43,8 +46,11 @@ class SummonedEvoker(type: EntityType<out SummonedEvoker>, level: Level) :
         super.registerGoals()
         targetSelector.removeAllGoals { true }
         goalSelector.removeAllGoals { goal ->
-            goal is EvokerSummonSpellGoal || goal.javaClass.simpleName == "EvokerAttackSpellGoal"
+            goal is AvoidEntityGoal<*> || goal is EvokerSummonSpellGoal || goal.javaClass.simpleName == "EvokerAttackSpellGoal"
         }
+        val speed = MatchRules.EVOKER_RETREAT_SPEED
+        goalSelector.addGoal(2, AvoidEntityGoal(this, Player::class.java, 8f, speed, speed))
+        goalSelector.addGoal(3, AvoidEntityGoal(this, Creaking::class.java, 8f, speed, speed))
     }
 
     override fun canJoinRaid(): Boolean = false

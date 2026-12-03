@@ -92,7 +92,9 @@ object GameCopy {
         "mineral_reactor" to listOf(
             "开局位于两侧角矿，固定 3 级",
             "点击占领，派无职业村民前往接管",
-            "产出与 3 级基地相同，存入团队仓库",
+            "矿物种类与 3 级基地相同，存入团队仓库",
+            "基础生产间隔 ${MatchRules.secondsText(MatchRules.MINERAL_REACTOR_PRODUCTION_TICKS)} 秒",
+            "宝藏先生占领后，基础间隔改为 ${MatchRules.secondsText(MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)} 秒",
             "可被夺取，摧毁后本局消失",
         ),
         "wonder" to listOf(
@@ -120,9 +122,11 @@ object GameCopy {
         ),
         "husk" to listOf(
             "只攻击敌方建筑，移动速度降低 25%",
+            "击退抗性 ${(MatchRules.HUSK_KNOCKBACK_RESISTANCE * 100).toInt()}%",
         ),
         "armored_husk" to listOf(
             "只攻击敌方建筑，移动速度降低 25%",
+            "击退抗性 ${(MatchRules.ARMORED_HUSK_KNOCKBACK_RESISTANCE * 100).toInt()}%",
             "需要晶核工坊，阵亡时装备不掉落",
         ),
         "death_knight" to listOf(

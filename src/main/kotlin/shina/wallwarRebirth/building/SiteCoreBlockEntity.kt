@@ -254,7 +254,11 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
 
     fun maxHealth(definition: BuildingDefinition): Int {
         val lordBonus = if (lordFortified) MatchRules.LORD_TOWER_HEALTH_BONUS else 0
-        val moduleBonus = if (definition.id == Buildings.TESLA.id && !reinforceTwo.isEmpty) MatchRules.TESLA_REINFORCE_TWO_HEALTH else 0
+        val moduleBonus = when {
+            definition.id == Buildings.TESLA.id && !reinforceTwo.isEmpty -> MatchRules.TESLA_REINFORCE_TWO_HEALTH
+            definition.id == Buildings.MINERAL_REACTOR.id && !reinforce.isEmpty -> MatchRules.MINERAL_REACTOR_REINFORCE_HEALTH
+            else -> 0
+        }
         return definition.maxHealth(buildingLevel) + lordBonus + moduleBonus
     }
 

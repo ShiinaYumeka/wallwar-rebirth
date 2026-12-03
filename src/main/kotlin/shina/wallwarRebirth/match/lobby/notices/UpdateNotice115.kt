@@ -9,6 +9,39 @@ internal val updateNotice115 = UpdateNotice(
     icon = Items.SPYGLASS,
     entries = listOf(
         UpdateEntry(
+            Items.EXPERIENCE_BOTTLE,
+            "建筑界面",
+            listOf(
+                "在建筑主界面直接升级和装配模块。",
+                "经验瓶的数量显示当前等级。",
+                "强化模块、强化模块2、扩散模块依次排列。",
+                "未装配的模块槽显示玻璃板。",
+                "传送尖塔和晶核制导炮统一用标靶启动。",
+            ),
+        ),
+        UpdateEntry(
+            Items.CRAFTER,
+            "兵营与掠夺者哨塔",
+            listOf(
+                "左侧为9格材料存储，右侧预留15个生产选项位。",
+                "旧存档多出的材料格仍可取出，取空后隐藏。",
+                "兵营的核心图标改为合成器。",
+                "缺少己方晶核工坊时，需要工坊的唤灵显示为屏障，无法选择。",
+                "兵营或哨塔等级不足时，对应唤灵同样显示为屏障。",
+            ),
+        ),
+        UpdateEntry(
+            Items.BEACON,
+            "基地与矿物反应堆",
+            listOf(
+                "基地总览移到页签最右侧。",
+                "矿物图标的数量显示距离下次生产的秒数。",
+                "反应堆基础生产间隔改为10秒。",
+                "宝藏先生占领后，基础间隔为9秒。",
+                "装配强化模块后，生产间隔仍为5秒。",
+            ),
+        ),
+        UpdateEntry(
             Items.IRON_PICKAXE,
             "建筑挖掘",
             listOf(
@@ -46,6 +79,8 @@ internal val updateNotice115 = UpdateNotice(
                 "持锄右键友方农民可交付锄头。",
                 "农民徒手每株3秒，锄头越强，额外加成越小。",
                 "农民手持时运锄头可增加小麦产量。",
+                "农民会利用耕地和下半砖作为站位。",
+                "够不到小麦时会尝试换位置或改收别株。",
             ),
         ),
         UpdateEntry(
@@ -70,9 +105,26 @@ internal val updateNotice115 = UpdateNotice(
             ),
         ),
         UpdateEntry(
+            Items.HUSK_SPAWN_EGG,
+            "尸壳与重甲尸壳",
+            listOf("尸壳获得50%击退抗性，重甲尸壳获得100%击退抗性。"),
+        ),
+        UpdateEntry(
+            Items.DIAMOND_HELMET,
+            "冠军",
+            listOf(
+                "穿齐钻石护甲触发被动时，头盔获得绑定诅咒。",
+                "即使卸下其他护甲，这顶头盔仍会在死亡时消失。",
+            ),
+        ),
+        UpdateEntry(
             Items.BOW,
             "唤灵·幻术师",
-            listOf("改为3级唤灵，基础生产间隔30秒。每次生产消耗红石×4、小麦×32。"),
+            listOf(
+                "改为3级唤灵，基础生产间隔30秒。",
+                "每次生产消耗红石×4和小麦×32。",
+                "出征、跟随和固守按原版闲逛速度移动。",
+            ),
         ),
         UpdateEntry(
             Items.RAVAGER_SPAWN_EGG,
@@ -89,7 +141,13 @@ internal val updateNotice115 = UpdateNotice(
             listOf(
                 "每次生产消耗红石×9、小麦×48。基础生产间隔60秒。",
                 "每30秒召唤1只恼鬼，最多同时有3只。",
+                "撤退使用原版的慢速倍率0.6。",
             ),
+        ),
+        UpdateEntry(
+            Items.VILLAGER_SPAWN_EGG,
+            "唤灵·村民",
+            listOf("闲逛、跟随、农田工作及前往占领反应堆按原版村民的步行倍率0.5移动。"),
         ),
         UpdateEntry(
             Items.COMPASS,
@@ -124,6 +182,11 @@ internal val updateNotice115 = UpdateNotice(
                 "塔柱和玻璃板按实际外形碰撞，修复卡脚。",
                 "强化II改为生命上限和当前生命各增加10点。",
             ),
+        ),
+        UpdateEntry(
+            Items.COMMAND_BLOCK,
+            "服务端启动",
+            listOf("修复正式服加载建筑挖掘功能时报错而无法启动的问题。"),
         ),
     ),
 )

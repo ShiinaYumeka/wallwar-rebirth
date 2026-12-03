@@ -111,6 +111,7 @@ object Monsters {
         undead = true,
         buildingsOnly = true,
         movementSpeedScale = MatchRules.HUSK_SPEED_SCALE,
+        knockbackResistance = MatchRules.HUSK_KNOCKBACK_RESISTANCE,
     )
 
     val ARMORED_HUSK = MonsterDefinition(
@@ -134,6 +135,7 @@ object Monsters {
         sword = true,
         requiresWorkshop = true,
         movementSpeedScale = MatchRules.HUSK_SPEED_SCALE,
+        knockbackResistance = MatchRules.ARMORED_HUSK_KNOCKBACK_RESISTANCE,
     )
 
     val DEATH_KNIGHT = MonsterDefinition(

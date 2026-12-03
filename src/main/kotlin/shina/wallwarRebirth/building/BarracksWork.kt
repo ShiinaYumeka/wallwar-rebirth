@@ -44,6 +44,9 @@ private fun producerOf(site: SiteCoreBlockEntity): Producer? = when (site.buildi
 }
 
 object BarracksWork {
+    internal fun workshopLocked(site: SiteCoreBlockEntity, monster: MonsterDefinition): Boolean =
+        monster.requiresWorkshop && (site.level as? ServerLevel)?.let { SiteCores.hasLiveWorkshop(it, site.team) } != true
+
     fun productionTicks(site: SiteCoreBlockEntity, definition: MonsterDefinition): Int {
         val base = if (enhances(site, definition)) MatchRules.EDGAR_ZOMBIE_PRODUCTION_TICKS else definition.baseProductionTicks
         val interval = definition.productionTicks(site.buildingLevel, base)
@@ -78,7 +81,7 @@ object BarracksWork {
     private fun produce(site: SiteCoreBlockEntity, level: ServerLevel, definition: MonsterDefinition) {
         if (!definition.productionReady) return
         if (site.buildingLevel < definition.rank) return
-        if (definition.requiresWorkshop && !SiteCores.hasLiveWorkshop(level, site.team)) return
+        if (workshopLocked(site, definition)) return
         val costs = definition.cost.map { ItemAmount(it.item, it.count, it.name) }
         val warehouse = TeamWarehouses.of(site.team)
         if (!InventoryCosts.hasAll(site.barracksMaterials, warehouse, costs)) return
