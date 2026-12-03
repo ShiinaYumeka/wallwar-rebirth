@@ -316,8 +316,11 @@ object TutorialDirector {
     }
 
     fun clampBuildingDamage(session: TutorialSession, site: SiteCoreBlockEntity, incoming: Int): Int {
-        // Enemy base invulnerable until Step 10.
-        if (site.buildingId == Buildings.BASE.id && site.team == session.blueTeam && session.step.enemyBaseProtected) {
+        // Enemy base and its perimeter defenses are invulnerable until Step 10
+        // (excluding Step 9's enemy barracks/tesla outpost).
+        if (site.team == session.blueTeam && session.step.enemyBaseProtected &&
+            site.blockPos != session.enemyBarracksPos && site.blockPos != session.enemyTeslaPos
+        ) {
             return 0
         }
         // Own base protected during Steps 1-9.
@@ -708,10 +711,25 @@ object TutorialDirector {
         for (id in session.enemyMinerIds) level.getEntity(id)?.discard()
         session.enemyMinerIds.clear()
 
-        // Unlock enemy base and tune HP to 60 for a crisp finale.
+        // Clear any stray allied summons lingering near the enemy base before Step 10 unlocks.
+        val enemyArea = net.minecraft.world.phys.AABB(
+            (session.blueBasePos.x - 20).toDouble(),
+            level.minY.toDouble(),
+            (session.blueBasePos.z - 20).toDouble(),
+            (session.blueBasePos.x + 20).toDouble(),
+            level.maxY.toDouble(),
+            (session.blueBasePos.z + 20).toDouble(),
+        )
+        for (entity in level.getEntities(null as net.minecraft.world.entity.Entity?, enemyArea) {
+            it is shina.wallwarRebirth.monster.SummonedUnit && it.summonedTeam == session.redTeam
+        }) {
+            entity.discard()
+        }
+
+        // Unlock enemy base and tune HP to 80 for a crisp yet satisfying finale.
         val blueBase = SiteCores.find(level, session.blueBasePos)
-        if (blueBase != null && blueBase.health > 60) {
-            blueBase.health = 60
+        if (blueBase != null && blueBase.health > 80) {
+            blueBase.health = 80
             blueBase.setChanged()
         }
 
@@ -726,8 +744,8 @@ object TutorialDirector {
             MatchRoster.teleport(player, level, spawn.x + 0.5, spawn.y.toDouble(), spawn.z + 0.5, yaw)
         }
 
-        session.broadcastTitle(server, "引导完成 · 总攻时刻！", "红石爆仓啦！多建兵营爆兵，摧毁敌方基地！", ChatFormatting.RED)
-        session.broadcastMessage(server, "主基地和矿物反应堆已经为你囤积了大量红石，单座兵营根本消费不完！", ChatFormatting.YELLOW)
+        session.broadcastTitle(server, "引导完成 · 总攻时刻！", "红石爆仓啦！多建兵营爆兵，突破敌方防线！", ChatFormatting.RED)
+        session.broadcastMessage(server, "主基地和矿物反应堆已经为你囤积了大量红石，东北方的敌方基地建有城墙与弩架防线，单座兵营根本打不穿！", ChatFormatting.YELLOW)
         session.broadcastMessage(server, "现在完全自由发挥：多买几座兵营同时出兵，或者升级兵营出苦力怕/僵尸战士，也可以亲自冲锋拆掉东北方的敌方基地核心获胜！", ChatFormatting.WHITE)
     }
 

@@ -47,6 +47,8 @@ object TutorialMap {
     val ENEMY_TESLA_OFFSET = BlockPos(24, SURFACE_Y, -14)
     val ENEMY_MINER_1_OFFSET = BlockPos(15, SURFACE_Y, -13)
     val ENEMY_MINER_2_OFFSET = BlockPos(21, SURFACE_Y, -22)
+    val ENEMY_DEF_WALL_WEST_OFFSET = BlockPos(27, SURFACE_Y, -36)
+    val ENEMY_DEF_WALL_SOUTH_OFFSET = BlockPos(36, SURFACE_Y, -27)
 
     fun boundsFor(slotIndex: Int): SlotBounds {
         val originX = slotIndex * SLOT_STRIDE
@@ -124,6 +126,18 @@ object TutorialMap {
         val bluePos = at(session.originX, BLUE_BASE_OFFSET)
         session.redBasePos = installBase(level, redPos, session.redTeam, Direction.EAST)
         session.blueBasePos = installBase(level, bluePos, session.blueTeam, Direction.WEST)
+
+        // Basic enemy perimeter defense around Blue Base (2 walls + 4 Lv1 crossbow towers on top).
+        // Keeps single-barracks trickle zombies from piling up during Steps 2-9 while staying out of Step 9's 16-block range.
+        val enemyWallWest = placeBuildingForced(level, at(session.originX, ENEMY_DEF_WALL_WEST_OFFSET), Buildings.WALL, session.blueTeam, Direction.WEST, 1)
+        val westTopY = enemyWallWest?.partPositions?.maxOfOrNull { it.y } ?: (SURFACE_Y + 5)
+        placeBuildingForced(level, at(session.originX, 27, westTopY + 1, -35), Buildings.TOWER, session.blueTeam, Direction.WEST, 1)
+        placeBuildingForced(level, at(session.originX, 27, westTopY + 1, -38), Buildings.TOWER, session.blueTeam, Direction.WEST, 1)
+
+        val enemyWallSouth = placeBuildingForced(level, at(session.originX, ENEMY_DEF_WALL_SOUTH_OFFSET), Buildings.WALL, session.blueTeam, Direction.SOUTH, 1)
+        val southTopY = enemyWallSouth?.partPositions?.maxOfOrNull { it.y } ?: (SURFACE_Y + 5)
+        placeBuildingForced(level, at(session.originX, 35, southTopY + 1, -27), Buildings.TOWER, session.blueTeam, Direction.SOUTH, 1)
+        placeBuildingForced(level, at(session.originX, 38, southTopY + 1, -27), Buildings.TOWER, session.blueTeam, Direction.SOUTH, 1)
 
         // Enemy-owned side Mineral Reactor.
         val reactorPos = at(session.originX, REACTOR_OFFSET)
