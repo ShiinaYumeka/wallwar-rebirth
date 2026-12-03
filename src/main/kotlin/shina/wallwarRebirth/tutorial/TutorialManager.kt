@@ -421,7 +421,7 @@ object TutorialManager {
         val gy = gate.y.toDouble()
         val gz = gate.z + 0.5
         val showParticles = server.tickCount % 6 == 0
-        for (player in overworld.players()) {
+        for (player in overworld.players().toList()) {
             if (player.isSpectator || inTutorial(player)) continue
             val dist = hypot(player.x - gx, player.z - gz)
             if (showParticles && dist <= 28.0) {
