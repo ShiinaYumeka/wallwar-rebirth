@@ -15,12 +15,23 @@ internal val updateNotice116 = UpdateNotice(
                 "基础生命上限降至30点。",
                 "强化模块改为生命上限和当前生命各增加10点。",
                 "强化模块2每10秒回复1点生命。",
+                "占领后不会扩大己方建筑放置范围。",
             ),
+        ),
+        UpdateEntry(
+            Items.FURNACE,
+            "晶化反应炉",
+            listOf("每队限一座。"),
+        ),
+        UpdateEntry(
+            Items.WHEAT,
+            "农户",
+            listOf("「催熟」立即推进5个生长阶段。"),
         ),
         UpdateEntry(
             Items.SKELETON_SPAWN_EGG,
             "唤灵·骷髅",
-            listOf("基础生产间隔从30秒缩短至25秒。"),
+            listOf("箭矢初速提高50%。"),
         ),
         UpdateEntry(
             Items.CROSSBOW,

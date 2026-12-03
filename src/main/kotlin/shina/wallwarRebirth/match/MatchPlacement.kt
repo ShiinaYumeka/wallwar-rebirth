@@ -56,6 +56,7 @@ object MatchPlacement {
         val range = MatchRules.BUILDING_PLACE_NEAR
         for (core in SiteCores.all()) {
             if (core.level !== level || core.isRemoved || core.buildingId.isEmpty()) continue
+            if (core.buildingId == Buildings.MINERAL_REACTOR.id) continue
             if (core.health <= 0 || core.team != team) continue
             if (within(origin, core.blockPos, range)) return true
             for (part in core.partPositions) {

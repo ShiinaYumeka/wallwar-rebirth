@@ -118,7 +118,7 @@ class BuildingPanelGui(
         }
         if (definition.upgrades.isNotEmpty()) setSlot(UPGRADE_SLOT, upgradeButton(viewer, site, definition, ::paintButtons))
         if (definition.acceptsModules) paintModules()
-        if (definition.teamUnique) {
+        if (SuperWeapons.isSuperWeapon(definition.id)) {
             setSlot(ACTION_SLOT, GuiElement(superWeaponIcon()) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
                 useSuperWeapon()

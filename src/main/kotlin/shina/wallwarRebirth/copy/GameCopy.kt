@@ -59,6 +59,7 @@ object GameCopy {
             "基地基础出钻概率由 10% 提至 12%",
         ),
         "crystal_furnace" to listOf(
+            "每队限 1 座",
             "每批消耗铜锭、铁锭合计 8 个",
             "优先各取 4 个，不足时用另一种补齐",
             "20 秒后产出红石和青金石各 4 个",
@@ -92,6 +93,7 @@ object GameCopy {
         "mineral_reactor" to listOf(
             "开局位于两侧角矿，固定 3 级",
             "点击占领，派无职业村民前往接管",
+            "占领后也不会扩大己方建筑放置范围",
             "矿物种类与 3 级基地相同，存入团队仓库",
             "基础生产间隔 ${MatchRules.secondsText(MatchRules.MINERAL_REACTOR_PRODUCTION_TICKS)} 秒",
             "宝藏先生占领后，基础间隔改为 ${MatchRules.secondsText(MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)} 秒",
@@ -108,6 +110,7 @@ object GameCopy {
         ),
         "skeleton" to listOf(
             "远程亡灵，弓射程 15 格",
+            "箭矢初速 +50%",
         ),
         "spider" to listOf(
             "近战唤灵，无视城墙",

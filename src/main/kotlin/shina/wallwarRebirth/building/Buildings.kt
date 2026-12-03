@@ -285,6 +285,7 @@ object Buildings {
         ),
         coverBelowLayers = 3,
         requiresWorkshop = true,
+        teamUnique = true,
         realWorldParts = true,
     )
 

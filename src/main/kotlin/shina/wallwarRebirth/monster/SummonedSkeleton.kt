@@ -35,7 +35,7 @@ class SummonedSkeleton(type: EntityType<out SummonedSkeleton>, level: Level) :
 
     override fun performRangedAttack(target: LivingEntity, power: Float) {
         val world = level() as? ServerLevel ?: return
-        mind.shoot(world, target)
+        mind.shoot(world, target, speedMultiplier = 1.5f)
     }
 
     override fun startFreezeConversion(time: Int) {}

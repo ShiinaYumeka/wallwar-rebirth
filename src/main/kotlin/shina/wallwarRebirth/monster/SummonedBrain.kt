@@ -908,7 +908,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     internal fun canMovePillagerForCombat(): Boolean = !escape.acted
 
-    fun shoot(level: ServerLevel, target: LivingEntity): Boolean {
+    fun shoot(level: ServerLevel, target: LivingEntity, speedMultiplier: Float = 1f): Boolean {
         if (!canKeepFocus(target)) return false
         val arrow = SummonArrow(ModMonsters.SUMMON_ARROW, level)
         arrow.attackDamage = stats.playerAttack.toFloat()
@@ -921,7 +921,9 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val horizontal = sqrt(dx * dx + dz * dz)
         val dy = target.getY(0.333) - start.y
         val spread = (14 - level.difficulty.id * 4).coerceAtLeast(0).toFloat()
-        arrow.shoot(dx, dy + horizontal * 0.2, dz, MonsterRules.SKELETON_BOW_SPEED, spread)
+        // Faster arrows spend less time falling before they reach the target.
+        val dropCompensation = horizontal * 0.2 / (speedMultiplier * speedMultiplier)
+        arrow.shoot(dx, dy + dropCompensation, dz, MonsterRules.SKELETON_BOW_SPEED * speedMultiplier, spread)
         if (!level.addFreshEntity(arrow)) return false
         val pitch = 1f / (mob.random.nextFloat() * 0.4f + 0.8f)
         val sound = if (stats.usesCrossbow) SoundEvents.CROSSBOW_SHOOT else SoundEvents.SKELETON_SHOOT

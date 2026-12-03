@@ -119,7 +119,7 @@ object Classes {
             { ModItems.SKILL_FARMER },
             Items.WHEAT,
             "手动收割基础掉落 2 颗小麦种子\n时运可增加种子掉落",
-            "催熟：右键农田核心，推进 4 个生长阶段\n冷却 60 秒",
+            "催熟：右键农田核心，推进 ${MatchRules.FARMER_GROWTH_STAGES} 个生长阶段\n冷却 60 秒",
         ),
         Spec(
             CARPENTER,

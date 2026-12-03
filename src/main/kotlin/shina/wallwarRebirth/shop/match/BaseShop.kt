@@ -495,7 +495,7 @@ private class BuildingOffer(
             return "需要本队已放下且仍存在的晶核工坊"
         }
         if (definition.teamUnique && SuperWeapons.teamOwns(world, team, definition.id)) {
-            return "本队已有一座该种超级武器"
+            return "本队已有一座${definition.displayName}"
         }
         if (definition.id == Buildings.BARRACKS.id) {
             val member = Match.member(player.uuid)
