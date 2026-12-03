@@ -9,6 +9,9 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.LeavesBlock
+import net.minecraft.world.level.block.RotatedPillarBlock
+import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.AABB
 import shina.wallwarRebirth.building.BuildingCombat
 import shina.wallwarRebirth.building.BuildingDefinition
@@ -21,14 +24,23 @@ import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.building.rememberCovered
 import shina.wallwarRebirth.rules.MatchRules
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 object TutorialMap {
     const val SLOT_STRIDE = 512
     const val HALF_SIZE = 50
     const val GROUND_Y = 64
     const val SURFACE_Y = 65
+    private const val MIN_TERRAIN_Y = 63
+    private const val MAX_TERRAIN_Y = 72
+    private const val BEDROCK_FLOOR_Y = 55
+    private const val CLEAR_CEILING_Y = 98
 
-    // Relative offsets inside each 100x100 slot centered at (originX, 64, 0).
+    // Horizontal (dx, dz) offsets inside each 100x100 slot centered at (originX, 0).
+    // Y values in these constants are placeholders; always resolve real surface Y via at()/surfacePos().
     val RED_BASE_OFFSET = BlockPos(-34, SURFACE_Y, 34)
     val BLUE_BASE_OFFSET = BlockPos(34, SURFACE_Y, -34)
     val RED_SPAWN_OFFSET = BlockPos(-28, SURFACE_Y, 28)
@@ -50,6 +62,126 @@ object TutorialMap {
     val ENEMY_DEF_WALL_WEST_OFFSET = BlockPos(27, SURFACE_Y, -36)
     val ENEMY_DEF_WALL_SOUTH_OFFSET = BlockPos(36, SURFACE_Y, -27)
 
+    private val SPAN = HALF_SIZE * 2 + 1
+    private val terrainData: Pair<IntArray, BooleanArray> by lazy { computeTerrainGrid() }
+    private val heightGrid: IntArray get() = terrainData.first
+    private val padMask: BooleanArray get() = terrainData.second
+
+    private fun gridIndex(dx: Int, dz: Int): Int {
+        val cx = dx.coerceIn(-HALF_SIZE, HALF_SIZE) + HALF_SIZE
+        val cz = dz.coerceIn(-HALF_SIZE, HALF_SIZE) + HALF_SIZE
+        return cx * SPAN + cz
+    }
+
+    private fun computeTerrainGrid(): Pair<IntArray, BooleanArray> {
+        val grid = IntArray(SPAN * SPAN)
+        val locked = BooleanArray(SPAN * SPAN)
+
+        // Rolling multi-octave plains hills matching MatchWorld's feel (~Y 63..71).
+        for (dx in -HALF_SIZE..HALF_SIZE) {
+            for (dz in -HALF_SIZE..HALF_SIZE) {
+                val raw = 66.5 +
+                    2.6 * sin(dx * 0.085 + 0.4) * cos(dz * 0.075 - 0.3) +
+                    1.8 * cos((dx - dz) * 0.065 + 0.8) +
+                    1.2 * sin((dx + dz) * 0.11 - 0.5)
+                grid[gridIndex(dx, dz)] = raw.roundToInt().coerceIn(MIN_TERRAIN_Y, MAX_TERRAIN_Y)
+            }
+        }
+
+        fun stampPad(minDx: Int, maxDx: Int, minDz: Int, maxDz: Int, height: Int) {
+            val clamped = height.coerceIn(MIN_TERRAIN_Y, MAX_TERRAIN_Y)
+            for (dx in minDx..maxDx) {
+                for (dz in minDz..maxDz) {
+                    val idx = gridIndex(dx, dz)
+                    grid[idx] = clamped
+                    locked[idx] = true
+                }
+            }
+        }
+
+        fun stampRadius(cx: Int, cz: Int, radius: Int, height: Int = grid[gridIndex(cx, cz)]) {
+            stampPad(cx - radius, cx + radius, cz - radius, cz + radius, height)
+        }
+
+        // Level pads for key landmarks (identical in spirit to MatchWorld.platform).
+        val redBaseY = grid[gridIndex(RED_BASE_OFFSET.x, RED_BASE_OFFSET.z)]
+        stampRadius(RED_BASE_OFFSET.x, RED_BASE_OFFSET.z, 4, redBaseY)
+
+        val blueBaseY = grid[gridIndex(BLUE_BASE_OFFSET.x, BLUE_BASE_OFFSET.z)]
+        stampRadius(BLUE_BASE_OFFSET.x, BLUE_BASE_OFFSET.z, 4, blueBaseY)
+        // Enemy perimeter walls sit on the same hilltop elevation as the Blue Base.
+        stampPad(26, 28, -40, -32, blueBaseY)
+        stampPad(32, 40, -28, -26, blueBaseY)
+
+        // Mineral Reactor & corner ore pile.
+        stampRadius(REACTOR_OFFSET.x, REACTOR_OFFSET.z, 3)
+        val oreY = grid[gridIndex(ORE_ORIGIN_OFFSET.x + 3, ORE_ORIGIN_OFFSET.z + 1)]
+        stampPad(ORE_ORIGIN_OFFSET.x, ORE_ORIGIN_OFFSET.x + 7, ORE_ORIGIN_OFFSET.z, ORE_ORIGIN_OFFSET.z + 3, oreY)
+
+        // Step 7 Wall A + ground-level bad cannon directly behind it (must share level ground so shell hits wall).
+        val wallAY = grid[gridIndex(WALL_A_OFFSET.x, WALL_A_OFFSET.z)]
+        stampPad(WALL_A_OFFSET.x - 3, WALL_A_OFFSET.x + 2, WALL_A_OFFSET.z - 5, WALL_A_OFFSET.z + 5, wallAY)
+
+        // Step 8 Wall B + Tesla + Raider approach lane.
+        val wallBY = grid[gridIndex(WALL_B_OFFSET.x, WALL_B_OFFSET.z)]
+        stampPad(WALL_B_OFFSET.x - 5, WALL_B_OFFSET.x + 5, WALL_B_OFFSET.z - 5, WALL_B_OFFSET.z + 5, wallBY)
+
+        // Step 9 Enemy Outpost (Barracks + Tesla + 2 Miner Zombies).
+        val outpostY = grid[gridIndex(ENEMY_BARRACKS_OFFSET.x, ENEMY_BARRACKS_OFFSET.z)]
+        stampPad(14, 25, -22, -12, outpostY)
+
+        // Relax all non-pad cells so every single adjacent tile has max slope <= 1 block (just like MatchWorld.ease).
+        var changed = true
+        var guard = 0
+        while (changed && guard < 36) {
+            changed = false
+            guard++
+            for (ix in 0 until SPAN) {
+                for (iz in 0 until SPAN) {
+                    val idx = ix * SPAN + iz
+                    if (locked[idx]) continue
+                    var lo = MIN_TERRAIN_Y
+                    var hi = MAX_TERRAIN_Y
+                    if (ix > 0) {
+                        val n = grid[(ix - 1) * SPAN + iz]
+                        lo = maxOf(lo, n - 1)
+                        hi = minOf(hi, n + 1)
+                    }
+                    if (ix + 1 < SPAN) {
+                        val n = grid[(ix + 1) * SPAN + iz]
+                        lo = maxOf(lo, n - 1)
+                        hi = minOf(hi, n + 1)
+                    }
+                    if (iz > 0) {
+                        val n = grid[ix * SPAN + (iz - 1)]
+                        lo = maxOf(lo, n - 1)
+                        hi = minOf(hi, n + 1)
+                    }
+                    if (iz + 1 < SPAN) {
+                        val n = grid[ix * SPAN + (iz + 1)]
+                        lo = maxOf(lo, n - 1)
+                        hi = minOf(hi, n + 1)
+                    }
+                    val next = if (lo <= hi) grid[idx].coerceIn(lo, hi) else (lo + hi) / 2
+                    if (next != grid[idx]) {
+                        grid[idx] = next
+                        changed = true
+                    }
+                }
+            }
+        }
+        return grid to locked
+    }
+
+    fun groundY(dx: Int, dz: Int): Int = heightGrid[gridIndex(dx, dz)]
+
+    fun surfaceY(dx: Int, dz: Int): Int = groundY(dx, dz) + 1
+
+    fun surfacePos(originX: Int, dx: Int, dz: Int): BlockPos = BlockPos(originX + dx, surfaceY(dx, dz), dz)
+
+    fun vantagePos(originX: Int): BlockPos =
+        BlockPos(originX + WALL_A_VANTAGE_OFFSET.x, surfaceY(WALL_A_VANTAGE_OFFSET.x, WALL_A_VANTAGE_OFFSET.z) + 3, WALL_A_VANTAGE_OFFSET.z)
+
     fun boundsFor(slotIndex: Int): SlotBounds {
         val originX = slotIndex * SLOT_STRIDE
         return SlotBounds(
@@ -64,12 +196,13 @@ object TutorialMap {
 
     fun at(originX: Int, dx: Int, y: Int, dz: Int): BlockPos = BlockPos(originX + dx, y, dz)
 
-    fun at(originX: Int, offset: BlockPos): BlockPos = BlockPos(originX + offset.x, offset.y, offset.z)
+    fun at(originX: Int, offset: BlockPos): BlockPos =
+        BlockPos(originX + offset.x, surfaceY(offset.x, offset.z), offset.z)
 
     fun skyHeight(level: ServerLevel): Double {
         val factor = MatchRules.SUPER_WEAPON_AIM_HEIGHT_FACTOR
-        val height = GROUND_Y + (level.maxY - 2 - GROUND_Y) * factor
-        return height.coerceIn((GROUND_Y + 36).toDouble(), (level.maxY - 8).toDouble())
+        val height = (GROUND_Y + 4) + (level.maxY - 2 - (GROUND_Y + 4)) * factor
+        return height.coerceIn((MAX_TERRAIN_Y + 34).toDouble(), (level.maxY - 8).toDouble())
     }
 
     fun slotChunks(bounds: SlotBounds): List<ChunkPos> {
@@ -100,65 +233,101 @@ object TutorialMap {
         primeChunks(level, session.bounds)
         clearSlot(level, session)
         val b = session.bounds
-        // Ensure flat grass ground and clear sky across the slot.
-        for (x in b.minX..b.maxX) {
-            for (z in b.minZ..b.maxZ) {
-                level.setBlock(BlockPos(x, GROUND_Y, z), Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_NONE)
+        val originX = session.originX
+
+        // Sculpt rolling plains terrain across the entire 100x100 slot (works identically on both noise and legacy flat saves).
+        val grass = Blocks.GRASS_BLOCK.defaultBlockState()
+        val dirt = Blocks.DIRT.defaultBlockState()
+        val stone = Blocks.STONE.defaultBlockState()
+        val bedrock = Blocks.BEDROCK.defaultBlockState()
+        val air = Blocks.AIR.defaultBlockState()
+
+        for (dx in -HALF_SIZE..HALF_SIZE) {
+            val x = originX + dx
+            for (dz in -HALF_SIZE..HALF_SIZE) {
+                val targetY = groundY(dx, dz)
+                val existingTop = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, dz)
+                val clearTop = maxOf(existingTop + 2, targetY + 26).coerceAtMost(CLEAR_CEILING_Y)
+                for (y in (targetY + 1)..clearTop) {
+                    val pos = BlockPos(x, y, dz)
+                    if (!level.getBlockState(pos).isAir) level.setBlock(pos, air, Block.UPDATE_NONE)
+                }
+                level.setBlock(BlockPos(x, targetY, dz), grass, Block.UPDATE_NONE)
+                for (dy in 1..3) level.setBlock(BlockPos(x, targetY - dy, dz), dirt, Block.UPDATE_NONE)
+                for (y in (BEDROCK_FLOOR_Y + 1)..(targetY - 4)) {
+                    level.setBlock(BlockPos(x, y, dz), stone, Block.UPDATE_NONE)
+                }
+                level.setBlock(BlockPos(x, BEDROCK_FLOOR_Y, dz), bedrock, Block.UPDATE_NONE)
             }
         }
+
         // Barrier walls around the slot perimeter (do NOT shrink global WorldBorder in multi-slot mode).
         val barrier = Blocks.BARRIER.defaultBlockState()
         for (x in b.minX..b.maxX) {
-            for (y in level.dimensionType().minY()..MatchRules.BARRIER_TOP) {
+            for (y in BEDROCK_FLOOR_Y..MatchRules.BARRIER_TOP) {
                 level.setBlock(BlockPos(x, y, b.minZ), barrier, Block.UPDATE_NONE)
                 level.setBlock(BlockPos(x, y, b.maxZ), barrier, Block.UPDATE_NONE)
             }
         }
         for (z in b.minZ + 1 until b.maxZ) {
-            for (y in level.dimensionType().minY()..MatchRules.BARRIER_TOP) {
+            for (y in BEDROCK_FLOOR_Y..MatchRules.BARRIER_TOP) {
                 level.setBlock(BlockPos(b.minX, y, z), barrier, Block.UPDATE_NONE)
                 level.setBlock(BlockPos(b.maxX, y, z), barrier, Block.UPDATE_NONE)
             }
         }
 
+        // Decorative short grass & wildflowers on natural rolling hills (outside leveled pads).
+        decorateFoliage(level, originX)
+
         // Bases.
-        val redPos = at(session.originX, RED_BASE_OFFSET)
-        val bluePos = at(session.originX, BLUE_BASE_OFFSET)
+        val redPos = at(originX, RED_BASE_OFFSET)
+        val bluePos = at(originX, BLUE_BASE_OFFSET)
         session.redBasePos = installBase(level, redPos, session.redTeam, Direction.EAST)
         session.blueBasePos = installBase(level, bluePos, session.blueTeam, Direction.WEST)
 
+        // Rear oak trees behind both bases + scenic corner trees (matching MatchWorld's aesthetic).
+        placeOakTree(level, originX, -40, 40)
+        placeOakTree(level, originX, 40, -40)
+        placeOakTree(level, originX, 36, 34)
+        placeOakTree(level, originX, 26, 40)
+        placeOakTree(level, originX, -4, -38)
+
         // Basic enemy perimeter defense around Blue Base (2 walls + 4 Lv1 crossbow towers on top).
         // Keeps single-barracks trickle zombies from piling up during Steps 2-9 while staying out of Step 9's 16-block range.
-        val enemyWallWest = placeBuildingForced(level, at(session.originX, ENEMY_DEF_WALL_WEST_OFFSET), Buildings.WALL, session.blueTeam, Direction.WEST, 1)
-        val westTopY = enemyWallWest?.partPositions?.maxOfOrNull { it.y } ?: (SURFACE_Y + 5)
-        placeBuildingForced(level, at(session.originX, 27, westTopY + 1, -35), Buildings.TOWER, session.blueTeam, Direction.WEST, 1)
-        placeBuildingForced(level, at(session.originX, 27, westTopY + 1, -38), Buildings.TOWER, session.blueTeam, Direction.WEST, 1)
+        val enemyWallWest = placeBuildingForced(level, at(originX, ENEMY_DEF_WALL_WEST_OFFSET), Buildings.WALL, session.blueTeam, Direction.WEST, 1)
+        val westTopY = enemyWallWest?.partPositions?.maxOfOrNull { it.y } ?: (surfaceY(27, -36) + 5)
+        placeBuildingForced(level, at(originX, 27, westTopY + 1, -35), Buildings.TOWER, session.blueTeam, Direction.WEST, 1)
+        placeBuildingForced(level, at(originX, 27, westTopY + 1, -38), Buildings.TOWER, session.blueTeam, Direction.WEST, 1)
 
-        val enemyWallSouth = placeBuildingForced(level, at(session.originX, ENEMY_DEF_WALL_SOUTH_OFFSET), Buildings.WALL, session.blueTeam, Direction.SOUTH, 1)
-        val southTopY = enemyWallSouth?.partPositions?.maxOfOrNull { it.y } ?: (SURFACE_Y + 5)
-        placeBuildingForced(level, at(session.originX, 35, southTopY + 1, -27), Buildings.TOWER, session.blueTeam, Direction.SOUTH, 1)
-        placeBuildingForced(level, at(session.originX, 38, southTopY + 1, -27), Buildings.TOWER, session.blueTeam, Direction.SOUTH, 1)
+        val enemyWallSouth = placeBuildingForced(level, at(originX, ENEMY_DEF_WALL_SOUTH_OFFSET), Buildings.WALL, session.blueTeam, Direction.SOUTH, 1)
+        val southTopY = enemyWallSouth?.partPositions?.maxOfOrNull { it.y } ?: (surfaceY(36, -27) + 5)
+        placeBuildingForced(level, at(originX, 35, southTopY + 1, -27), Buildings.TOWER, session.blueTeam, Direction.SOUTH, 1)
+        placeBuildingForced(level, at(originX, 38, southTopY + 1, -27), Buildings.TOWER, session.blueTeam, Direction.SOUTH, 1)
 
         // Enemy-owned side Mineral Reactor.
-        val reactorPos = at(session.originX, REACTOR_OFFSET)
+        val reactorPos = at(originX, REACTOR_OFFSET)
         session.reactorPos = installEnemyReactor(level, reactorPos, session.blueTeam, Direction.EAST)
 
         // Corner ore pile: 32 deepslate iron + 32 deepslate copper (two 4x8 layers).
-        placeOrePile(level, at(session.originX, ORE_ORIGIN_OFFSET))
+        placeOrePile(level, at(originX, ORE_ORIGIN_OFFSET))
 
         // Preset friendly walls for Step 7 (Wall A) and Step 8 (Wall B).
-        val wallA = placeBuildingForced(level, at(session.originX, WALL_A_OFFSET), Buildings.WALL, session.redTeam, Direction.EAST, 1)
+        val wallA = placeBuildingForced(level, at(originX, WALL_A_OFFSET), Buildings.WALL, session.redTeam, Direction.EAST, 1)
         if (wallA != null) session.wallAPos = wallA.blockPos.immutable()
-        val wallB = placeBuildingForced(level, at(session.originX, WALL_B_OFFSET), Buildings.WALL, session.redTeam, Direction.EAST, 1)
+        val wallB = placeBuildingForced(level, at(originX, WALL_B_OFFSET), Buildings.WALL, session.redTeam, Direction.EAST, 1)
         if (wallB != null) session.wallBPos = wallB.blockPos.immutable()
 
-        // Small elevated viewing platform behind Wall A for Step 7 demo.
-        val vantage = at(session.originX, WALL_A_VANTAGE_OFFSET)
+        // Small elevated viewing platform behind Wall A for Step 7 demo (pillars extend down to real ground).
+        val vantage = vantagePos(originX)
         for (dx in -1..1) {
             for (dz in -1..1) {
-                level.setBlock(BlockPos(vantage.x + dx, vantage.y - 1, vantage.z + dz), Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL)
-                level.setBlock(BlockPos(vantage.x + dx, vantage.y - 2, vantage.z + dz), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL)
-                level.setBlock(BlockPos(vantage.x + dx, vantage.y - 3, vantage.z + dz), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL)
+                val colX = vantage.x + dx
+                val colZ = vantage.z + dz
+                val floorY = groundY(colX - originX, colZ)
+                level.setBlock(BlockPos(colX, vantage.y - 1, colZ), Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_ALL)
+                for (y in (floorY + 1) until (vantage.y - 1)) {
+                    level.setBlock(BlockPos(colX, y, colZ), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL)
+                }
             }
         }
     }
@@ -183,17 +352,67 @@ object TutorialMap {
         for (entity in level.getEntities(null as Entity?, box) { it !is Player }) {
             entity.discard()
         }
-        // Clear any leftover blocks above ground inside the arena (excluding perimeter barriers).
+        // Clear any leftover player-placed blocks above ground inside the arena (excluding perimeter barriers).
         val air = Blocks.AIR.defaultBlockState()
-        for (x in (b.minX + 1) until b.maxX) {
-            for (z in (b.minZ + 1) until b.maxZ) {
-                for (y in SURFACE_Y..(GROUND_Y + 32)) {
-                    val pos = BlockPos(x, y, z)
+        for (dx in (-HALF_SIZE + 1) until HALF_SIZE) {
+            val x = session.originX + dx
+            for (dz in (-HALF_SIZE + 1) until HALF_SIZE) {
+                val baseY = groundY(dx, dz)
+                val top = maxOf(level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, dz), baseY + 24).coerceAtMost(CLEAR_CEILING_Y)
+                for (y in (baseY + 1)..top) {
+                    val pos = BlockPos(x, y, dz)
                     if (!level.getBlockState(pos).isAir) {
                         level.setBlock(pos, air, Block.UPDATE_NONE)
                     }
                 }
-                level.setBlock(BlockPos(x, GROUND_Y, z), Blocks.GRASS_BLOCK.defaultBlockState(), Block.UPDATE_NONE)
+            }
+        }
+    }
+
+    private fun decorateFoliage(level: ServerLevel, originX: Int) {
+        val shortGrass = Blocks.SHORT_GRASS.defaultBlockState()
+        val dandelion = Blocks.DANDELION.defaultBlockState()
+        val poppy = Blocks.POPPY.defaultBlockState()
+        val oxeye = Blocks.OXEYE_DAISY.defaultBlockState()
+
+        for (dx in (-HALF_SIZE + 2)..(HALF_SIZE - 2)) {
+            for (dz in (-HALF_SIZE + 2)..(HALF_SIZE - 2)) {
+                if (padMask[gridIndex(dx, dz)]) continue
+                val hash = (dx * 73856093) xor (dz * 19349663)
+                val roll = abs(hash) % 100
+                if (roll >= 14) continue
+                val block = when (roll) {
+                    0 -> dandelion
+                    1 -> poppy
+                    2 -> oxeye
+                    else -> shortGrass
+                }
+                level.setBlock(BlockPos(originX + dx, surfaceY(dx, dz), dz), block, Block.UPDATE_NONE)
+            }
+        }
+    }
+
+    private fun placeOakTree(level: ServerLevel, originX: Int, dx: Int, z: Int) {
+        val x = originX + dx
+        val ground = groundY(dx, z)
+        val log = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y)
+        val leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true)
+        val trunk = ground + 1
+        for (dy in 0..3) level.setBlock(BlockPos(x, trunk + dy, z), log, Block.UPDATE_NONE)
+        for (lx in -2..2) {
+            for (lz in -2..2) {
+                if (abs(lx) == 2 && abs(lz) == 2) continue
+                for (dy in 2..3) {
+                    if (lx == 0 && lz == 0) continue
+                    val pos = BlockPos(x + lx, trunk + dy, z + lz)
+                    if (level.getBlockState(pos).isAir) level.setBlock(pos, leaves, Block.UPDATE_NONE)
+                }
+            }
+        }
+        for (lx in -1..1) {
+            for (lz in -1..1) {
+                val pos = BlockPos(x + lx, trunk + 4, z + lz)
+                if (level.getBlockState(pos).isAir) level.setBlock(pos, leaves, Block.UPDATE_NONE)
             }
         }
     }

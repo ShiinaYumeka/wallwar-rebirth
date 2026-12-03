@@ -448,7 +448,8 @@ object TutorialManager {
         if (player.x !in minX..maxX || player.z !in minZ..maxZ) {
             val cx = player.x.coerceIn(minX, maxX)
             val cz = player.z.coerceIn(minZ, maxZ)
-            val cy = player.y.coerceAtLeast(TutorialMap.SURFACE_Y.toDouble())
+            val floorY = TutorialMap.surfaceY(cx.toInt() - session.originX, cz.toInt()).toDouble()
+            val cy = player.y.coerceAtLeast(floorY)
             MatchRoster.teleport(player, level, cx, cy, cz, player.yRot)
         }
     }

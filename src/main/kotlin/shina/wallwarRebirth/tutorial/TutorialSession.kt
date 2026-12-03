@@ -124,21 +124,24 @@ class TutorialSession(
         TutorialStep.STEP_4B_MINER_SKILL,
         TutorialStep.STEP_4C_BASE_LV3,
         TutorialStep.STEP_6_CAPTURE_REACTOR,
-        -> TutorialMap.at(originX, -27, TutorialMap.SURFACE_Y, -22)
+        -> TutorialMap.surfacePos(originX, -27, -22)
 
         TutorialStep.STEP_5A_BARRACKS_LV2,
         TutorialStep.STEP_5B_PRODUCE_VILLAGER,
-        -> (playerBarracksPos ?: TutorialMap.at(originX, -34, TutorialMap.SURFACE_Y, 22)).offset(4, 0, 0)
+        -> {
+            val base = playerBarracksPos ?: TutorialMap.at(originX, TutorialMap.BARRACKS_HINT_OFFSET)
+            TutorialMap.surfacePos(originX, (base.x - originX) + 4, base.z)
+        }
 
-        TutorialStep.STEP_7_WALL_DEMO -> TutorialMap.at(originX, -18, TutorialMap.SURFACE_Y + 3, 12)
+        TutorialStep.STEP_7_WALL_DEMO -> TutorialMap.vantagePos(originX)
 
         TutorialStep.STEP_8A_PLACE_TESLA,
         TutorialStep.STEP_8B_MODULE_TWO,
         TutorialStep.STEP_8C_UPGRADE_TESLA,
-        -> TutorialMap.at(originX, -22, TutorialMap.SURFACE_Y, -15)
+        -> TutorialMap.surfacePos(originX, -22, -15)
 
-        TutorialStep.STEP_9_WRECKER_RAID -> TutorialMap.at(originX, 14, TutorialMap.SURFACE_Y, -15)
+        TutorialStep.STEP_9_WRECKER_RAID -> TutorialMap.surfacePos(originX, 14, -15)
 
-        else -> TutorialMap.at(originX, -28, TutorialMap.SURFACE_Y, 28)
+        else -> TutorialMap.surfacePos(originX, -28, 28)
     }
 }

@@ -267,7 +267,7 @@ object TutorialDirector {
         // If the villager is far away, bring it within visible walking distance (~11 blocks) with Speed II so the player watches it arrive in ~4s.
         val dist = horizontal(villager.blockPosition(), site.blockPos)
         if (dist > 16.0) {
-            val approach = TutorialMap.at(session.originX, -24, TutorialMap.SURFACE_Y, -14)
+            val approach = TutorialMap.surfacePos(session.originX, -24, -14)
             villager.snapTo(approach.x + 0.5, approach.y.toDouble(), approach.z + 0.5, villager.yRot, 0f)
         }
         villager.addEffect(MobEffectInstance(MobEffects.SPEED, 20 * 20, 1, false, false))
@@ -427,10 +427,10 @@ object TutorialDirector {
         session.onlinePlayers(server).firstOrNull()?.let { giveItem(it, ItemStack(Items.DIAMOND, 1)) }
 
         val barracksPos = session.playerBarracksPos ?: TutorialMap.at(session.originX, TutorialMap.BARRACKS_HINT_OFFSET)
-        val tpPos = barracksPos.offset(4, 0, 0)
+        val tpPos = TutorialMap.surfacePos(session.originX, (barracksPos.x - session.originX) + 4, barracksPos.z)
         val yaw = yawToward(tpPos, barracksPos)
         for (player in session.onlinePlayers(server)) {
-            MatchRoster.teleport(player, level, tpPos.x + 0.5, TutorialMap.SURFACE_Y.toDouble(), tpPos.z + 0.5, yaw)
+            MatchRoster.teleport(player, level, tpPos.x + 0.5, tpPos.y.toDouble(), tpPos.z + 0.5, yaw)
         }
 
         // If player somehow already upgraded barracks to Lv2 earlier, jump straight to 5B!
@@ -457,7 +457,7 @@ object TutorialDirector {
         session.step = TutorialStep.STEP_6_CAPTURE_REACTOR
         session.stepTicks = 0
         session.updateBossBar()
-        val tpPos = TutorialMap.at(session.originX, -27, TutorialMap.SURFACE_Y, -22)
+        val tpPos = TutorialMap.surfacePos(session.originX, -27, -22)
         val yaw = yawToward(tpPos, session.reactorPos)
         for (player in session.onlinePlayers(server)) {
             MatchRoster.teleport(player, level, tpPos.x + 0.5, tpPos.y.toDouble(), tpPos.z + 0.5, yaw)
@@ -473,7 +473,7 @@ object TutorialDirector {
         session.demoMobIds.clear()
         session.updateBossBar()
 
-        val vantage = TutorialMap.at(session.originX, TutorialMap.WALL_A_VANTAGE_OFFSET)
+        val vantage = TutorialMap.vantagePos(session.originX)
         val yaw = yawToward(vantage, session.wallAPos)
         for (player in session.onlinePlayers(server)) {
             MatchRoster.teleport(player, level, vantage.x + 0.5, vantage.y.toDouble(), vantage.z + 0.5, yaw)
@@ -488,9 +488,9 @@ object TutorialDirector {
             session.demoStage = 1
             // Spawn 3 enemy mobs outside Wall A (east side) to attack Wall A.
             val spawnPoints = listOf(
-                TutorialMap.at(session.originX, -1, TutorialMap.SURFACE_Y, 6) to Monsters.ZOMBIE,
-                TutorialMap.at(session.originX, 0, TutorialMap.SURFACE_Y, 8) to Monsters.HUSK,
-                TutorialMap.at(session.originX, -1, TutorialMap.SURFACE_Y, 10) to Monsters.ZOMBIE,
+                TutorialMap.surfacePos(session.originX, -1, 6) to Monsters.ZOMBIE,
+                TutorialMap.surfacePos(session.originX, 0, 8) to Monsters.HUSK,
+                TutorialMap.surfacePos(session.originX, -1, 10) to Monsters.ZOMBIE,
             )
             for ((pos, def) in spawnPoints) {
                 val mob = Summoning.place(level, def, session.blueTeam, pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5, 90f)
@@ -504,7 +504,8 @@ object TutorialDirector {
             session.demoStage = 2
             val wallX = wallSite?.blockPos?.x ?: (session.originX + TutorialMap.WALL_A_OFFSET.x)
             val wallZ = wallSite?.blockPos?.z ?: TutorialMap.WALL_A_OFFSET.z
-            val wallTopY = wallSite?.partPositions?.maxOfOrNull { it.y } ?: (TutorialMap.SURFACE_Y + 5)
+            val wallBaseY = wallSite?.partPositions?.minOfOrNull { it.y } ?: TutorialMap.surfaceY(TutorialMap.WALL_A_OFFSET.x, TutorialMap.WALL_A_OFFSET.z)
+            val wallTopY = wallSite?.partPositions?.maxOfOrNull { it.y } ?: (wallBaseY + 5)
 
             // 1. Good Crossbow Tower ON TOP of Wall A (north side).
             TutorialMap.placeBuildingForced(level, BlockPos(wallX, wallTopY + 1, wallZ - 2), Buildings.TOWER, session.redTeam, Direction.EAST, 1)
@@ -512,7 +513,7 @@ object TutorialDirector {
             val topCannon = TutorialMap.placeBuildingForced(level, BlockPos(wallX, wallTopY + 1, wallZ + 2), Buildings.CANNON, session.redTeam, Direction.EAST, 1)
             if (topCannon != null) topCannon.actionAge = MatchRules.CANNON_INTERVAL - 10
             // 3. BAD Cannon directly BEHIND Wall A on ground level -> 60-deg arc slams right into the wall!
-            val badCannon = TutorialMap.placeBuildingForced(level, BlockPos(wallX - 2, TutorialMap.SURFACE_Y, wallZ), Buildings.CANNON, session.redTeam, Direction.EAST, 1)
+            val badCannon = TutorialMap.placeBuildingForced(level, BlockPos(wallX - 2, wallBaseY, wallZ), Buildings.CANNON, session.redTeam, Direction.EAST, 1)
             if (badCannon != null) {
                 badCannon.actionAge = MatchRules.CANNON_INTERVAL - 10
                 session.badCannonPos = badCannon.blockPos.immutable()
@@ -562,14 +563,14 @@ object TutorialDirector {
             session.playerRelayPos = fallbackRelay?.blockPos?.immutable()
         }
 
-        val tpPos = TutorialMap.at(session.originX, -22, TutorialMap.SURFACE_Y, -15)
+        val tpPos = TutorialMap.surfacePos(session.originX, -22, -15)
         val yaw = yawToward(tpPos, session.wallBPos)
         for (player in session.onlinePlayers(server)) {
             MatchRoster.teleport(player, level, tpPos.x + 0.5, tpPos.y.toDouble(), tpPos.z + 0.5, yaw)
         }
 
         // Spawn scripted AI Raider outside Wall B.
-        val raiderPos = TutorialMap.at(session.originX, -11, TutorialMap.SURFACE_Y, -12)
+        val raiderPos = TutorialMap.surfacePos(session.originX, -11, -12)
         val raider = TutorialRaiderEntity(ModMonsters.TUTORIAL_RAIDER, level).apply {
             raiderTeam = session.blueTeam
             slotIndex = session.slotIndex
@@ -666,7 +667,7 @@ object TutorialDirector {
         }
 
         // Switch players to Wrecker profession & give iron pickaxe + TP in front of Enemy Barracks.
-        val tpPos = TutorialMap.at(session.originX, 14, TutorialMap.SURFACE_Y, -15)
+        val tpPos = TutorialMap.surfacePos(session.originX, 14, -15)
         val lookAt = session.enemyBarracksPos ?: TutorialMap.at(session.originX, TutorialMap.ENEMY_BARRACKS_OFFSET)
         val yaw = yawToward(tpPos, lookAt)
         for (player in session.onlinePlayers(server)) {
@@ -865,7 +866,7 @@ object TutorialDirector {
         val len = hypot(dx, dz).coerceAtLeast(1.0)
         val tx = (barracks.x + dx / len * 11.0).toInt().coerceIn(session.bounds.minX + 4, session.bounds.maxX - 4)
         val tz = (barracks.z + dz / len * 11.0).toInt().coerceIn(session.bounds.minZ + 4, session.bounds.maxZ - 4)
-        return BlockPos(tx, TutorialMap.SURFACE_Y, tz)
+        return TutorialMap.surfacePos(session.originX, tx - session.originX, tz)
     }
 
     private fun pillar(level: ServerLevel, pos: BlockPos) {
@@ -879,16 +880,21 @@ object TutorialDirector {
             val angle = step * (Math.PI * 2.0 / 12.0)
             val px = center.x + 0.5 + cos(angle) * radius
             val pz = center.z + 0.5 + sin(angle) * radius
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, px, center.y + 0.3, pz, 1, 0.0, 0.0, 0.0, 0.0)
+            val py = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, kotlin.math.floor(px).toInt(), kotlin.math.floor(pz).toInt()) + 0.35
+            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, px, py, pz, 1, 0.0, 0.0, 0.0, 0.0)
         }
     }
 
     private fun squareFrame(level: ServerLevel, center: BlockPos, half: Int) {
+        fun emit(x: Int, z: Int) {
+            val py = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) + 0.35
+            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, x + 0.5, py, z + 0.5, 1, 0.0, 0.0, 0.0, 0.0)
+        }
         for (d in -half..half) {
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, center.x + d + 0.5, center.y + 0.3, center.z - half + 0.5, 1, 0.0, 0.0, 0.0, 0.0)
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, center.x + d + 0.5, center.y + 0.3, center.z + half + 0.5, 1, 0.0, 0.0, 0.0, 0.0)
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, center.x - half + 0.5, center.y + 0.3, center.z + d + 0.5, 1, 0.0, 0.0, 0.0, 0.0)
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, center.x + half + 0.5, center.y + 0.3, center.z + d + 0.5, 1, 0.0, 0.0, 0.0, 0.0)
+            emit(center.x + d, center.z - half)
+            emit(center.x + d, center.z + half)
+            emit(center.x - half, center.z + d)
+            emit(center.x + half, center.z + d)
         }
     }
 
