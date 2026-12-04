@@ -58,6 +58,7 @@ object TutorialManager {
 
     private val sessionsBySlot = HashMap<Int, TutorialSession>()
     private val playerToSlot = HashMap<UUID, Int>()
+    private val pendingLobbyReturns = LinkedHashSet<UUID>()
     private val freeSlots = TreeSet<Int>()
     private var nextSlot = 0
     private var customLobbyGate: BlockPos? = null
@@ -186,7 +187,7 @@ object TutorialManager {
     /** Enters the tutorial dimension into a WAITING_READY slot (joining an existing waiting room if present, else allocating a new slot). */
     fun enter(player: ServerPlayer) {
         val server = player.level().server
-        if (player.uuid in playerToSlot) return
+        if (!player.isAlive || inTutorial(player) || player.uuid in pendingLobbyReturns) return
         // Do not pull players out of an active formal match.
         if (Match.isGamePlayer(player) && Match.phase != Match.Phase.LOBBY) {
             player.sendSystemMessage(Component.literal("你正在正式对局中，无法进入新手教程").withStyle(ChatFormatting.RED))
@@ -362,6 +363,7 @@ object TutorialManager {
     }
 
     fun stop(server: MinecraftServer) {
+        pendingLobbyReturns.clear()
         for (session in sessionsBySlot.values.toList()) {
             for (player in session.onlinePlayers(server).toList()) {
                 removePlayerFromSession(server, session, player.uuid, player)
@@ -376,6 +378,7 @@ object TutorialManager {
 
     fun tick(server: MinecraftServer) {
         tickLobbyGate(server)
+        flushLobbyReturns(server)
         val tutorialLevel = server.getLevel(MatchRules.TUTORIAL_DIMENSION) ?: return
         if (tutorialLevel.dayTime != MatchRules.DAY_TIME) tutorialLevel.dayTime = MatchRules.DAY_TIME
         tutorialLevel.setWeatherParameters(6000, 0, false, false)
@@ -545,18 +548,28 @@ object TutorialManager {
             return true
         }
         if (isTutorialWorld(player.level())) {
-            MatchRoster.clearBelongings(player)
-            MatchRoster.sendToLobby(player)
-            MatchRoster.offerMenu(player)
+            // Fabric's JOIN event fires before PlayerList adds the player to the source world.
+            pendingLobbyReturns.add(player.uuid)
             return true
         }
         return false
     }
 
     fun onDisconnect(player: ServerPlayer) {
+        pendingLobbyReturns.remove(player.uuid)
         val session = sessionOf(player.uuid) ?: return
         session.bossBar.removePlayer(player)
         session.offlineSince[player.uuid] = player.level().server.overworld().gameTime
+    }
+
+    private fun flushLobbyReturns(server: MinecraftServer) {
+        if (pendingLobbyReturns.isEmpty()) return
+        val pending = pendingLobbyReturns.toList()
+        pendingLobbyReturns.clear()
+        for (id in pending) {
+            val player = server.playerList.getPlayer(id) ?: continue
+            if (isTutorialWorld(player.level()) && sessionOf(id) == null) leave(player)
+        }
     }
 
     // ---- Skill & Item Sync ----
