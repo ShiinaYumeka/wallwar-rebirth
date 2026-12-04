@@ -64,7 +64,7 @@ object MineralReactorCapture {
         if (site.health <= 0) return "这座反应堆已经不在了"
         if (team == site.team) return "已经是本队的反应堆"
         val world = site.level as? ServerLevel ?: return "这个位置不能占领"
-        if (Match.phase != Match.Phase.FIGHT) return "只有战斗阶段可以占领"
+        if (!Match.isFighting(world)) return "只有战斗阶段可以占领"
         if (!Match.isArena(world)) return "这个位置不能占领"
         if (jobs.values.any { it.pos == site.blockPos && it.team == team && stillValid(world, site, it) }) {
             return "已经有无职业村民正在前往占领"
@@ -82,6 +82,7 @@ object MineralReactorCapture {
             return "已占领矿物反应堆"
         }
         villager.navigation.stop()
+        shina.wallwarRebirth.tutorial.TutorialManager.onReactorCaptureStart(site, villager)
         return "无职业村民正在前往占领"
     }
 
@@ -195,18 +196,38 @@ object MineralReactorCapture {
         val player = level.server.playerList.getPlayer(job.playerId)
         player?.sendSystemMessage(Component.literal("已占领矿物反应堆"))
         announceCapture(level, site.blockPos, job.team)
+        shina.wallwarRebirth.tutorial.TutorialManager.onReactorCaptured(site)
     }
 
     private fun announceCapture(level: ServerLevel, pos: BlockPos, team: String) {
         val color = level.server.scoreboard.getPlayerTeam(team)?.color ?: ChatFormatting.WHITE
-        val title = Component.literal("${team}已占领").withStyle(color)
-        for (viewer in level.players()) {
+        val displayTeam = shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(team)
+        val title = Component.literal("${displayTeam}已占领").withStyle(color)
+        val recipients = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            shina.wallwarRebirth.tutorial.TutorialManager.sessionAt(pos)?.onlinePlayers(level.server).orEmpty()
+        } else {
+            level.players()
+        }
+        for (viewer in recipients) {
             val location = captureLocation(pos, viewer.team?.name)
             viewer.showTitle(title, Component.literal("${location}矿物反应堆"))
         }
     }
 
     private fun captureLocation(pos: BlockPos, viewerTeam: String?): String {
+        if (viewerTeam != null && shina.wallwarRebirth.tutorial.TutorialManager.isTutorialTeam(viewerTeam)) {
+            val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionAt(pos) ?: return ""
+            val origin = if (viewerTeam == session.blueTeam) session.blueBasePos else session.redBasePos
+            val other = if (viewerTeam == session.blueTeam) session.redBasePos else session.blueBasePos
+            val left = (other.z - origin.z).toLong() * (pos.x - origin.x) -
+                (other.x - origin.x).toLong() * (pos.z - origin.z)
+            val side = when {
+                left > 0 -> "左侧"
+                left < 0 -> "右侧"
+                else -> return ""
+            }
+            return "己方基地${side}的"
+        }
         val blue = viewerTeam == WallwarTeams.BLUE
         val origin = if (blue) Match.blueBase else Match.redBase
         val other = if (blue) Match.redBase else Match.blueBase
@@ -231,7 +252,7 @@ object MineralReactorCapture {
     }
 
     private fun stillValid(level: ServerLevel, site: SiteCoreBlockEntity, job: Job, mob: SummonedVillager? = null): Boolean {
-        if (Match.phase != Match.Phase.FIGHT || !Match.isArena(level)) return false
+        if (!Match.isFighting(level) || !Match.isArena(level)) return false
         if (site.isRemoved || site.health <= 0 || site.buildingId != Buildings.MINERAL_REACTOR.id) return false
         if (site.team == job.team) return false
         val villager = mob ?: level.getEntity(job.villagerId) as? SummonedVillager ?: return false
@@ -242,6 +263,9 @@ object MineralReactorCapture {
     }
 
     private fun insideMap(entity: Entity): Boolean {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(entity.level())) {
+            return shina.wallwarRebirth.tutorial.TutorialManager.insideSlot(entity)
+        }
         val size = Match.mapSize
         val min = -size / 2
         val max = min + size - 1

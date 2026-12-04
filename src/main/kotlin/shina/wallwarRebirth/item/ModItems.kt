@@ -212,6 +212,26 @@ object ModItems {
     }
 
     @JvmField
+    val TUTORIAL_READY: Item = register("tutorial_ready") { properties ->
+        TutorialReadyItem(
+            properties = properties.stacksTo(1)
+                .component(
+                    DataComponents.CUSTOM_NAME,
+                    Component.literal("准备开始教程").withStyle { style -> style.withItalic(false).withColor(ChatFormatting.GREEN) },
+                )
+                .component(
+                    DataComponents.LORE,
+                    ItemLore(listOf(
+                        Component.literal("右键切换准备／取消准备").withStyle { style ->
+                            style.withItalic(false).withColor(ChatFormatting.GRAY)
+                        },
+                    )),
+                ),
+            polymerItem = Items.EMERALD,
+        )
+    }
+
+    @JvmField
     val SETTLE_RESET: Item = register("settle_reset") { properties ->
         SettleResetItem(
             properties = properties.stacksTo(1)
@@ -345,6 +365,7 @@ object ModItems {
         PLUNDER_BANNER
         SWITCH_TEAM
         RETURN_LOBBY
+        TUTORIAL_READY
         SETTLE_RESET
         EGG_ZOMBIE
         EGG_SKELETON

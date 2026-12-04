@@ -21,7 +21,7 @@ object Relay {
     }
 
     fun summon(site: SiteCoreBlockEntity, level: ServerLevel): Boolean {
-        if (!Match.isFight()) return false
+        if (!Match.isFighting(level)) return false
         val origin = Vec3.atCenterOf(site.blockPos)
         val miners = SummonedUnits.all().filter { unit ->
             val mob = unit.living()

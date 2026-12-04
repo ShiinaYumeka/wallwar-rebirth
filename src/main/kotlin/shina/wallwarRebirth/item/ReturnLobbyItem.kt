@@ -64,6 +64,10 @@ class ReturnLobbyItem(
         fun isReturn(stack: ItemStack): Boolean = stack.item is ReturnLobbyItem
 
         fun activate(player: ServerPlayer) {
+            if (shina.wallwarRebirth.tutorial.TutorialManager.inTutorial(player)) {
+                shina.wallwarRebirth.tutorial.TutorialManager.leave(player)
+                return
+            }
             if (Match.canReturnToLobby(player)) Match.leaveSpectate(player)
         }
     }

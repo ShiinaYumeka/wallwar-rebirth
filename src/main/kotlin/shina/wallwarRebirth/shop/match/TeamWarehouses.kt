@@ -91,20 +91,27 @@ object TeamWarehouses {
     }
 
     fun of(team: String): SimpleContainer? {
-        if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) return null
+        if (team != WallwarTeams.RED && team != WallwarTeams.BLUE && !shina.wallwarRebirth.tutorial.TutorialManager.isTutorialTeam(team)) {
+            return null
+        }
         return boxes.getOrPut(team) { SimpleContainer(SIZE) }
+    }
+
+    fun clearTeam(team: String) {
+        boxes.remove(team)?.clearContent()
     }
 
     fun slot(box: SimpleContainer, index: Int): Slot = WarehouseSlot(box, index)
 
     fun clear() {
-        for (box in boxes.values) box.clearContent()
-        boxes.clear()
+        val formal = listOf(WallwarTeams.RED, WallwarTeams.BLUE)
+        for (team in formal) boxes.remove(team)?.clearContent()
     }
 
     fun write(tag: CompoundTag, ops: DynamicOps<Tag>) {
         val list = ListTag()
         for ((team, box) in boxes) {
+            if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) continue
             val entry = CompoundTag()
             entry.putString("Team", team)
             val items = ListTag()

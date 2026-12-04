@@ -58,9 +58,10 @@ class TowerArrow(type: EntityType<out TowerArrow>, level: Level) : Arrow(type, l
         val other = when (target) {
             is Player -> target.team?.name ?: ""
             is SummonedUnit -> target.summonedTeam
+            is shina.wallwarRebirth.tutorial.TutorialRaiderEntity -> target.raiderTeam
             else -> return false
         }
-        return other != towerTeam
+        return Targeting.hostile(towerTeam, other)
     }
 
     override fun onHitBlock(result: BlockHitResult) {

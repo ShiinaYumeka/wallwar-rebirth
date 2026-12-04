@@ -122,11 +122,11 @@ object BuildingCombat {
         val source = level.damageSources().lightningBolt()
         target.hurtServer(level, source, damage)
         val wind = MatchRules.TESLA_WIND_TICKS
-        val player = target as? ServerPlayer
-        target.addEffect(MobEffectInstance(MobEffects.WIND_CHARGED, if (player != null) wind / 2 else wind, 0, false, true))
-        if (player != null) {
-            applyTeslaDebuffs(player)
-            applyTeslaSpark(player)
+        val playerLike = target is ServerPlayer || target is shina.wallwarRebirth.tutorial.TutorialRaiderEntity
+        target.addEffect(MobEffectInstance(MobEffects.WIND_CHARGED, if (playerLike) wind / 2 else wind, 0, false, true))
+        if (playerLike) {
+            applyTeslaDebuffs(target)
+            applyTeslaSpark(target)
         }
         for (extra in charged) {
             if (extra.id == target.id) continue
@@ -154,7 +154,7 @@ object BuildingCombat {
             mob
         }
 
-    private fun applyTeslaDebuffs(target: ServerPlayer) {
+    private fun applyTeslaDebuffs(target: LivingEntity) {
         fun hidden(effect: net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>, ticks: Int, amplifier: Int) {
             target.addEffect(MobEffectInstance(effect, ticks, amplifier, false, false, true))
         }
@@ -353,7 +353,8 @@ object BuildingCombat {
         return false
     }
 
-    private fun hostile(buildingTeam: String, other: String): Boolean = buildingTeam != other
+    private fun hostile(buildingTeam: String, other: String): Boolean =
+        shina.wallwarRebirth.contract.WallwarTeams.hostile(buildingTeam, other)
 
     private fun distanceToBox(origin: Vec3, box: AABB): Double {
         val dx = (origin.x.coerceIn(box.minX, box.maxX) - origin.x).let { if (origin.x in box.minX..box.maxX) 0.0 else it }

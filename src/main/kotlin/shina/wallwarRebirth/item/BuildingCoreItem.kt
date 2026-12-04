@@ -46,7 +46,9 @@ class BuildingCoreItem(
             player.sendSystemMessage(Component.literal("只能放在对局地图里"))
             return InteractionResult.FAIL
         }
-        if (Match.phase != Match.Phase.LOBBY && !Match.isFight()) {
+        if (!shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(world) &&
+            Match.phase != Match.Phase.LOBBY && !Match.isFight()
+        ) {
             player.reportBuilding("现在不能放置")
             return InteractionResult.FAIL
         }
@@ -110,6 +112,7 @@ class BuildingCoreItem(
         }
         context.itemInHand.shrink(1)
         BuildingPlacement.spawnAfterPlace(world, placed)
+        shina.wallwarRebirth.tutorial.TutorialManager.onBuildingPlaced(player, placed)
         player.sendSystemMessage(Component.literal("已放置${definition.displayName}"))
         return InteractionResult.SUCCESS
     }

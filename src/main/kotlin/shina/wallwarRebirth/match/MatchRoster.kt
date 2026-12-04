@@ -215,7 +215,8 @@ object MatchRoster {
 
     internal fun clearArenaRespawn(player: ServerPlayer) {
         val config = player.respawnConfig ?: return
-        if (config.respawnData.dimension() != MatchRules.DIMENSION) return
+        val dim = config.respawnData.dimension()
+        if (dim != MatchRules.DIMENSION && dim != MatchRules.TUTORIAL_DIMENSION) return
         rememberLobbySpawn(player)
     }
 

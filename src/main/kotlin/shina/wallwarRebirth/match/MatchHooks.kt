@@ -54,11 +54,12 @@ object MatchHooks {
 
     @JvmStatic
     fun blocksCraftingTable(level: Level, result: ItemStack): Boolean =
-        result.`is`(Items.CRAFTING_TABLE) && Match.isFight() && Match.isArena(level)
+        result.`is`(Items.CRAFTING_TABLE) && Match.isFighting(level) && Match.isArena(level)
 
     fun init() {
         ServerTickEvents.END_SERVER_TICK.register { server ->
             Match.tick(server)
+            shina.wallwarRebirth.tutorial.TutorialManager.tick(server)
             FarmlandWork.tickPlayerHarvests(server)
         }
         ServerTickEvents.END_WORLD_TICK.register(BuildingOwnershipParticles::tick)
@@ -67,6 +68,7 @@ object MatchHooks {
             SkillCooldownDisplay.disconnect(handler.player)
             CannonCrew.disconnect(handler.player)
             SuperWeaponAim.disconnect(handler.player)
+            shina.wallwarRebirth.tutorial.TutorialManager.onDisconnect(handler.player)
             Match.onLeave(server)
         }
         ServerPlayerEvents.AFTER_RESPAWN.register { _, newPlayer, _ -> Match.afterRespawn(newPlayer) }
@@ -80,6 +82,10 @@ object MatchHooks {
         }
         ServerLivingEntityEvents.ALLOW_DEATH.register { entity, _, _ ->
             if (entity is ServerPlayer) {
+                if (shina.wallwarRebirth.tutorial.TutorialManager.inTutorial(entity)) {
+                    shina.wallwarRebirth.tutorial.TutorialManager.onBeforeDeath(entity)
+                    return@register true
+                }
                 val member = Match.member(entity.uuid)
                 if (member != null) {
                     member.championFastRespawn = ProfessionEffects.championArmed(entity)
@@ -96,12 +102,15 @@ object MatchHooks {
         }
         ServerLivingEntityEvents.ALLOW_DAMAGE.register { entity, source, _ ->
             if (FriendlyFire.blocked(entity, source)) return@register false
+            if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(entity.level())) {
+                return@register shina.wallwarRebirth.tutorial.TutorialManager.isFighting(entity.level())
+            }
             Match.phase != Match.Phase.SETTLE || !Match.isArena(entity.level())
         }
         PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
             if (player !is ServerPlayer) return@register true
             if (FarmlandWork.isProtected(world, pos)) return@register false
-            if (Match.phase != Match.Phase.LOBBY && Match.restricted(player)) return@register false
+            if (Match.restricted(player)) return@register false
             if (!SurfaceOres.harvest(world, player, pos, state)) return@register false
             if (Match.isArena(world) && !keepsDrop(state) && world is ServerLevel) {
                 world.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, pos, Block.getId(state))
@@ -165,17 +174,18 @@ object MatchHooks {
                 player.sendSystemMessage(Component.literal("这个位置不能放置"))
                 return@register InteractionResult.FAIL
             }
-            if (Match.phase == Match.Phase.LOBBY || !Match.restricted(player)) return@register InteractionResult.PASS
-            if (places(stack)) {
-                player.sendSystemMessage(Component.literal("现在不能放置"))
-                InteractionResult.FAIL
-            } else {
-                InteractionResult.PASS
+            if (Match.restricted(player)) {
+                if (places(stack)) {
+                    player.sendSystemMessage(Component.literal("现在不能放置"))
+                    return@register InteractionResult.FAIL
+                }
             }
+            InteractionResult.PASS
         }
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register { entity, world ->
             if (entity is SummonedVex) SummonedUnits.registerVex(entity)
             if (!Match.isArena(world)) return@register
+            if (entity is shina.wallwarRebirth.tutorial.TutorialRaiderEntity) return@register
             if (entity is Monster && entity !is SummonedUnit) entity.discard()
             if (entity is Mob && entity !is SummonedUnit && entity.type.category == net.minecraft.world.entity.MobCategory.MONSTER) {
                 entity.discard()

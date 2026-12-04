@@ -115,6 +115,7 @@ internal fun SiteCoreBlockEntity.storedModuleRefusal(slot: ModuleSlot, stack: It
 internal fun SiteCoreBlockEntity.storedExchangeModule(slot: ModuleSlot, incoming: ItemStack): ItemStack {
     val previous = moduleStack(slot).copy()
     setModule(slot, incoming.copyWithCount(1))
+    shina.wallwarRebirth.tutorial.TutorialManager.onModuleInstalled(this, slot)
     return previous
 }
 

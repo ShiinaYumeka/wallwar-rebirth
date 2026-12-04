@@ -35,6 +35,19 @@ object WallwarCommands {
                 executes { resetMatch() }
             }
         }
+        literal("tutorial") {
+            executes { goToTutorialGate() }
+            literal("start") {
+                executes { startTutorial() }
+            }
+            literal("leave") {
+                executes { leaveTutorial() }
+            }
+            literal("setgate") {
+                requires { Commands.LEVEL_GAMEMASTERS.check(permissions()) }
+                executes { setTutorialGate() }
+            }
+        }
         literal("test") {
             requires { Commands.LEVEL_GAMEMASTERS.check(permissions()) }
             literal("game") {
@@ -191,6 +204,28 @@ object WallwarCommands {
 
     private fun CommandContext.openMatch(): Int {
         MatchGui.openEntry(context.source.playerOrException)
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun CommandContext.goToTutorialGate(): Int {
+        shina.wallwarRebirth.tutorial.TutorialManager.sendToLobbyGate(context.source.playerOrException)
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun CommandContext.startTutorial(): Int {
+        shina.wallwarRebirth.tutorial.TutorialManager.enter(context.source.playerOrException)
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun CommandContext.leaveTutorial(): Int {
+        shina.wallwarRebirth.tutorial.TutorialManager.leave(context.source.playerOrException)
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun CommandContext.setTutorialGate(): Int {
+        val player = context.source.playerOrException
+        shina.wallwarRebirth.tutorial.TutorialManager.setLobbyGate(player.blockPosition())
+        player.sendSystemMessage(Component.literal("已将当前位置设为大厅教程入口：${player.blockX}, ${player.blockY}, ${player.blockZ}"))
         return Command.SINGLE_SUCCESS
     }
 

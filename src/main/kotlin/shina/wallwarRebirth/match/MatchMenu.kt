@@ -26,6 +26,10 @@ object MatchMenu {
     }
 
     fun give(player: ServerPlayer) {
+        if (shina.wallwarRebirth.tutorial.TutorialManager.inTutorial(player)) {
+            shina.wallwarRebirth.tutorial.TutorialManager.syncItems(player)
+            return
+        }
         val lobby = player.level().dimension() != MatchRules.DIMENSION
         val member = Match.member(player.uuid)
         val teamed = member != null && member.team.isNotEmpty()

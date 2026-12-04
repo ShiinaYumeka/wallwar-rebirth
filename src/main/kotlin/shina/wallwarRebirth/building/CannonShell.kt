@@ -290,7 +290,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             is SummonedUnit -> living.summonedTeam
             else -> return false
         }
-        return other.isNotEmpty() && other != cannonTeam
+        return other.isNotEmpty() && WallwarTeams.hostile(other, cannonTeam)
     }
 
     private fun firstSolid(level: ServerLevel, from: Vec3, velocity: Vec3): Impact? {
@@ -340,7 +340,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             val living = entity as? LivingEntity ?: continue
             if (!living.isAlive) continue
             val other = teamOf(living) ?: continue
-            if (other.isEmpty() || other == cannonTeam) continue
+            if (other.isEmpty() || !WallwarTeams.hostile(other, cannonTeam)) continue
             val distance = sqrt(living.distanceToSqr(center))
             val norm = distance / falloff
             if (norm > 1.0) continue
@@ -368,7 +368,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             if (site.level !== level || site.isRemoved || site.health <= 0 || site.buildingId.isEmpty()) continue
             if (!thrown && site.blockPos == corePos) continue
             if (thrown && site.buildingId == Buildings.BASE.id) continue
-            if (cannonTeam == site.team) continue
+            if (!WallwarTeams.hostile(cannonTeam, site.team)) continue
             val box = coreBox(level, site.blockPos)
             if (distanceToBox(center, box) > powerRadius) continue
             val amount = floor(centerDamage * MatchRules.CANNON_BUILDING_FRACTION + 0.5).toInt()

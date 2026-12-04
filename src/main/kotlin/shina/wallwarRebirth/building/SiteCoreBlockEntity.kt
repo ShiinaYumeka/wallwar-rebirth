@@ -122,7 +122,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         }
         if (buildingId == Buildings.TOWER.id) TowerCrossbows.ensure(this, level)
         CrystalFurnaceWork.tick(this, level)
-        if (Match.frozen(level)) {
+        if (Match.frozen(level) || shina.wallwarRebirth.tutorial.TutorialManager.isSlotFrozen(level, blockPos)) {
             HealthBars.tick(this, level, definition)
             return
         }
@@ -463,6 +463,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         setChanged()
         player.containerMenu.broadcastChanges()
         player.sendSystemMessage(Component.literal("${definition.displayName}已升至 $buildingLevel 级"))
+        shina.wallwarRebirth.tutorial.TutorialManager.onBuildingUpgraded(player, this)
         return true
     }
 

@@ -61,7 +61,8 @@ object BaseShop {
         sheet: Int = 0,
         access: Access = Access.CORE,
     ) {
-        if (Match.phase != Match.Phase.WATCH && Match.phase != Match.Phase.FIGHT && Match.phase != Match.Phase.SETTLE) {
+        val inTutorial = shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(player.level())
+        if (!inTutorial && Match.phase != Match.Phase.WATCH && Match.phase != Match.Phase.FIGHT && Match.phase != Match.Phase.SETTLE) {
             player.sendSystemMessage(Component.literal("现在不能打开商店"))
             return
         }
@@ -318,7 +319,8 @@ private class PageGui(
     fun stillOpen(): Boolean {
         val world = site.level
         if (world == null || world.getBlockEntity(site.blockPos) !== site) return false
-        if (Match.phase != Match.Phase.WATCH && Match.phase != Match.Phase.FIGHT && Match.phase != Match.Phase.SETTLE) {
+        val inTutorial = shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(world)
+        if (!inTutorial && Match.phase != Match.Phase.WATCH && Match.phase != Match.Phase.FIGHT && Match.phase != Match.Phase.SETTLE) {
             return false
         }
         return site.isAlly(player)
@@ -410,7 +412,7 @@ private class Offer(
 
     override fun getBaseItem(gui: ShopGui, clickType: ClickType, viewModel: ShopItemViewModel): BaseShopItem = offer
 
-    override fun isLocked(gui: ShopGui, item: BaseShopItem?): Boolean = !Match.isFight() || workshopLock(gui) != null
+    override fun isLocked(gui: ShopGui, item: BaseShopItem?): Boolean = !Match.isFighting(gui.player) || workshopLock(gui) != null
 
     override fun updateView(gui: ShopGui, viewModel: ShopItemViewModel) {
         val page = gui as? PageGui
@@ -447,7 +449,7 @@ private class Offer(
                 })
                 .build()
         }
-        val locked = gui != null && !Match.isFight()
+        val locked = gui != null && !Match.isFighting(gui.player)
         val built = if (gui == null) {
             ItemStackBuilder.of(offer.icon).build()
         } else {
@@ -472,7 +474,7 @@ private class BuildingOffer(
 
     override fun getBaseItem(gui: ShopGui, clickType: ClickType, viewModel: ShopItemViewModel): BaseShopItem = offer
 
-    override fun isLocked(gui: ShopGui, item: BaseShopItem?): Boolean = !Match.isFight() || lockReason(gui) != null
+    override fun isLocked(gui: ShopGui, item: BaseShopItem?): Boolean = !Match.isFighting(gui.player) || lockReason(gui) != null
 
     override fun updateView(gui: ShopGui, viewModel: ShopItemViewModel) {
         val page = gui as? PageGui
@@ -520,7 +522,7 @@ private class BuildingOffer(
         val built = if (gui == null) {
             ItemStackBuilder.of(offer.icon).build()
         } else {
-            ItemStackBuilder.of(offer.icon).addCostInfo(gui.player, offer, !Match.isFight(), useTeamWarehouse = true).build()
+            ItemStackBuilder.of(offer.icon).addCostInfo(gui.player, offer, !Match.isFighting(gui.player), useTeamWarehouse = true).build()
         }
         built.remove(DataComponents.CUSTOM_MODEL_DATA)
         return built
