@@ -35,5 +35,14 @@ internal val updateNotice117 = UpdateNotice(
                 "被任意队伍占领后才可被完全摧毁。",
             ),
         ),
+        UpdateEntry(
+            Items.COMPOSTER,
+            "建筑生命调整",
+            listOf(
+                "农田 1 至 3 级生命统一调整为 20 点。",
+                "晶核工坊生命调整为 30 点。",
+                "传送尖塔 1 至 3 级生命统一调整为 50 点。",
+            ),
+        ),
     ),
 )

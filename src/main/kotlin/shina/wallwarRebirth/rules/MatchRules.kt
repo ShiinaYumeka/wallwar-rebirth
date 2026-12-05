@@ -193,7 +193,7 @@ object MatchRules {
     const val RELAY_PRICE_IRON = 48
     const val RELAY_PRICE_COPPER = 24
     const val RELAY_INTERACT_RANGE = 2.5
-    const val FARMLAND_HEALTH = 40
+    const val FARMLAND_HEALTH = 20
     const val FARMLAND_PRICE_IRON = 24
     const val FARMLAND_PRICE_COPPER = 24
     val FARMLAND_GROWTH_SECONDS = listOf(20, 15, 10)
@@ -208,7 +208,7 @@ object MatchRules {
     const val FARMLAND_PRESENCE = 8.0
     const val FARMLAND_CALL_RANGE = RELAY_INTERACT_RANGE
     const val VILLAGER_WALK_SPEED = 0.5
-    const val WORKSHOP_HEALTH = 40
+    const val WORKSHOP_HEALTH = 30
     const val WORKSHOP_PRICE_DIAMOND = 8
     const val WORKSHOP_PRICE_LAPIS = 64
     const val WORKSHOP_DIAMOND_PERCENT = 12
@@ -234,7 +234,7 @@ object MatchRules {
     const val GUIDED_CANNON_FALL_SPEED = 0.75
     const val GUIDED_CANNON_RISE_HEIGHT = 30.0
     const val GUIDED_CANNON_DROP_HEIGHT = 36.0
-    const val TELEPORT_SPIRE_HEALTH = 40
+    const val TELEPORT_SPIRE_HEALTH = 50
     const val SUPER_WEAPON_AIM_HEIGHT_FACTOR = 0.4
     const val TELEPORT_SPOT_SEARCH_RADIUS = 8
     const val MECHANIC_SKILL_COOLDOWN_SECONDS = 60
