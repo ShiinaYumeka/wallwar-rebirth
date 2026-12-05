@@ -42,8 +42,9 @@ internal val updateNotice116 = UpdateNotice(
             Items.IRON_PICKAXE,
             "建筑挖掘",
             listOf(
-                "进食或使用物品会中断当前的建筑挖掘。",
+                "挖掘建筑期间无法进食、使用物品或与实体交互。",
                 "使用物品期间无法对建筑累积挖掘进度。",
+                "建筑裂纹按服务端进度显示，修复方块短暂消失的问题。",
             ),
         ),
         UpdateEntry(

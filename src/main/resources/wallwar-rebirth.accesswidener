@@ -16,4 +16,5 @@ accessible field net/minecraft/world/level/chunk/storage/SectionStorage loadedCh
 accessible field net/minecraft/world/level/chunk/storage/SectionStorage pendingLoads Lit/unimi/dsi/fastutil/longs/Long2ObjectMap;
 accessible field net/minecraft/world/entity/ai/village/poi/PoiManager loadedChunks Lit/unimi/dsi/fastutil/longs/LongSet;
 accessible method net/minecraft/world/entity/projectile/arrow/AbstractArrow setPierceLevel (B)V
+accessible field net/minecraft/world/entity/LivingEntity DATA_LIVING_ENTITY_FLAGS Lnet/minecraft/network/syncher/EntityDataAccessor;
 accessible class net/minecraft/world/entity/monster/illager/Evoker$EvokerSummonSpellGoal

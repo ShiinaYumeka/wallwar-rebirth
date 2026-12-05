@@ -121,16 +121,20 @@ object MatchHooks {
             true
         }
         AttackEntityCallback.EVENT.register { player, _, _, _, _ ->
-            if (player is ServerPlayer && (CannonCrew.busy(player) || SuperWeaponAim.busy(player))) InteractionResult.FAIL else InteractionResult.PASS
+            if (player !is ServerPlayer) return@register InteractionResult.PASS
+            val mining = (player.gameMode as? MiningLockAccess)?.miningLocked() == true
+            if (mining || CannonCrew.busy(player) || SuperWeaponAim.busy(player)) InteractionResult.FAIL else InteractionResult.PASS
         }
         AttackBlockCallback.EVENT.register { player, _, _, _, _ ->
             if (player is ServerPlayer && (CannonCrew.busy(player) || SuperWeaponAim.busy(player))) InteractionResult.FAIL else InteractionResult.PASS
         }
         UseEntityCallback.EVENT.register { player, _, _, _, _ ->
-            if (player is ServerPlayer) {
-                (player.gameMode as? MiningLockAccess)?.stopBuildingMining()
-                if (SuperWeaponAim.reconUse(player)) return@register InteractionResult.FAIL
+            if (player !is ServerPlayer) return@register InteractionResult.PASS
+            if ((player.gameMode as? MiningLockAccess)?.miningLocked() == true) {
+                BuildingMining.syncRejectedUse(player)
+                return@register InteractionResult.FAIL
             }
+            if (SuperWeaponAim.reconUse(player)) return@register InteractionResult.FAIL
             InteractionResult.PASS
         }
         UseItemCallback.EVENT.register { player, _, hand ->
