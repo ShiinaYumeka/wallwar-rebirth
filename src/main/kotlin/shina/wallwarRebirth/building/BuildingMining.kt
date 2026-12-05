@@ -119,8 +119,7 @@ object BuildingMining {
     }
 
     private fun digDamage(player: ServerPlayer): Int {
-        val member = Match.member(player.uuid) ?: return MatchRules.DIG_DAMAGE
-        if (Classes.isWrecker(member.classLocked, member.classId)) return MatchRules.DIG_DAMAGE * 2
+        if (Classes.isWreckerStealthActive(player)) return MatchRules.DIG_DAMAGE * 2
         if (ProfessionEffects.championArmed(player)) return MatchRules.CHAMPION_BUILDING_DAMAGE
         return MatchRules.DIG_DAMAGE
     }

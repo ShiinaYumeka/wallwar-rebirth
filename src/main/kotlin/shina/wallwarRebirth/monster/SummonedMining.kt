@@ -184,6 +184,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
 
     private fun handIn(level: ServerLevel): Boolean {
         val base = Relay.teamBase(level, unit.summonedTeam) ?: return false
+        val delivered = minerCargo
         repeat(minerCargo / MatchRules.MINER_ORES_PER_CYCLE) { base.produceCycle() }
         minerCargo = 0
         minerTicks = 0
@@ -191,6 +192,9 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         deferredOres.clear()
         miningOre = null
         depositPos = null
+        if (delivered > 0) {
+            shina.wallwarRebirth.tutorial.TutorialManager.onMinerDelivered(level, unit.summonedTeam, delivered)
+        }
         return true
     }
 

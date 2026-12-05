@@ -13,7 +13,7 @@ enum class TutorialStep(
     STEP_2B_TOWER(2, "【2/10】购买「弩架」(16铜)，放在远离基地、靠近兵营的标记处"),
     STEP_3_CHAIN_TO_REACTOR(3, "【3/10】利用 16 格延伸规则，向外布线至敌方占领的矿物反应堆旁"),
     STEP_4A_PLACE_RELAY(4, "【4/10】在矿物反应堆与矿堆旁放置获赠的「传输装置」"),
-    STEP_4B_MINER_SKILL(4, "【4/10】手持「黄金时刻」右键释放矿工技能，并挖掘周围矿石（0/10）"),
+    STEP_4B_MINER_SKILL(4, "【4/10】手持「黄金时刻」右键释放矿工技能，挖矿或等待矿工交矿（0/8）"),
     STEP_4C_BASE_LV3(4, "【4/10】通过「传输装置」或「局内终端」打开基地总览，将基地升至 3 级（64铁 64铜）"),
     STEP_5A_BARRACKS_LV2(5, "【5/10】右键兵营核心，点击经验瓶将兵营升至 2 级（32铁）"),
     STEP_5B_PRODUCE_VILLAGER(5, "【5/10】点选「唤灵·村民」，把背包里的钻石放入兵营左侧材料栏（或团队箱）"),
@@ -22,7 +22,7 @@ enum class TutorialStep(
     STEP_8A_PLACE_TESLA(8, "【8/10】右键传输装置开商店买「特斯拉塔」(24铜)，放在城墙后方标记处", BossEvent.BossBarColor.RED),
     STEP_8B_MODULE_TWO(8, "【8/10】在传输装置商店买「强化模块 2」(32青金石)，装入电塔「强化槽 II」", BossEvent.BossBarColor.RED),
     STEP_8C_UPGRADE_TESLA(8, "【8/10】右键电塔点击「升级」(24铜)升至 2 级，回血并提升火力反杀敌人！", BossEvent.BossBarColor.YELLOW),
-    STEP_9_WRECKER_RAID(9, "【9/10】右键「娴熟技巧」清疲劳并隐身，用镐子拆毁敌方兵营（24HP）", BossEvent.BossBarColor.PURPLE),
+    STEP_9_WRECKER_RAID(9, "【9/10】前往东北光柱处，右键「娴熟技巧」隐身双倍拆毁敌方兵营（24HP）", BossEvent.BossBarColor.PURPLE),
     STEP_10_FINAL_PUSH(10, "【10/10】红石爆仓！多建兵营爆兵，摧毁敌方基地核心获胜！", BossEvent.BossBarColor.RED),
     COMPLETED(10, "【新手教程通关】恭喜掌握《战墙·重生》核心玩法！", BossEvent.BossBarColor.GREEN);
 

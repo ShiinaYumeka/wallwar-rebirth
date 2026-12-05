@@ -2,6 +2,7 @@ package shina.wallwarRebirth.tutorial
 
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
@@ -62,6 +63,7 @@ object TutorialManager {
     private val freeSlots = TreeSet<Int>()
     private var nextSlot = 0
     private var customLobbyGate: BlockPos? = null
+    private var customLobbyGateFacing: Direction = Direction.EAST
 
     fun redTeamName(slotIndex: Int): String = "${TEAM_PREFIX}${slotIndex}_red"
 
@@ -157,8 +159,9 @@ object TutorialManager {
         return spawn.offset(8, 0, 0)
     }
 
-    fun setLobbyGate(pos: BlockPos) {
+    fun setLobbyGate(pos: BlockPos, facing: Direction = Direction.EAST) {
         customLobbyGate = pos.immutable()
+        customLobbyGateFacing = if (facing.axis.isHorizontal) facing else Direction.EAST
     }
 
     /** Called by Lobby Terminal「新手教程」button: teleports player right in front of the lobby gate. */
@@ -170,7 +173,7 @@ object TutorialManager {
         }
         val overworld = server.overworld()
         val gate = lobbyGatePos(server)
-        val stand = gate.offset(-4, 0, 0)
+        val stand = gate.relative(customLobbyGateFacing, 5)
         val yaw = Math.toDegrees(atan2(-(gate.x - stand.x).toDouble(), (gate.z - stand.z).toDouble())).toFloat()
         MatchRoster.teleport(player, overworld, stand.x + 0.5, stand.y.toDouble(), stand.z + 0.5, yaw)
         player.showTitle(
@@ -709,6 +712,13 @@ object TutorialManager {
         if (!isTutorialWorld(level)) return
         val session = sessionOf(player.uuid) ?: return
         TutorialDirector.onOreMined(level.server, session, player)
+    }
+
+    fun onMinerDelivered(level: ServerLevel, team: String, delivered: Int) {
+        if (!isTutorialWorld(level) || delivered <= 0) return
+        val session = sessionByTeam(team) ?: return
+        if (team != session.redTeam) return
+        TutorialDirector.onMinerDelivered(level.server, session, delivered)
     }
 
     fun onReactorCaptureStart(site: SiteCoreBlockEntity, villager: SummonedVillager) {

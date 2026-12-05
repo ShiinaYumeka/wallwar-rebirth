@@ -101,7 +101,7 @@ object TutorialDirector {
                 if (site.buildingId == Buildings.BARRACKS.id && site.buildingLevel >= 2) {
                     session.playerBarracksPos = site.blockPos.immutable()
                     completeCue(server, session, "✔ 兵营已升至 2 级！出兵提速 50%，并解锁村民、苦力怕、尸壳等 2 级单位。")
-                    advanceToStep5B(server, session)
+                    advanceToStep5B(server, level, session)
                 }
             }
             TutorialStep.STEP_8C_UPGRADE_TESLA -> {
@@ -194,7 +194,10 @@ object TutorialDirector {
             TutorialStep.STEP_2A_BARRACKS -> {
                 if (definition.id == Monsters.ZOMBIE.id) {
                     session.playerBarracksPos = site.blockPos.immutable()
-                    completeCue(server, session, "✔ 第 1 只唤灵·僵尸已经出发进攻敌方建筑了！")
+                    site.marching = false
+                    site.actionAge = 0
+                    site.setChanged()
+                    completeCue(server, session, "✔ 第 1 只唤灵·僵尸已经出发！产出教学结束，已为你将兵营暂时切至【休整模式】停止出怪。")
                     advanceToStep2B(server, session)
                 }
             }
@@ -205,11 +208,12 @@ object TutorialDirector {
                         session.protectedVillagerId = villager.uuid
                         villager.isInvulnerable = true
                     }
-                    // Switch barracks back to Zombie automatically so it doesn't stall out of diamonds!
+                    // Switch barracks back to Zombie and pause until Step 10 so it doesn't drain redstone or trickle zombies!
                     site.producedMonster = Monsters.ZOMBIE.id
+                    site.marching = false
                     site.actionAge = 0
                     site.setChanged()
-                    completeCue(server, session, "✔ 唤灵·村民已产出！已为你自动切回生产僵尸（否则钻石用完后兵营会缺料停产哦）。")
+                    completeCue(server, session, "✔ 唤灵·村民已产出！已为你切回僵尸并暂置休整模式（否则钻石用完后兵营会缺料停产哦）。")
                     advanceToStep6(server, level, session)
                 }
             }
@@ -220,6 +224,10 @@ object TutorialDirector {
     fun onBarracksSelectMonster(server: MinecraftServer, session: TutorialSession, player: ServerPlayer, site: SiteCoreBlockEntity, monster: MonsterDefinition) {
         if (session.step != TutorialStep.STEP_5B_PRODUCE_VILLAGER) return
         if (monster.id != Monsters.VILLAGER.id) return
+        if (!site.marching) {
+            site.marching = true
+            site.setChanged()
+        }
         val hasDiamondInDepot = countInContainer(site.barracksMaterials, Items.DIAMOND) > 0 ||
             TeamWarehouses.count(session.redTeam, Items.DIAMOND) > 0
         if (!hasDiamondInDepot && !session.villagerShortageHinted) {
@@ -249,13 +257,26 @@ object TutorialDirector {
         }
         if (session.step == TutorialStep.STEP_9_WRECKER_RAID && classId == Classes.WRECKER) {
             session.wreckerCooldownRefreshAt = server.overworld().gameTime + 15 * MatchRules.TICKS_PER_SECOND
-            session.broadcastMessage(server, "✔ 娴熟技巧已生效：清除了挖掘疲劳与蓄风，并借附近敌方矿工触发 10 秒隐身，趁现在用铁镐拆掉兵营！", ChatFormatting.AQUA)
+            if (Classes.isWreckerStealthActive(player)) {
+                session.broadcastMessage(server, "✔ 娴熟技巧已触发 10 秒隐身并清除了疲劳与蓄风，隐身期间挖建筑双倍伤害，趁现在速拆兵营！", ChatFormatting.AQUA)
+            } else {
+                session.broadcastMessage(server, "提示：已清除疲劳与蓄风，靠近敌方矿工僵尸（16 格内）开技能才能触发 10 秒隐身与双倍拆家！", ChatFormatting.YELLOW)
+            }
         }
     }
 
     fun onOreMined(server: MinecraftServer, session: TutorialSession, player: ServerPlayer) {
         if (session.step != TutorialStep.STEP_4B_MINER_SKILL) return
         session.oresMined++
+        updateStep4BProgress(server, session)
+    }
+
+    fun onMinerDelivered(server: MinecraftServer, session: TutorialSession, delivered: Int) {
+        if (session.step != TutorialStep.STEP_4B_MINER_SKILL) return
+        val gain = minOf(delivered, 2).coerceAtLeast(1)
+        session.oresMined += gain
+        val shown = session.oresMined.coerceAtMost(STEP_4B_ORE_GOAL)
+        session.broadcastMessage(server, "矿工僵尸交回了一批矿石！采矿进度 +$gain（当前 $shown/$STEP_4B_ORE_GOAL）", ChatFormatting.GREEN)
         updateStep4BProgress(server, session)
     }
 
@@ -291,7 +312,7 @@ object TutorialDirector {
 
     fun onBuildingDestroyed(server: MinecraftServer, level: ServerLevel, session: TutorialSession, site: SiteCoreBlockEntity) {
         if (session.step == TutorialStep.STEP_9_WRECKER_RAID && site.blockPos == session.enemyBarracksPos) {
-            completeCue(server, session, "✔ 敌方兵营已摧毁！破坏手拆建筑伤害翻倍且返还 20% 造价，实战偷家极强！")
+            completeCue(server, session, "✔ 敌方兵营已摧毁！破坏手隐身期间拆建筑伤害翻倍，拆毁还返还 20% 造价，实战偷家极强！")
             advanceToStep10(server, level, session)
         }
     }
@@ -390,15 +411,15 @@ object TutorialDirector {
         session.minerSkillUsed = false
         session.oresMined = 0
         for (member in session.memberStates.values) member.skillReadyAt = 0L
-        session.updateBossBar("【4/10】手持「黄金时刻」右键开矿工技能，用镐子挖掘周围矿石（0/$STEP_4B_ORE_GOAL）")
+        session.updateBossBar("【4/10】手持「黄金时刻」右键开矿工技能，挖矿或矿工交矿（0/$STEP_4B_ORE_GOAL）")
         session.broadcastTitle(server, "矿工技能：黄金时刻", "右键时钟开急迫，挖掘周围深层矿石！", ChatFormatting.GOLD)
-        session.broadcastMessage(server, "你的默认职业是「矿工」：挖矿有 50% 概率双倍掉落，右键【黄金时刻】(时钟)获得 30 秒急迫 I 后双倍掉落 100% 触发！而且挖矿直接掉锭！", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "你的默认职业是「矿工」：挖矿有 50% 概率双倍掉落，右键【黄金时刻】(时钟)获得 30 秒急迫 I 后双倍掉落 100% 触发！而且挖矿直接掉锭（矿工僵尸交矿也会增加进度）！", ChatFormatting.WHITE)
     }
 
     private fun updateStep4BProgress(server: MinecraftServer, session: TutorialSession) {
         val count = session.oresMined.coerceAtMost(STEP_4B_ORE_GOAL)
         val skillHint = if (session.minerSkillUsed) "✔技能已开" else "请右键「黄金时刻」"
-        session.updateBossBar("【4/10】$skillHint · 挖掘周围矿石（$count/$STEP_4B_ORE_GOAL）")
+        session.updateBossBar("【4/10】$skillHint · 挖矿/矿工交矿进度（$count/$STEP_4B_ORE_GOAL）")
         if (session.minerSkillUsed && session.oresMined >= STEP_4B_ORE_GOAL) {
             completeCue(server, session, "✔ 采矿完成！矿工技能配合急迫刷矿效率极高。")
             advanceToStep4C(server, session)
@@ -436,7 +457,7 @@ object TutorialDirector {
         // If player somehow already upgraded barracks to Lv2 earlier, jump straight to 5B!
         val barracks = SiteCores.find(level, barracksPos)
         if (barracks != null && barracks.buildingLevel >= 2) {
-            advanceToStep5B(server, session)
+            advanceToStep5B(server, level, session)
             return
         }
         session.broadcastTitle(server, "解锁钻石与村民", "先将兵营升至 2 级（32铁），再产出村民", ChatFormatting.AQUA)
@@ -444,12 +465,19 @@ object TutorialDirector {
         session.broadcastMessage(server, "「唤灵·村民」是 2 级单位，请先右键兵营核心，点击左上角经验瓶将兵营升至 2 级（需 铁锭×32）。", ChatFormatting.WHITE)
     }
 
-    private fun advanceToStep5B(server: MinecraftServer, session: TutorialSession) {
+    private fun advanceToStep5B(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
         session.step = TutorialStep.STEP_5B_PRODUCE_VILLAGER
         session.stepTicks = 0
         session.villagerShortageHinted = false
         session.updateBossBar()
-        session.broadcastMessage(server, "现在右键 2 级兵营，点选右侧【唤灵·村民】，再把背包里的钻石放进【兵营左侧材料栏】（或团队箱）开始生产！", ChatFormatting.WHITE)
+        session.playerBarracksPos?.let { pos ->
+            val barracks = SiteCores.find(level, pos)
+            if (barracks != null && !barracks.marching) {
+                barracks.marching = true
+                barracks.setChanged()
+            }
+        }
+        session.broadcastMessage(server, "兵营已恢复出兵状态！现在右键 2 级兵营，点选右侧【唤灵·村民】，再把背包里的钻石放进【兵营左侧材料栏】（或团队箱）开始生产！", ChatFormatting.WHITE)
         session.broadcastMessage(server, "提示：记得我们在第 2 步提过的吗——兵营不扣个人背包，缺料时会暂停计时！（教程已为你将村民产出加速至 5 秒，正式局 2 级兵营为 20 秒）", ChatFormatting.GRAY)
     }
 
@@ -476,13 +504,19 @@ object TutorialDirector {
         val vantage = TutorialMap.vantagePos(session.originX)
         val yaw = yawToward(vantage, session.wallAPos)
         for (player in session.onlinePlayers(server)) {
+            player.addEffect(MobEffectInstance(MobEffects.INVISIBILITY, 20 * MatchRules.TICKS_PER_SECOND, 0, false, false, false))
             MatchRoster.teleport(player, level, vantage.x + 0.5, vantage.y.toDouble(), vantage.z + 0.5, yaw)
         }
         session.broadcastTitle(server, "防御布阵演示", "注意观察城墙承伤与炮台摆位对比！", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "城墙能吸引并阻挡绝大多数敌方唤灵前进（蜘蛛会爬墙绕过）。看看接下来几座防塔的表现吧！", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "已为你开启临时隐身避免被敌方唤灵索敌。城墙能吸引并阻挡绝大多数敌方唤灵前进（蜘蛛会爬墙绕过），看看接下来几座防塔的表现吧！", ChatFormatting.WHITE)
     }
 
     private fun tickStep7Demo(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
+        if (session.stepTicks % 20 == 0) {
+            for (player in session.onlinePlayers(server)) {
+                player.addEffect(MobEffectInstance(MobEffects.INVISIBILITY, 4 * MatchRules.TICKS_PER_SECOND, 0, false, false, false))
+            }
+        }
         val wallSite = SiteCores.find(level, session.wallAPos)
         if (session.demoStage == 0 && session.stepTicks >= 10) {
             session.demoStage = 1
@@ -563,14 +597,15 @@ object TutorialDirector {
             session.playerRelayPos = fallbackRelay?.blockPos?.immutable()
         }
 
-        val tpPos = TutorialMap.surfacePos(session.originX, -22, -15)
+        val tpPos = TutorialMap.surfacePos(session.originX, -18, -14)
         val yaw = yawToward(tpPos, session.wallBPos)
         for (player in session.onlinePlayers(server)) {
+            player.removeEffect(MobEffects.INVISIBILITY)
             MatchRoster.teleport(player, level, tpPos.x + 0.5, tpPos.y.toDouble(), tpPos.z + 0.5, yaw)
         }
 
         // Spawn scripted AI Raider outside Wall B.
-        val raiderPos = TutorialMap.surfacePos(session.originX, -11, -12)
+        val raiderPos = TutorialMap.surfacePos(session.originX, -4, -11)
         val raider = TutorialRaiderEntity(ModMonsters.TUTORIAL_RAIDER, level).apply {
             raiderTeam = session.blueTeam
             slotIndex = session.slotIndex
@@ -666,28 +701,25 @@ object TutorialDirector {
             }
         }
 
-        // Switch players to Wrecker profession & give iron pickaxe + TP in front of Enemy Barracks.
-        val tpPos = TutorialMap.surfacePos(session.originX, 14, -15)
-        val lookAt = session.enemyBarracksPos ?: TutorialMap.at(session.originX, TutorialMap.ENEMY_BARRACKS_OFFSET)
-        val yaw = yawToward(tpPos, lookAt)
+        // Switch players to Wrecker profession & give iron pickaxe (do NOT teleport; let players run to the outpost).
         for (player in session.onlinePlayers(server)) {
             val member = session.memberStates[player.uuid]
             if (member != null) {
                 member.classId = Classes.WRECKER
                 member.classLocked = true
                 member.skillReadyAt = 0L
+                member.wreckerStealthUntil = 0L
             }
             SkillInventory.strip(player)
             TutorialManager.syncItems(player)
             if (!hasItem(player, Items.IRON_PICKAXE)) giveItem(player, ItemStack(Items.IRON_PICKAXE))
-            MatchRoster.teleport(player, level, tpPos.x + 0.5, tpPos.y.toDouble(), tpPos.z + 0.5, yaw)
         }
 
-        session.broadcastTitle(server, "临时职业：破坏手", "开「娴熟技巧」清疲劳隐身，拆掉敌方兵营！", ChatFormatting.LIGHT_PURPLE)
-        session.broadcastMessage(server, "你已切换为职业【破坏手】！已发放一把铁镐与主动技能【娴熟技巧】(经验瓶)。", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "破坏手被动：用镐挖敌方建筑每次扣 2 血（普通职业仅 1 血），拆毁还返还 20% 造价！", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "主动「娴熟技巧」：立刻清除电塔施加的挖掘疲劳与蓄风；因 16 格内有敌方矿工僵尸（敌方唤灵），还会触发 10 秒隐身，避开电塔锁定！", ChatFormatting.AQUA)
-        session.broadcastMessage(server, "提示：请挖掘兵营墙体或核心，最底层的木板地基挖不动；就算不幸阵亡也不会重置兵营血量，放心拆！", ChatFormatting.GRAY)
+        session.broadcastTitle(server, "临时职业：破坏手", "前往东北光柱处，隐身拆掉敌方兵营！", ChatFormatting.LIGHT_PURPLE)
+        session.broadcastMessage(server, "东北方刷出了敌方兵营、特斯拉塔与 2 只敌方矿工僵尸（见前方光柱）！你已切换为【破坏手】，并发放了铁镐与技能【娴熟技巧】(经验瓶)。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "破坏手被动：拆毁敌方建筑返还 20% 造价！", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "主动「娴熟技巧」：立刻清除电塔施加的挖掘疲劳与蓄风；靠近敌方矿工僵尸（16 格内）还会触发 10 秒隐身——隐身期间避开电塔锁定，且用镐挖敌方建筑伤害翻倍（2 血/次）！", ChatFormatting.AQUA)
+        session.broadcastMessage(server, "提示：请挖掘兵营墙体或核心，最底层的木板地基挖不动；就算不幸阵亡也不会重置兵营血量，放心冲！", ChatFormatting.GRAY)
     }
 
     private fun tickStep9(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -734,6 +766,14 @@ object TutorialDirector {
             blueBase.setChanged()
         }
 
+        // Resume all paused red-team barracks so the player's existing barracks joins the final push!
+        for (site in SiteCores.inLevel(level)) {
+            if (site.team == session.redTeam && site.buildingId == Buildings.BARRACKS.id && !site.marching && session.bounds.contains(site.blockPos)) {
+                site.marching = true
+                site.setChanged()
+            }
+        }
+
         // Guarantee overflowing redstone + iron + copper for big army push!
         ensureTeamResource(server, session, Items.IRON_INGOT, 128)
         ensureTeamResource(server, session, Items.COPPER_INGOT, 64)
@@ -771,12 +811,29 @@ object TutorialDirector {
     private fun checkStep3Reached(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
         val target = TutorialMap.at(session.originX, TutorialMap.RELAY_HINT_OFFSET)
         val reached = SiteCores.inLevel(level).any { site ->
-            site.team == session.redTeam && site.health > 0 && horizontal(site.blockPos, target) <= 14.0
+            site.team == session.redTeam &&
+                site.health > 0 &&
+                site.blockPos != session.wallAPos &&
+                site.blockPos != session.wallBPos &&
+                horizontal(site.blockPos, target) <= 14.0
         }
         if (reached) {
             completeCue(server, session, "✔ 布线完成！目标矿井区域已进入我方建筑覆盖范围。")
             advanceToStep4A(server, session)
         }
+    }
+
+    private fun hasAnyOreInPile(level: ServerLevel, session: TutorialSession): Boolean {
+        val origin = TutorialMap.at(session.originX, TutorialMap.ORE_ORIGIN_OFFSET)
+        for (dx in 0 until 8) {
+            for (dz in 0 until 4) {
+                for (dy in 0..1) {
+                    val pos = BlockPos(origin.x + dx, origin.y + dy, origin.z + dz)
+                    if (shina.wallwarRebirth.world.SurfaceOres.isMineableOre(level, pos)) return true
+                }
+            }
+        }
+        return false
     }
 
     private fun checkFallbacks(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -798,6 +855,12 @@ object TutorialDirector {
                 val hasRelayItem = session.onlinePlayers(server).any { hasItem(it, ModItems.CORE_RELAY) }
                 if (!hasRelayItem && session.playerRelayPos == null) {
                     session.onlinePlayers(server).firstOrNull()?.let { giveItem(it, ItemStack(ModItems.CORE_RELAY)) }
+                }
+            }
+            TutorialStep.STEP_4B_MINER_SKILL -> {
+                if (session.oresMined < STEP_4B_ORE_GOAL && !hasAnyOreInPile(level, session)) {
+                    TutorialMap.placeOrePile(level, TutorialMap.at(session.originX, TutorialMap.ORE_ORIGIN_OFFSET))
+                    session.broadcastMessage(server, "周围矿堆已被挖空，已为你重新补充一批深层矿石！", ChatFormatting.AQUA)
                 }
             }
             TutorialStep.STEP_5A_BARRACKS_LV2 -> ensureTeamResource(server, session, Items.IRON_INGOT, 32)

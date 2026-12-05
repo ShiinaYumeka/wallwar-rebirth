@@ -38,6 +38,7 @@ object Match : MatchPort {
         var classId: String = Classes.MINER
         var classLocked: Boolean = true
         var skillReadyAt: Long = 0
+        var wreckerStealthUntil: Long = 0
         var swordPassiveReadyAt: Long = 0
         var ready: Boolean = false
         var spectating: Boolean = false

@@ -224,8 +224,11 @@ object WallwarCommands {
 
     private fun CommandContext.setTutorialGate(): Int {
         val player = context.source.playerOrException
-        shina.wallwarRebirth.tutorial.TutorialManager.setLobbyGate(player.blockPosition())
-        player.sendSystemMessage(Component.literal("已将当前位置设为大厅教程入口：${player.blockX}, ${player.blockY}, ${player.blockZ}"))
+        val facing = net.minecraft.core.Direction.fromYRot(player.yRot.toDouble())
+        shina.wallwarRebirth.tutorial.TutorialManager.setLobbyGate(player.blockPosition(), facing)
+        player.sendSystemMessage(
+            Component.literal("已将当前位置设为大厅教程入口：${player.blockX}, ${player.blockY}, ${player.blockZ}（玩家将传送至前方 5 格处面向入口）"),
+        )
         return Command.SINGLE_SUCCESS
     }
 

@@ -1,10 +1,14 @@
 package shina.wallwarRebirth.profession
 
+import net.minecraft.ChatFormatting
 import net.minecraft.core.registries.Registries
+import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.sounds.SoundSource
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.item.Item
@@ -21,6 +25,8 @@ import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.PortableShop
+import shina.wallwarRebirth.util.playNotifySound
+import shina.wallwarRebirth.util.showActionBar
 import kotlin.math.min
 
 object Classes {
@@ -62,8 +68,8 @@ object Classes {
             "破坏手",
             { ModItems.SKILL_WRECKER },
             Items.EXPERIENCE_BOTTLE,
-            "挖掘敌方建筑时伤害翻倍\n拆毁时返还 20% 建筑花费，向上取整",
-            "娴熟技巧：清除挖掘疲劳与蓄风\n16 格内有敌方唤灵时，隐身 10 秒\n冷却 60 秒",
+            "拆毁敌方建筑时返还 20% 建筑花费，向上取整",
+            "娴熟技巧：清除挖掘疲劳与蓄风\n16 格内有敌方唤灵时，隐身 10 秒\n隐身期间挖掘敌方建筑伤害翻倍，冷却 60 秒",
         ),
         Spec(
             BASTION,
@@ -305,6 +311,7 @@ object Classes {
             WRECKER -> {
                 player.removeEffect(MobEffects.MINING_FATIGUE)
                 player.removeEffect(MobEffects.WIND_CHARGED)
+                val member = Match.member(player.uuid)
                 if (wreckerCanHide(player)) {
                     player.addEffect(
                         MobEffectInstance(
@@ -315,9 +322,29 @@ object Classes {
                             true,
                         ),
                     )
+                    val now = player.level().server.overworld().gameTime
+                    if (member != null) member.wreckerStealthUntil = now + MatchRules.WRECKER_INVISIBILITY_TICKS
+                    val seconds = MatchRules.WRECKER_INVISIBILITY_TICKS / MatchRules.TICKS_PER_SECOND
+                    player.sendSystemMessage(
+                        Component.literal("已触发隐身（$seconds 秒），期间挖掘敌方建筑伤害翻倍").withStyle(ChatFormatting.AQUA),
+                    )
+                    player.showActionBar(
+                        Component.literal("隐身已触发（$seconds 秒）· 挖掘建筑伤害翻倍").withStyle(ChatFormatting.AQUA),
+                    )
+                    player.playNotifySound(SoundEvents.ILLUSIONER_MIRROR_MOVE, SoundSource.PLAYERS, 0.9f, 1.2f)
+                } else {
+                    if (member != null) member.wreckerStealthUntil = 0L
                 }
             }
         }
+    }
+
+    fun isWreckerStealthActive(player: ServerPlayer): Boolean {
+        val member = Match.member(player.uuid) ?: return false
+        if (!isWrecker(member.classLocked, member.classId)) return false
+        if (!player.hasEffect(MobEffects.INVISIBILITY)) return false
+        val now = player.level().server.overworld().gameTime
+        return now < member.wreckerStealthUntil
     }
 
     internal fun wreckerCanHide(player: ServerPlayer): Boolean =

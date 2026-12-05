@@ -138,7 +138,7 @@ class TutorialSession(
         TutorialStep.STEP_8A_PLACE_TESLA,
         TutorialStep.STEP_8B_MODULE_TWO,
         TutorialStep.STEP_8C_UPGRADE_TESLA,
-        -> TutorialMap.surfacePos(originX, -22, -15)
+        -> TutorialMap.surfacePos(originX, -18, -14)
 
         TutorialStep.STEP_9_WRECKER_RAID -> TutorialMap.surfacePos(originX, 14, -15)
 

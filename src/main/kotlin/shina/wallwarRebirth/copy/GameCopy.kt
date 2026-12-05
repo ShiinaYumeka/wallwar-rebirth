@@ -94,6 +94,7 @@ object GameCopy {
             "开局位于两侧角矿，固定 3 级",
             "点击占领，派无职业村民前往接管",
             "占领后也不会扩大己方建筑放置范围",
+            "未被占领时生命最低降至 ${MatchRules.MINERAL_REACTOR_NEUTRAL_MIN_HEALTH}/${MatchRules.MINERAL_REACTOR_HEALTH}，占领后才可摧毁",
             "矿物种类与 3 级基地相同，存入团队仓库",
             "基础生产间隔 ${MatchRules.secondsText(MatchRules.MINERAL_REACTOR_PRODUCTION_TICKS)} 秒",
             "宝藏先生占领后，基础间隔改为 ${MatchRules.secondsText(MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)} 秒",

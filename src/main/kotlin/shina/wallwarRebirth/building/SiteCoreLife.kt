@@ -233,6 +233,9 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
     }
     val before = health
     health -= effective
+    if (buildingId == Buildings.MINERAL_REACTOR.id && team.isEmpty() && health < MatchRules.MINERAL_REACTOR_NEUTRAL_MIN_HEALTH) {
+        health = minOf(before, MatchRules.MINERAL_REACTOR_NEUTRAL_MIN_HEALTH)
+    }
     if (health < 0) health = 0
     val dealt = before - health
     if (dealt > 0 && buildingId == Buildings.WALL.id) {

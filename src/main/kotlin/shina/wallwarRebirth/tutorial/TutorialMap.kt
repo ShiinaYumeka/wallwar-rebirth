@@ -53,8 +53,8 @@ object TutorialMap {
     val ORE_ORIGIN_OFFSET = BlockPos(-39, SURFACE_Y, -17)
     val WALL_A_OFFSET = BlockPos(-10, SURFACE_Y, 8)
     val WALL_A_VANTAGE_OFFSET = BlockPos(-18, SURFACE_Y + 3, 12)
-    val WALL_B_OFFSET = BlockPos(-16, SURFACE_Y, -12)
-    val TESLA_HINT_OFFSET = BlockPos(-20, SURFACE_Y, -12)
+    val WALL_B_OFFSET = BlockPos(-9, SURFACE_Y, -11)
+    val TESLA_HINT_OFFSET = BlockPos(-13, SURFACE_Y, -11)
     val ENEMY_BARRACKS_OFFSET = BlockPos(18, SURFACE_Y, -18)
     val ENEMY_TESLA_OFFSET = BlockPos(24, SURFACE_Y, -14)
     val ENEMY_MINER_1_OFFSET = BlockPos(15, SURFACE_Y, -13)
@@ -474,7 +474,7 @@ object TutorialMap {
         return placed.blockPos.immutable()
     }
 
-    private fun placeOrePile(level: ServerLevel, origin: BlockPos) {
+    fun placeOrePile(level: ServerLevel, origin: BlockPos) {
         // 8x4 footprint x 2 layers = 64 blocks: 32 deepslate iron + 32 deepslate copper.
         val iron = Blocks.DEEPSLATE_IRON_ORE.defaultBlockState()
         val copper = Blocks.DEEPSLATE_COPPER_ORE.defaultBlockState()
