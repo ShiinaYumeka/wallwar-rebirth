@@ -61,10 +61,9 @@ object TutorialDirector {
         TeamWarehouses.deposit(session.redTeam, ItemStack(Items.COPPER_INGOT, 64))
         TeamWarehouses.deposit(session.redTeam, ItemStack(Items.COPPER_INGOT, 64))
 
-        session.broadcastTitle(server, "战墙·重生 · 新手教程", "摧毁敌方基地核心获胜，守护我方基地", ChatFormatting.GOLD)
-        session.broadcastMessage(server, "欢迎来到《战墙·重生》！你的目标是用资源造兵营、建防塔，摧毁东北方的敌方基地核心。", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "先试试右键我方基地核心（信标）打开商店，进入右上角【基地总览】将基地升至 2 级（需 铁锭×32、铜锭×32）。", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "基地会自动产出矿物并存入团队仓库，升至 2 级后红石和青金石产量直接翻倍！", ChatFormatting.GRAY)
+        session.broadcastTitle(server, "战墙：重生 · 新手教程", "摧毁敌方基地核心获胜，守护我方基地", ChatFormatting.GOLD)
+        session.broadcastMessage(server, "欢迎来到「战墙：重生」教程，这是一款即时战略向的小游戏。你的目标是利用资源、购买防御塔建立自己的防线，增强自己的兵力攻势，最终摧毁敌方的基地核心。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "身旁的建筑是我方的基地，右键核心（信标）可打开商店，有各种物品供你选择。现在打开商店后，点击右上角的「基地总览」，将基地升至 2 级吧！", ChatFormatting.WHITE)
         session.broadcastSound(server, SoundEvents.PLAYER_LEVELUP, 0.8f, 1.1f)
     }
 
@@ -87,13 +86,13 @@ object TutorialDirector {
         when (session.step) {
             TutorialStep.STEP_1_BASE_LV2 -> {
                 if (site.buildingId == Buildings.BASE.id && site.buildingLevel >= 2) {
-                    completeCue(server, session, "✔ 基地已升至 2 级！红石与青金石产出间隔由 14 秒缩短至 7 秒。")
+                    completeCue(server, session, "✔ 基地除了是决定游戏胜负的关键外，它还会自动为你的队伍产出铜、铁等资源。具体数值可在「基地总览」内查看。")
                     advanceToStep2A(server, session)
                 }
             }
             TutorialStep.STEP_4C_BASE_LV3 -> {
                 if (site.buildingId == Buildings.BASE.id && site.buildingLevel >= 3) {
-                    completeCue(server, session, "✔ 基地已升至 3 级！现在有概率产出稀有资源「钻石」了。")
+                    completeCue(server, session, "✔ 基地已升至 3 级！")
                     advanceToStep5A(server, level, session)
                 }
             }
@@ -131,13 +130,15 @@ object TutorialDirector {
                 if (site.buildingId == Buildings.BARRACKS.id) {
                     session.playerBarracksPos = site.blockPos.immutable()
                     ensureTeamResource(server, session, Items.REDSTONE, 4)
-                    // Speed up the very first tutorial zombie so the player sees it spawn in ~4 seconds.
+                    // Start resting so the player learns to switch from 休整 to 出征; speed up 1st zombie to ~4s once marching!
                     val interval = MatchRules.ZOMBIE_PRODUCTION_TICKS
+                    site.marching = false
                     site.actionAge = (interval - 4 * MatchRules.TICKS_PER_SECOND).coerceAtLeast(0)
                     site.setChanged()
-                    session.broadcastMessage(server, "兵营并非免费出怪！每产 1 只唤灵·僵尸需要消耗 红石×1。", ChatFormatting.YELLOW)
-                    session.broadcastMessage(server, "扣料顺序：优先扣除【兵营左侧材料栏】，不够再自动从【团队仓库】扣除（不会直接扣个人背包！）。", ChatFormatting.AQUA)
-                    session.broadcastMessage(server, "注意：两边材料都不够时，兵营会暂停计时、停止出怪！右键兵营核心可查看倒计时与兵种。", ChatFormatting.GRAY)
+                    session.updateBossBar("【2/10】右键兵营核心，将其从「休整」改为「出征」模式，产出第 1 只僵尸")
+                    session.broadcastMessage(server, "兵营是最基础的怪物源，当你放下兵营核心后，它会消耗红石产出己方的各种怪物。打开兵营核心，你可以在右侧点击怪物蛋选择对应的怪物生成，它会优先消耗左侧空位中的材料，其次消耗团队箱中的材料。", ChatFormatting.WHITE)
+                    session.broadcastMessage(server, "tips：绝大部分怪物的生成都需要红石，因此在放置足够多的兵营之前，要注意己方红石的量哦。", ChatFormatting.YELLOW)
+                    session.broadcastMessage(server, "现在你的兵营处于休整状态，把它改为出征模式，产出第一只僵尸吧！", ChatFormatting.AQUA)
                 }
             }
             TutorialStep.STEP_2B_TOWER -> {
@@ -145,7 +146,7 @@ object TutorialDirector {
                     val distToBase = horizontal(site.blockPos, session.redBasePos)
                     if (distToBase > MatchRules.BUILDING_PLACE_NEAR) {
                         session.playerTowerPos = site.blockPos.immutable()
-                        completeCue(server, session, "✔ 漂亮！你刚利用兵营的 16 格延伸范围，把弩架建到了基地原本够不到的前线！")
+                        completeCue(server, session, "✔ 弩架是最基础的防御设施，它会自动朝着范围内的敌方玩家/怪物发射弩箭，造成伤害。")
                         advanceToStep3(server, session)
                     } else {
                         player.sendSystemMessage(
@@ -163,7 +164,7 @@ object TutorialDirector {
                     val distToReactor = horizontal(site.blockPos, session.reactorPos)
                     if (distToReactor <= 24.0) {
                         session.playerRelayPos = site.blockPos.immutable()
-                        completeCue(server, session, "✔ 传输装置落地时自动附赠了 1 只矿工僵尸帮你挖矿，右键它还能随时远程打开商店！")
+                        completeCue(server, session, "✔ 传输装置已放置！")
                         advanceToStep4B(server, session)
                     } else {
                         player.sendSystemMessage(Component.literal("传输装置放太远啦，再送你一个，放到左侧矿井旁吧！").withStyle(ChatFormatting.YELLOW))
@@ -176,10 +177,10 @@ object TutorialDirector {
                     val distToWall = horizontal(site.blockPos, session.wallBPos)
                     if (distToWall <= 15.0) {
                         session.playerTeslaPos = site.blockPos.immutable()
-                        completeCue(server, session, "✔ 特斯拉塔已就位！电塔会优先电击敌方玩家并施加失明、缓慢与挖掘疲劳！")
+                        completeCue(server, session, "✔ 特斯拉电塔已就位！")
                         advanceToStep8B(server, level, session)
                     } else {
-                        player.sendSystemMessage(Component.literal("电塔离城墙 B 太远打不到敌方玩家，请放到城墙 B 后方绿色标记处！").withStyle(ChatFormatting.YELLOW))
+                        player.sendSystemMessage(Component.literal("电塔离城墙太远打不到敌方玩家，请放到城墙后方绿色标记处！").withStyle(ChatFormatting.YELLOW))
                         ensureTeamResource(server, session, Items.COPPER_INGOT, 24)
                     }
                 }
@@ -298,7 +299,7 @@ object TutorialDirector {
     fun onReactorCaptured(server: MinecraftServer, level: ServerLevel, session: TutorialSession, site: SiteCoreBlockEntity) {
         if (session.step != TutorialStep.STEP_6_CAPTURE_REACTOR) return
         if (site.blockPos != session.reactorPos || site.team != session.redTeam) return
-        completeCue(server, session, "✔ 占领成功！现在你拥有主基地 + 矿物反应堆双倍 3 级产矿效率！")
+        completeCue(server, session, "✔ 反应堆在游戏中有 3 级基地的产速，在未被占领时没有任何作用；如果我们能在游戏中占到反应堆，那么就会比敌方有更多的基础资源产量！")
         advanceToStep7(server, level, session)
     }
 
@@ -306,13 +307,13 @@ object TutorialDirector {
         if (session.step != TutorialStep.STEP_8B_MODULE_TWO) return
         if (site.team != session.redTeam || site.buildingId != Buildings.TESLA.id) return
         if (slot != ModuleSlot.SECONDARY) return
-        completeCue(server, session, "✔ 强化模块 2 已装入！特斯拉塔生命上限与当前生命瞬间各 +10（3/10 → 13/20）！")
+        completeCue(server, session, "✔ 强化模块 2 已装配，特斯拉电塔的生命值与生命上限各提高了 10 点！")
         advanceToStep8C(server, session)
     }
 
     fun onBuildingDestroyed(server: MinecraftServer, level: ServerLevel, session: TutorialSession, site: SiteCoreBlockEntity) {
         if (session.step == TutorialStep.STEP_9_WRECKER_RAID && site.blockPos == session.enemyBarracksPos) {
-            completeCue(server, session, "✔ 敌方兵营已摧毁！破坏手隐身期间拆建筑伤害翻倍，拆毁还返还 20% 造价，实战偷家极强！")
+            completeCue(server, session, "✔ 敌方兵营已摧毁！为正面战场减轻了很大压力。")
             advanceToStep10(server, level, session)
         }
     }
@@ -324,11 +325,10 @@ object TutorialDirector {
             session.stepTicks = 0
             session.victoryTicks = 6 * MatchRules.TICKS_PER_SECOND
             session.updateBossBar()
-            session.broadcastTitle(server, "新手教程通关！", "你已掌握《战墙·重生》核心玩法", ChatFormatting.GOLD)
+            session.broadcastTitle(server, "新手教程通关！", "你已掌握《战墙：重生》核心玩法", ChatFormatting.GOLD)
             session.broadcastSound(server, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f)
-            session.broadcastMessage(server, "🎉 恭喜通关《战墙·重生》新手教程！", ChatFormatting.GREEN)
-            session.broadcastMessage(server, "你已掌握：基地升级、兵营扣料与出兵、16格布线、传输与矿工、村民占矿井、城墙高地布防、电塔强化与升级回血、破坏手隐身拆家、红石爆兵平推！", ChatFormatting.YELLOW)
-            session.broadcastMessage(server, "6 秒后自动返回大厅。回到大厅后右键【大厅终端】可浏览全部 14 种职业、唤灵与建筑图鉴，组队开战！", ChatFormatting.AQUA)
+            session.broadcastMessage(server, "恭喜你通过了新手教程！通过本教程，你应该已经了解了大致的游戏玩法。现在你可以召集朋友，或者与路人一起，通过大厅终端加入游戏，来一场实战！", ChatFormatting.GREEN)
+            session.broadcastMessage(server, "当然，如果你还想再体验一遍新手教程，我还在这里等你~（6 秒后自动返回大厅）", ChatFormatting.AQUA)
             // Celebratory particles at player positions.
             for (player in session.onlinePlayers(server)) {
                 level.sendParticles(ParticleTypes.FIREWORK, player.x, player.y + 1.5, player.z, 35, 0.8, 0.8, 0.8, 0.15)
@@ -371,8 +371,9 @@ object TutorialDirector {
         session.updateBossBar()
         ensureTeamResource(server, session, Items.IRON_INGOT, 24)
         ensureTeamResource(server, session, Items.REDSTONE, 4)
-        session.broadcastTitle(server, "建造兵营", "在商店买「兵营」(24铁)并放置，开始出僵尸", ChatFormatting.GREEN)
-        session.broadcastMessage(server, "右键基地核心 → 点击【建筑】栏购买「兵营核心」(铁锭×24)，放到前方绿色标记框内！", ChatFormatting.WHITE)
+        session.broadcastTitle(server, "建造兵营", "在「建筑」页购买并放置「兵营核心」", ChatFormatting.GREEN)
+        session.broadcastMessage(server, "基地升至 2 级后，产出红石、青金石的速率从 14 秒 1 个变为 7 秒 1 个！", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "现在，打开基地商店，进入「建筑」页，购买一个「兵营核心」，随后将其放置在绿色粒子围成的圈中吧！", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep2B(server: MinecraftServer, session: TutorialSession) {
@@ -380,8 +381,9 @@ object TutorialDirector {
         session.stepTicks = 0
         session.updateBossBar()
         ensureTeamResource(server, session, Items.COPPER_INGOT, 16)
-        session.broadcastTitle(server, "前线布防与延伸", "买「弩架」(16铜)，放在远离基地、靠近兵营处", ChatFormatting.GREEN)
-        session.broadcastMessage(server, "所有建筑必须放在任意己方建筑 16 格内！借助兵营，把「弩架核心」(铜锭×16)放到远离基地、靠近兵营的绿色标记处。", ChatFormatting.WHITE)
+        session.broadcastTitle(server, "前线布防与延伸", "购买「弩架核心」并放置在指定位置", ChatFormatting.GREEN)
+        session.broadcastMessage(server, "现在，回到基地商店，购买一个「弩架核心」，然后放置在指定位置吧！", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "tips：在本游戏中，所有己方的建筑都必须放在任意己方建筑 16 格范围内。", ChatFormatting.YELLOW)
     }
 
     private fun advanceToStep3(server: MinecraftServer, session: TutorialSession) {
@@ -389,9 +391,8 @@ object TutorialDirector {
         session.stepTicks = 0
         session.updateBossBar()
         ensureTeamResource(server, session, Items.COPPER_INGOT, 32)
-        session.broadcastTitle(server, "向外布线", "一路铺设建筑，推进至左侧的矿物反应堆", ChatFormatting.GOLD)
-        session.broadcastMessage(server, "用便宜的「城墙」(12铜)或「弩架」(16铜)，每步不超过 16 格接力往西北方向布线，直到抵达蓝队占领的矿物反应堆旁！", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "提示：顺着地上的绿色中继标记点铺过去，只要有建筑靠近目标光柱就算布线成功。", ChatFormatting.GRAY)
+        session.broadcastTitle(server, "拓宽战线", "一步步把建筑延伸至目标反应堆附近", ChatFormatting.GOLD)
+        session.broadcastMessage(server, "现在，把你的战线一步步拓宽，直到可以把建筑放在目标反应堆附近吧！", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep4A(server: MinecraftServer, session: TutorialSession) {
@@ -400,9 +401,8 @@ object TutorialDirector {
         session.updateBossBar()
         val players = session.onlinePlayers(server)
         players.firstOrNull()?.let { giveItem(it, ItemStack(ModItems.CORE_RELAY)) }
-        session.broadcastTitle(server, "建立前线据点", "在矿井旁放下获赠的「传输装置」", ChatFormatting.AQUA)
-        session.broadcastMessage(server, "已赠予 1 个「传输装置核心」！请将它放在矿物反应堆与矿堆之间的绿色标记框内。", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "传输装置落地会自动赠送 1 只矿工僵尸帮你采矿，既能就近交矿，右键还能远程打开商店！", ChatFormatting.GRAY)
+        session.broadcastTitle(server, "建立前线据点", "把「传输装置核心」放在绿色标记框内", ChatFormatting.AQUA)
+        session.broadcastMessage(server, "注意，你的背包里面多出来一个「传输装置核心」（别称 UDP），把它放在绿色标记框内吧！", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep4B(server: MinecraftServer, session: TutorialSession) {
@@ -411,9 +411,12 @@ object TutorialDirector {
         session.minerSkillUsed = false
         session.oresMined = 0
         for (member in session.memberStates.values) member.skillReadyAt = 0L
-        session.updateBossBar("【4/10】手持「黄金时刻」右键开矿工技能，挖矿或矿工交矿（0/$STEP_4B_ORE_GOAL）")
-        session.broadcastTitle(server, "矿工技能：黄金时刻", "右键时钟开急迫，挖掘周围深层矿石！", ChatFormatting.GOLD)
-        session.broadcastMessage(server, "你的默认职业是「矿工」：挖矿有 50% 概率双倍掉落，右键【黄金时刻】(时钟)获得 30 秒急迫 I 后双倍掉落 100% 触发！而且挖矿直接掉锭（矿工僵尸交矿也会增加进度）！", ChatFormatting.WHITE)
+        session.updateBossBar("【4/10】使用「黄金时刻」(时钟)，挖矿或等待矿工交矿（0/$STEP_4B_ORE_GOAL）")
+        session.broadcastTitle(server, "矿工技能：黄金时刻", "右键时钟开急迫，挖掘周围矿石！", ChatFormatting.GOLD)
+        session.broadcastMessage(server, "传输装置是一个便携的商店，你可以通过传输打开己方基地的商店。除此之外，传输被放下后，还会自动在附近生成一只己方的矿工僵尸。", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "矿工僵尸还可在兵营到达 2 级时生成，它会挖掘离它最近的矿物，随后回到基地处，视为基地完成一次生产，因此它挖掘的是铁铜，却可以为你产出红石与青金石哦。并且，矿工僵尸还会寻路到最近的传输装置处完成交矿工作。", ChatFormatting.GRAY)
+        session.broadcastMessage(server, "现在，你的职业是【矿工】，相比其他职业，它的被动使得你在挖掘矿物时有 50% 概率双倍掉落。使用你的技能【黄金时刻】（时钟），可以获得 30 秒急迫 I，在这段时间内双倍掉落必定发生。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "尝试使用你的技能，挖掘周围的矿石吧！（矿工僵尸交矿也会增加进度）", ChatFormatting.AQUA)
     }
 
     private fun updateStep4BProgress(server: MinecraftServer, session: TutorialSession) {
@@ -421,7 +424,7 @@ object TutorialDirector {
         val skillHint = if (session.minerSkillUsed) "✔技能已开" else "请右键「黄金时刻」"
         session.updateBossBar("【4/10】$skillHint · 挖矿/矿工交矿进度（$count/$STEP_4B_ORE_GOAL）")
         if (session.minerSkillUsed && session.oresMined >= STEP_4B_ORE_GOAL) {
-            completeCue(server, session, "✔ 采矿完成！矿工技能配合急迫刷矿效率极高。")
+            completeCue(server, session, "✔ 采矿完成！")
             advanceToStep4C(server, session)
         }
     }
@@ -433,10 +436,8 @@ object TutorialDirector {
         // Ensure players have enough iron & copper to upgrade Base to Lv3 immediately after mining 10 ores.
         ensureTeamResource(server, session, Items.IRON_INGOT, 64)
         ensureTeamResource(server, session, Items.COPPER_INGOT, 64)
-        session.broadcastTitle(server, "远程升级 3 级基地", "可用「传输装置」或随身「局内终端」升级", ChatFormatting.AQUA)
-        session.broadcastMessage(server, "不用跑回老家！有两种办法可以远程将基地升至 3 级（铁锭×64、铜锭×64）：", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "① 右键面前的【传输装置】→【打开商店】→【基地总览】升级（还能买建筑与装备）；", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "② 直接右键背包里的【局内终端】(追溯指针)！哪怕基地还没装扩散模块，终端也随时能用「团队箱」和「基地总览」远程升级基地！", ChatFormatting.AQUA)
+        session.broadcastTitle(server, "远程升级 3 级基地", "可用「传输装置」或随身「便携终端」升级", ChatFormatting.AQUA)
+        session.broadcastMessage(server, "现在，尝试将你的基地升为 3 级吧。还记得传输装置吗？你可以使用它来远程升级你的基地；除此之外，你背包中的便携终端也可以用来管理你的团队箱，以及对基地进行升级等操作。", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep5A(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -454,15 +455,17 @@ object TutorialDirector {
             MatchRoster.teleport(player, level, tpPos.x + 0.5, tpPos.y.toDouble(), tpPos.z + 0.5, yaw)
         }
 
+        session.broadcastTitle(server, "解锁钻石与村民", "兵营升至 2 级并生产 1 只「村民」", ChatFormatting.AQUA)
+        session.broadcastMessage(server, "基地到达 3 级后，每 7 秒会有 10% 概率额外产出 1 颗钻石。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "看！你手里已经有一颗钻石啦，是送你的哦。注意到刚刚反应堆的炉子周围有敌方队伍的粒子环绕了吗？它已经被敌方占领了，咱们如果想把它占回来，需要用到「村民」。", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "现在，把你的兵营升至 2 级，然后尝试生成一只村民吧！注意不要忘记把钻石放到兵营左侧空位或者团队箱中哦，兵营不会偷吃你身上的资源的。", ChatFormatting.AQUA)
+
         // If player somehow already upgraded barracks to Lv2 earlier, jump straight to 5B!
         val barracks = SiteCores.find(level, barracksPos)
         if (barracks != null && barracks.buildingLevel >= 2) {
             advanceToStep5B(server, level, session)
             return
         }
-        session.broadcastTitle(server, "解锁钻石与村民", "先将兵营升至 2 级（32铁），再产出村民", ChatFormatting.AQUA)
-        session.broadcastMessage(server, "3 级基地已解锁钻石产出，这里先发你 1 颗钻石放在背包里！", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "「唤灵·村民」是 2 级单位，请先右键兵营核心，点击左上角经验瓶将兵营升至 2 级（需 铁锭×32）。", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep5B(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -477,8 +480,7 @@ object TutorialDirector {
                 barracks.setChanged()
             }
         }
-        session.broadcastMessage(server, "兵营已恢复出兵状态！现在右键 2 级兵营，点选右侧【唤灵·村民】，再把背包里的钻石放进【兵营左侧材料栏】（或团队箱）开始生产！", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "提示：记得我们在第 2 步提过的吗——兵营不扣个人背包，缺料时会暂停计时！（教程已为你将村民产出加速至 5 秒，正式局 2 级兵营为 20 秒）", ChatFormatting.GRAY)
+        session.broadcastMessage(server, "兵营已恢复出征状态！右键 2 级兵营点选右侧「唤灵·村民」，把钻石放到兵营左侧空位或团队箱中即可开始生产（教程已将村民产出加速至 5 秒）。", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep6(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -490,8 +492,8 @@ object TutorialDirector {
         for (player in session.onlinePlayers(server)) {
             MatchRoster.teleport(player, level, tpPos.x + 0.5, tpPos.y.toDouble(), tpPos.z + 0.5, yaw)
         }
-        session.broadcastTitle(server, "争夺矿物反应堆", "右键蓝队矿物反应堆核心，点击「占领」", ChatFormatting.GOLD)
-        session.broadcastMessage(server, "右键面前的蓝队矿物反应堆核心，点击下方绿宝石【占领】，全图最近的无职业村民就会自动赶来接管！", ChatFormatting.WHITE)
+        session.broadcastTitle(server, "争夺矿物反应堆", "打开矿物反应堆并点击「占领」", ChatFormatting.GOLD)
+        session.broadcastMessage(server, "现在咱们也有村民啦，打开矿物反应堆，然后把它占领回来吧！", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep7(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -508,7 +510,7 @@ object TutorialDirector {
             MatchRoster.teleport(player, level, vantage.x + 0.5, vantage.y.toDouble(), vantage.z + 0.5, yaw)
         }
         session.broadcastTitle(server, "防御布阵演示", "注意观察城墙承伤与炮台摆位对比！", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "已为你开启临时隐身避免被敌方唤灵索敌。城墙能吸引并阻挡绝大多数敌方唤灵前进（蜘蛛会爬墙绕过），看看接下来几座防塔的表现吧！", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "城墙是最基础的防御单位，相比其他建筑它的基础生命值很高，同时会吸引绝大多数敌方怪物前进摧毁。现在，让咱们看看防御塔们配合的表现吧！", ChatFormatting.WHITE)
     }
 
     private fun tickStep7Demo(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -621,9 +623,8 @@ object TutorialDirector {
             session.raiderId = raider.uuid
         }
 
-        session.broadcastTitle(server, "敌方玩家来袭！", "通过传输装置购买「特斯拉塔」(24铜)反制", ChatFormatting.RED)
-        session.broadcastMessage(server, "有一名敌方玩家正在强拆前线城墙！快右键旁边的【传输装置】→【打开商店】购买「特斯拉塔」(铜锭×24)，放到城墙后方绿色标记处！", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "特斯拉塔优先电击敌方玩家，造成闪电伤害并附带失明、缓慢、挖掘疲劳与虚弱！", ChatFormatting.GRAY)
+        session.broadcastTitle(server, "敌方玩家来袭！", "购买「特斯拉电塔」(24铜)阻挡推进", ChatFormatting.RED)
+        session.broadcastMessage(server, "有一名敌方玩家过来了，他正在破坏我们的城墙。以防万一，我们可以购买「特斯拉电塔」来阻挡敌方玩家的推进！", ChatFormatting.WHITE)
     }
 
     private fun advanceToStep8B(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -638,9 +639,11 @@ object TutorialDirector {
             raider.digIntervalTicks = 22
             raider.healthFloor = 8f
         }
-        session.broadcastTitle(server, "电塔告急！", "用青金石在传输买「强化模块 2」装入电塔！", ChatFormatting.RED)
-        session.broadcastMessage(server, "敌方玩家转头来拆电塔了！电塔基础只有 10 点生命，快去传输装置用 青金石×32 购买【强化模块 2】，右键电塔装入中间的【强化槽 II】！", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "给特斯拉塔装上「强化模块 2」可立刻让当前生命与生命上限各 +10！", ChatFormatting.AQUA)
+        session.broadcastTitle(server, "电塔告急！", "购买「强化模块 2」为特斯拉电塔装配！", ChatFormatting.RED)
+        session.broadcastMessage(server, "在放下特斯拉电塔后，它会自动攻击范围内的敌方玩家/怪物（优先攻击玩家），被命中单位会被施加失明、缓慢、挖掘疲劳与虚弱。", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "tips：当你无法保证自己能够凭靠能力击杀敌方玩家时，放一个特斯拉电塔总归是对的。", ChatFormatting.GRAY)
+        session.broadcastMessage(server, "1 级的电塔基础只有 10 点生命，且它的攻击并不高，在没有玩家/防御设施配合时很难防住敌方玩家。我们的团队箱中有很多青金石，可以在「建筑」页购买强化模块 2 为特斯拉电塔装配。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "特斯拉电塔装备强化模块 2 后，它的生命值与生命上限都将提高 10 点。", ChatFormatting.AQUA)
     }
 
     private fun advanceToStep8C(server: MinecraftServer, session: TutorialSession) {
@@ -649,9 +652,9 @@ object TutorialDirector {
         session.step8KillTimer = -1
         session.updateBossBar()
         ensureTeamResource(server, session, Items.COPPER_INGOT, 24)
-        session.broadcastTitle(server, "升级抬血 · 火力反杀", "右键电塔点击「升级」(24铜)升至 2 级！", ChatFormatting.GOLD)
-        session.broadcastMessage(server, "小技巧：除了基地以外，升级任何普通建筑都能立刻回复 50% 最大生命值！", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "现在右键电塔点击左上角经验瓶将其升至 2 级（铜锭×24），瞬间回满 20/20 血并将闪电伤害从 6 提到 10，直接反杀敌人！", ChatFormatting.WHITE)
+        session.broadcastTitle(server, "进攻是最好的防守！", "升级特斯拉电塔，提升它的基础攻击吧！", ChatFormatting.GOLD)
+        session.broadcastMessage(server, "进攻是最好的防守！升级特斯拉电塔，提升它的基础攻击吧！", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "tips：除基地外，任意可升级建筑在升级时都能立即回复 50% 的最大生命。", ChatFormatting.YELLOW)
     }
 
     private fun tickStep8Finale(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -660,7 +663,7 @@ object TutorialDirector {
         val raider = session.raiderId?.let { level.getEntity(it) as? TutorialRaiderEntity }
         if (raider == null || !raider.isAlive) {
             session.raiderId = null
-            session.broadcastMessage(server, "✔ 敌方玩家已被 2 级特斯拉塔闪电反杀！强化模块与升级回血都是关键保塔手段。", ChatFormatting.GREEN)
+            session.broadcastMessage(server, "✔ 看，我们靠着升级电塔击杀了敌方玩家，守住了我们的防线！", ChatFormatting.GREEN)
             advanceToStep9(server, level, session)
             return
         }
@@ -715,11 +718,12 @@ object TutorialDirector {
             if (!hasItem(player, Items.IRON_PICKAXE)) giveItem(player, ItemStack(Items.IRON_PICKAXE))
         }
 
+        val salvagePercent = MatchRules.WRECKER_SALVAGE_NUM * 100 / MatchRules.WRECKER_SALVAGE_DEN
+        val stealthRange = MatchRules.WRECKER_INVISIBILITY_RANGE.toInt()
         session.broadcastTitle(server, "临时职业：破坏手", "前往东北光柱处，隐身拆掉敌方兵营！", ChatFormatting.LIGHT_PURPLE)
-        session.broadcastMessage(server, "东北方刷出了敌方兵营、特斯拉塔与 2 只敌方矿工僵尸（见前方光柱）！你已切换为【破坏手】，并发放了铁镐与技能【娴熟技巧】(经验瓶)。", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "破坏手被动：拆毁敌方建筑返还 20% 造价！", ChatFormatting.WHITE)
-        session.broadcastMessage(server, "主动「娴熟技巧」：立刻清除电塔施加的挖掘疲劳与蓄风；靠近敌方矿工僵尸（16 格内）还会触发 10 秒隐身——隐身期间避开电塔锁定，且用镐挖敌方建筑伤害翻倍（2 血/次）！", ChatFormatting.AQUA)
-        session.broadcastMessage(server, "提示：请挖掘兵营墙体或核心，最底层的木板地基挖不动；就算不幸阵亡也不会重置兵营血量，放心冲！", ChatFormatting.GRAY)
+        session.broadcastMessage(server, "现在你的职业是「破坏手」，它的被动效果让你在拆除掉敌方的建筑后，会返还 ${salvagePercent}% 的造价（包含升级的造价哦）。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "主动技能「娴熟技巧」在使用后会立即清除你的挖掘疲劳与蓄风，同时若周围 ${stealthRange} 格内有敌方唤灵，还可以让你进入 10 秒的隐身状态。当你隐身时，你对建筑造成的伤害为 2（基础为 1）。", ChatFormatting.AQUA)
+        session.broadcastMessage(server, "看！敌方布置了特斯拉电塔与兵营，现在没有玩家防守。我们可以利用敌方的矿工进入隐身，破坏掉敌方的特斯拉电塔，随后再破坏掉敌方的兵营，为正面战场减轻压力。", ChatFormatting.WHITE)
     }
 
     private fun tickStep9(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
@@ -785,9 +789,10 @@ object TutorialDirector {
             MatchRoster.teleport(player, level, spawn.x + 0.5, spawn.y.toDouble(), spawn.z + 0.5, yaw)
         }
 
-        session.broadcastTitle(server, "引导完成 · 总攻时刻！", "红石爆仓啦！多建兵营爆兵，突破敌方防线！", ChatFormatting.RED)
-        session.broadcastMessage(server, "主基地和矿物反应堆已经为你囤积了大量红石，东北方的敌方基地建有城墙与弩架防线，单座兵营根本打不穿！", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "现在完全自由发挥：多买几座兵营同时出兵，或者升级兵营出苦力怕/僵尸战士，也可以亲自冲锋拆掉东北方的敌方基地核心获胜！", ChatFormatting.WHITE)
+        session.broadcastTitle(server, "引导完成 · 总攻时刻！", "建立自己的防线与攻势，赢下胜利吧！", ChatFormatting.RED)
+        session.broadcastMessage(server, "就在刚刚的时间，基地与反应堆已经囤积了大量红石以及其他矿物资源。现在建立自己的防线与攻势，赢下本场游戏的胜利吧！", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "你可以买更多的兵营同时出兵，也可以升级兵营以生成更强力的怪物；当然，也可以购买大量弩架、城墙以及其他建筑，铺设到敌方基地处，让其退无可退！", ChatFormatting.WHITE)
+        session.broadcastMessage(server, "作为玩家，你当然也可以使用你的镐破坏敌方的建筑哦！", ChatFormatting.AQUA)
     }
 
     private fun tickVictory(server: MinecraftServer, session: TutorialSession) {
