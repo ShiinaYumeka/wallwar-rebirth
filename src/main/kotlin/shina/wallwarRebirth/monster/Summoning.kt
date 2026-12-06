@@ -53,7 +53,9 @@ object Summoning {
         }
         mob.snapTo(x, y, z, yaw, 0f)
         mob.addTag(MatchRules.SUMMONER_TAG)
-        return if (level.addFreshEntity(mob)) mob else null
+        if (!level.addFreshEntity(mob)) return null
+        SummonedUnits.add(unit)
+        return mob
     }
 
     fun footprint(definition: MonsterDefinition, feet: BlockPos): List<BlockPos> {

@@ -188,6 +188,7 @@ object MatchHooks {
         }
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register { entity, world ->
             if (entity is SummonedVex) SummonedUnits.registerVex(entity)
+            else if (entity is SummonedUnit) SummonedUnits.add(entity)
             if (!Match.isArena(world)) return@register
             if (entity is shina.wallwarRebirth.tutorial.TutorialRaiderEntity) return@register
             if (entity is Monster && entity !is SummonedUnit) entity.discard()
