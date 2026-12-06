@@ -57,8 +57,8 @@ object TutorialMap {
     val TESLA_HINT_OFFSET = BlockPos(-13, SURFACE_Y, -11)
     val ENEMY_BARRACKS_OFFSET = BlockPos(18, SURFACE_Y, -18)
     val ENEMY_TESLA_OFFSET = BlockPos(24, SURFACE_Y, -14)
-    val ENEMY_MINER_1_OFFSET = BlockPos(15, SURFACE_Y, -13)
-    val ENEMY_MINER_2_OFFSET = BlockPos(21, SURFACE_Y, -22)
+    val ENEMY_MINER_1_OFFSET = BlockPos(19, SURFACE_Y, -14)
+    val ENEMY_MINER_2_OFFSET = BlockPos(22, SURFACE_Y, -18)
     val ENEMY_DEF_WALL_WEST_OFFSET = BlockPos(27, SURFACE_Y, -36)
     val ENEMY_DEF_WALL_SOUTH_OFFSET = BlockPos(36, SURFACE_Y, -27)
 

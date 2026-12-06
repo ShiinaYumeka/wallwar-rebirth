@@ -261,7 +261,7 @@ object TutorialDirector {
             if (Classes.isWreckerStealthActive(player)) {
                 session.broadcastMessage(server, "✔ 娴熟技巧已触发 10 秒隐身并清除了疲劳与蓄风，隐身期间挖建筑双倍伤害，趁现在速拆兵营！", ChatFormatting.AQUA)
             } else {
-                session.broadcastMessage(server, "提示：已清除疲劳与蓄风，靠近敌方矿工僵尸（16 格内）开技能才能触发 10 秒隐身与双倍拆家！", ChatFormatting.YELLOW)
+                session.broadcastMessage(server, "提示：已清除疲劳与蓄风，靠近敌方矿工僵尸（${MatchRules.WRECKER_INVISIBILITY_RANGE.toInt()} 格内）开技能才能触发 10 秒隐身与双倍拆家！", ChatFormatting.YELLOW)
             }
         }
     }
