@@ -52,6 +52,8 @@ class SiteCoreBlock(properties: Properties) : BaseEntityBlock(properties), Polym
         CoreForm.REDSTONE_LAMP -> Blocks.REDSTONE_LAMP.defaultBlockState()
         CoreForm.SEA_LANTERN -> Blocks.SEA_LANTERN.defaultBlockState()
         CoreForm.LODESTONE -> Blocks.LODESTONE.defaultBlockState()
+        CoreForm.LECTERN -> Blocks.LECTERN.defaultBlockState()
+        CoreForm.ENCHANTING_TABLE -> Blocks.ENCHANTING_TABLE.defaultBlockState()
     }
 
     override fun onPolymerBlockSend(
@@ -176,6 +178,8 @@ enum class CoreForm : StringRepresentable {
     REDSTONE_LAMP,
     SEA_LANTERN,
     LODESTONE,
+    LECTERN,
+    ENCHANTING_TABLE,
     ;
 
     override fun getSerializedName(): String = name.lowercase()

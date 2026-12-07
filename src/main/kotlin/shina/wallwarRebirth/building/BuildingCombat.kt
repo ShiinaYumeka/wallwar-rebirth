@@ -57,6 +57,7 @@ object BuildingCombat {
             Buildings.GUIDED_CANNON.id, Buildings.TELEPORT_SPIRE.id -> SuperWeapons.tickCooldown(site)
             Buildings.BARRACKS.id, Buildings.PILLAGER.id -> BarracksWork.tick(site, level)
             Buildings.FARMLAND.id -> FarmlandWork.tick(site, level)
+            Buildings.ENCHANTING_TABLE.id -> EnchantingTableWork.tick(site, level)
         }
         if (site.actionAge != before && (site.actionAge % 20 == 0 || site.actionAge == 30)) site.setChanged()
         if (site.eggReleaseAge != beforeEgg && site.eggReleaseAge == 0) site.setChanged()

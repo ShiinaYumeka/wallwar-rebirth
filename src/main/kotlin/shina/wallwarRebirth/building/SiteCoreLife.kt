@@ -188,6 +188,11 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     crystalFurnaceTicks = from.crystalFurnaceTicks
     crystalFurnaceIron = from.crystalFurnaceIron
     crystalFurnaceCopper = from.crystalFurnaceCopper
+    libraryBooks = from.libraryBooks
+    libraryShelves = from.libraryShelves
+    enchantBookshelves = from.enchantBookshelves
+    enchantAutoOn = from.enchantAutoOn
+    enchantScanAge = from.enchantScanAge
     copyItems(from.storage, storage)
     copyItems(from.barracksMaterials, barracksMaterials)
     copyItems(from.barracksEggs, barracksEggs)
@@ -279,6 +284,7 @@ internal fun SiteCoreBlockEntity.storedDestroy() {
     BarracksWork.discardStock(this, world)
     FarmlandWork.dropStored(this, world)
     CrystalFurnaceWork.abortAndDrop(this, world)
+    EnchantingTableWork.dropBooksOnDestroy(this, world)
     val parts = partPositions.toList()
     partPositions.clear()
     BuildingStyles.clearTrackedParts(

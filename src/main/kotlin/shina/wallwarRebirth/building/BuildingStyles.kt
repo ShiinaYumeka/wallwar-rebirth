@@ -66,6 +66,10 @@ object BuildingStyles {
                 "x"
             }
             Footprint.WALL_9 -> wallAxis(pieces) ?: return "样式超出占地"
+            Footprint.RECT_11_9 -> {
+                if (pieces.any { !BuildingFootprints.inside(definition, it.x, it.z) }) return "样式超出占地"
+                "x"
+            }
         }
         val folder = folder(buildingId)
         java.nio.file.Files.createDirectories(folder)
@@ -150,6 +154,12 @@ object BuildingStyles {
         } else emptySet()
         clearOwned(level, origin, previousParts.filterNot { it in preserved })
         setCoreForm(level, origin, definition)
+        val bookshelfLimit = if (definition.id == Buildings.ENCHANTING_TABLE.id) {
+            core?.enchantBookshelves ?: 0
+        } else {
+            Int.MAX_VALUE
+        }
+        var bookshelfSeen = 0
         val placed = ArrayList<BlockPos>()
         for (piece in loaded.pieces) {
             val relative = rotate(piece, rotation)
@@ -157,6 +167,10 @@ object BuildingStyles {
             val pos = origin.offset(relative.x, relative.y, relative.z)
             if (pos == origin || level.isOutsideBuildHeight(pos)) continue
             if (skipRelative(definition, relative)) continue
+            if (definition.id == Buildings.ENCHANTING_TABLE.id && relative.state.block == Blocks.BOOKSHELF) {
+                val index = bookshelfSeen++
+                if (index >= bookshelfLimit) continue
+            }
             if (hasTeamFoundation(definition) && pos == origin.below() && pos !in previousParts &&
                 !canAddTeamFoundation(level, pos)
             ) continue
@@ -274,7 +288,7 @@ object BuildingStyles {
     }
 
     private fun rotation(definition: BuildingDefinition, axis: String, facing: Direction): Rotation {
-        if (definition.footprint != Footprint.WALL_9) return Rotation.NONE
+        if (definition.footprint != Footprint.WALL_9 && definition.footprint != Footprint.RECT_11_9) return Rotation.NONE
         val target = if (facing.axis == Direction.Axis.Z) "x" else "z"
         return when {
             axis == target -> Rotation.NONE
@@ -282,6 +296,28 @@ object BuildingStyles {
             else -> Rotation.COUNTERCLOCKWISE_90
         }
     }
+
+    internal fun enchantingBookshelfPos(
+        level: ServerLevel,
+        origin: BlockPos,
+        rank: Int,
+        facing: Direction,
+        slotIndex: Int,
+    ): BlockPos? {
+        val loaded = load(level, Buildings.ENCHANTING_TABLE, rank) ?: return null
+        val rotation = rotation(Buildings.ENCHANTING_TABLE, loaded.axis, facing)
+        var seen = 0
+        for (piece in loaded.pieces) {
+            val relative = rotate(piece, rotation)
+            if (relative.state.block != Blocks.BOOKSHELF) continue
+            if (seen == slotIndex) return origin.offset(relative.x, relative.y, relative.z)
+            seen++
+        }
+        return null
+    }
+
+    internal fun placeBookshelfPart(level: ServerLevel, origin: BlockPos, pos: BlockPos): Boolean =
+        placeStructurePart(level, origin, pos, Blocks.BOOKSHELF.defaultBlockState())
 
     private fun rotate(piece: Piece, rotation: Rotation): Piece {
         val (x, z) = when (rotation) {
@@ -483,6 +519,8 @@ object BuildingStyles {
             Buildings.GUIDED_CANNON.id -> CoreForm.REDSTONE_LAMP
             Buildings.TELEPORT_SPIRE.id -> CoreForm.SEA_LANTERN
             Buildings.QUAKE.id -> CoreForm.LODESTONE
+            Buildings.LIBRARY.id -> CoreForm.LECTERN
+            Buildings.ENCHANTING_TABLE.id -> CoreForm.ENCHANTING_TABLE
             else -> CoreForm.BEACON
         }
         if (state.getValue(SiteCoreBlock.FORM) != form) {

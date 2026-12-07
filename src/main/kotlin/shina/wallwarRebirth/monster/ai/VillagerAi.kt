@@ -6,6 +6,7 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.ai.util.DefaultRandomPos
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.building.FarmlandWork
+import shina.wallwarRebirth.building.LibraryWork
 import shina.wallwarRebirth.building.MineralReactorCapture
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
@@ -32,6 +33,10 @@ object VillagerAi {
             tickCall(mob, level, destination)
             return
         }
+        if (mob.isLibrarian()) {
+            LibrarianAi.tick(mob, level)
+            return
+        }
         if (mob.isFarmer()) {
             tickFarmer(mob, level)
             return
@@ -46,6 +51,11 @@ object VillagerAi {
     }
 
     private fun tickCall(mob: SummonedVillager, level: ServerLevel, destination: BlockPos) {
+        val library = LibraryWork.live(level, destination, mob.summonedTeam)
+        if (library != null) {
+            LibrarianAi.tickCallToLibrary(mob, level, library)
+            return
+        }
         val site = FarmlandWork.live(level, destination, mob.summonedTeam)
         if (site == null || deferIfBlocked(mob, Work.CALL, destination)) {
             mob.mind.finishCall()

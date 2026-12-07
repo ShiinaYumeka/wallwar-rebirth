@@ -44,6 +44,7 @@ enum class Footprint {
     SQUARE_3,
     SQUARE_1,
     WALL_9,
+    RECT_11_9,
 }
 
 data class MineralOutput(

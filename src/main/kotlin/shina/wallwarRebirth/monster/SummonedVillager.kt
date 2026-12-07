@@ -34,6 +34,14 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     internal var workCrop: BlockPos? = null
     private val deferredWorkSites = HashMap<BlockPos, Int>()
     var workAge: Int = 0
+    var librarianNotes: Int = 0
+    var librarianCarryingShelf: Boolean = false
+    var librarianState: String = "待命"
+    internal var librarianWritingPhase: Boolean = false
+    internal var librarianPatrolTarget: BlockPos? = null
+    internal var librarianRecordTicks: Int = 0
+    internal var librarianWriteTicks: Int = 0
+    internal val librarianVisited: MutableSet<BlockPos> = HashSet()
 
     init {
         setPersistenceRequired()
@@ -87,10 +95,27 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
 
     fun isFarmer(): Boolean = villagerData.profession().`is`(VillagerProfession.FARMER)
 
+    fun isLibrarian(): Boolean = villagerData.profession().`is`(VillagerProfession.LIBRARIAN)
+
     fun becomeFarmer() {
         val world = level() as? ServerLevel ?: return
         setVillagerData(villagerData.withProfession(world.registryAccess(), VillagerProfession.FARMER))
-        customName = net.minecraft.network.chat.Component.literal("唤灵·农民").withStyle { style ->
+        applyProfessionName(world, "唤灵·农民")
+    }
+
+    fun becomeLibrarian() {
+        val world = level() as? ServerLevel ?: return
+        setVillagerData(villagerData.withProfession(world.registryAccess(), VillagerProfession.LIBRARIAN))
+        applyProfessionName(world, "唤灵·图书管理员")
+        librarianState = "巡逻记录中"
+        librarianVisited.clear()
+        librarianPatrolTarget = null
+        librarianRecordTicks = 0
+        librarianWriteTicks = 0
+    }
+
+    private fun applyProfessionName(world: ServerLevel, label: String) {
+        customName = net.minecraft.network.chat.Component.literal(label).withStyle { style ->
             val shown = (world.server.scoreboard.getPlayerTeam(summonedTeam)?.color
                 ?: net.minecraft.ChatFormatting.WHITE).let { color ->
                 if (color == net.minecraft.ChatFormatting.RESET) net.minecraft.ChatFormatting.WHITE else color
@@ -161,13 +186,22 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {
         super.addAdditionalSaveData(output)
         output.putInt("WorkAge", workAge)
+        if (librarianNotes > 0) output.putInt("LibrarianNotes", librarianNotes)
+        if (librarianCarryingShelf) output.putBoolean("LibrarianCarryingShelf", true)
         mind.save(output)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
         workAge = input.getIntOr("WorkAge", 0)
+        librarianNotes = input.getIntOr("LibrarianNotes", 0)
+        librarianCarryingShelf = input.getBooleanOr("LibrarianCarryingShelf", false)
         mind.load(input)
         SummonedGear.apply(this, this)
+        val world = level() as? ServerLevel
+        if (world != null) {
+            if (isFarmer()) applyProfessionName(world, "唤灵·农民")
+            else if (isLibrarian()) applyProfessionName(world, "唤灵·图书管理员")
+        }
     }
 }

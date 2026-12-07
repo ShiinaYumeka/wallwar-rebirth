@@ -1,12 +1,16 @@
 package shina.wallwarRebirth.monster
 
 import net.minecraft.core.BlockPos
+import net.minecraft.core.component.DataComponents
+import net.minecraft.core.registries.Registries
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.Mob
+import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.Vec3
+import kotlin.math.ceil
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.Relay
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
@@ -80,8 +84,12 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
             mob.navigation.stop()
             mob.lookControl.setLookAt(Vec3.atCenterOf(pos))
             minerTicks++
-            if (minerTicks < MatchRules.MINER_MINE_TICKS) return
-            if (level.destroyBlock(pos, false)) minerCargo++
+            if (minerTicks < mineTicksForPickaxe()) return
+            if (level.destroyBlock(pos, false)) {
+                val fortune = pickaxeEnchantmentLevel(Enchantments.FORTUNE)
+                val bonus = if (fortune > 0 && mob.random.nextDouble() < fortune * 0.25) 1 else 0
+                minerCargo = (minerCargo + 1 + bonus).coerceAtMost(MatchRules.MINER_CARGO)
+            }
             minerPile.remove(target)
             deferredOres.remove(target)
             miningOre = null
@@ -221,6 +229,23 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
     }
 
     private fun distanceToCore(pos: BlockPos): Double = mob.position().distanceTo(Vec3.atCenterOf(pos))
+
+    private fun mineTicksForPickaxe(): Int {
+        val efficiency = pickaxeEnchantmentLevel(Enchantments.EFFICIENCY)
+        if (efficiency <= 0) return MatchRules.MINER_MINE_TICKS
+        val factor = (1.0 - efficiency * 0.20).coerceAtLeast(0.2)
+        return ceil(MatchRules.MINER_MINE_TICKS * factor).toInt().coerceAtLeast(4)
+    }
+
+    private fun pickaxeEnchantmentLevel(
+        enchantment: net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment>,
+    ): Int {
+        val stack = mob.mainHandItem
+        if (stack.isEmpty) return 0
+        val enchants = stack.get(DataComponents.ENCHANTMENTS) ?: return 0
+        val key = mob.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(enchantment).orElse(null) ?: return 0
+        return enchants.getLevel(key)
+    }
 
     private companion object {
         const val MAX_ATTEMPTS = 3

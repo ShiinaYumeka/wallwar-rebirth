@@ -134,6 +134,8 @@ private fun guideBuildings(): List<GuideBuilding> = listOf(
     GuideBuilding(Buildings.CANNON.id, Buildings.CANNON.displayName, Buildings.CANNON, Items.DISPENSER),
     GuideBuilding(Buildings.RELAY.id, Buildings.RELAY.displayName, Buildings.RELAY, Items.HOPPER),
     GuideBuilding(Buildings.FARMLAND.id, Buildings.FARMLAND.displayName, Buildings.FARMLAND, Items.COMPOSTER),
+    GuideBuilding(Buildings.LIBRARY.id, Buildings.LIBRARY.displayName, Buildings.LIBRARY, Items.LECTERN),
+    GuideBuilding(Buildings.ENCHANTING_TABLE.id, Buildings.ENCHANTING_TABLE.displayName, Buildings.ENCHANTING_TABLE, Items.ENCHANTING_TABLE),
     GuideBuilding(Buildings.PILLAGER.id, Buildings.PILLAGER.displayName, Buildings.PILLAGER, Items.WHITE_BANNER),
     GuideBuilding(Buildings.WORKSHOP.id, Buildings.WORKSHOP.displayName, Buildings.WORKSHOP, Items.BLAST_FURNACE),
     GuideBuilding(Buildings.CRYSTAL_FURNACE.id, Buildings.CRYSTAL_FURNACE.displayName, Buildings.CRYSTAL_FURNACE, Items.FURNACE),
@@ -151,6 +153,7 @@ private fun footprintText(footprint: Footprint): String = when (footprint) {
     Footprint.SQUARE_3 -> "3×3"
     Footprint.SQUARE_1 -> "1×1"
     Footprint.WALL_9 -> "1×9"
+    Footprint.RECT_11_9 -> "11×9"
 }
 
 private fun costOptions(definition: BuildingDefinition): List<GuideOption> {
@@ -171,6 +174,10 @@ private fun costOptions(definition: BuildingDefinition): List<GuideOption> {
                 upgrade.toLevel,
             ),
         )
+    }
+    if (definition.id == Buildings.ENCHANTING_TABLE.id) {
+        options.add(GuideOption(Items.BOOKSHELF, "2 级", listOf("由图书管理员摆放 ${MatchRules.ENCHANTING_TABLE_LV2_SHELVES} 个书架"), 2))
+        options.add(GuideOption(Items.BOOKSHELF, "3 级", listOf("由图书管理员摆放 ${MatchRules.ENCHANTING_TABLE_LV3_SHELVES} 个书架"), 3))
     }
     return options
 }
@@ -279,6 +286,22 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
     Buildings.TELEPORT_SPIRE.id -> {
         val cooldown = MatchRules.TELEPORT_SPIRE_COOLDOWN[index]
         listOf(GuideOption(Items.CLOCK, "冷却 ${MatchRules.secondsText(cooldown)} 秒", count = wholeSeconds(cooldown)))
+    }
+    Buildings.ENCHANTING_TABLE.id -> {
+        val radius = MatchRules.ENCHANTING_TABLE_RADIUS[index].toInt()
+        val mobCost = MatchRules.ENCHANTING_TABLE_MOB_LAPIS[index]
+        val playerCost = MatchRules.ENCHANTING_TABLE_PLAYER_LAPIS[index]
+        val shelves = when (index) {
+            0 -> 0
+            1 -> MatchRules.ENCHANTING_TABLE_LV2_SHELVES
+            else -> MatchRules.ENCHANTING_TABLE_LV3_SHELVES
+        }
+        listOf(
+            GuideOption(Items.BOOKSHELF, "所需书架 $shelves", count = shelves.coerceAtLeast(1)),
+            GuideOption(Items.ENDER_EYE, "自动附魔半径 $radius 格", count = radius),
+            GuideOption(Items.LAPIS_LAZULI, "唤灵单次 $mobCost 青金石", count = mobCost),
+            GuideOption(Items.ENCHANTED_BOOK, "玩家洗词条 $playerCost 青金石", count = playerCost),
+        )
     }
     Buildings.QUAKE.id -> {
         val range = MatchRules.QUAKE_RANGE.toInt()

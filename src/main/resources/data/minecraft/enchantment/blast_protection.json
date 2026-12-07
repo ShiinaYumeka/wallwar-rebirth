@@ -29,31 +29,6 @@
             ]
           }
         }
-      },
-      {
-        "effect": {
-          "type": "minecraft:add",
-          "value": {
-            "type": "minecraft:linear",
-            "base": 1.25,
-            "per_level_above_first": 0.5
-          }
-        },
-        "requirements": {
-          "condition": "minecraft:damage_source_properties",
-          "predicate": {
-            "tags": [
-              {
-                "expected": false,
-                "id": "minecraft:is_explosion"
-              },
-              {
-                "expected": false,
-                "id": "minecraft:bypasses_invulnerability"
-              }
-            ]
-          }
-        }
       }
     ]
   },
@@ -70,7 +45,6 @@
   "slots": [
     "armor"
   ],
-  "primary_items": "#minecraft:enchantable/leg_armor",
   "supported_items": "#minecraft:enchantable/armor",
-  "weight": 6
+  "weight": 2
 }

@@ -88,6 +88,11 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var crystalFurnaceTicks: Int = 0
     var crystalFurnaceIron: Int = 0
     var crystalFurnaceCopper: Int = 0
+    var libraryBooks: Int = 0
+    var libraryShelves: Int = 0
+    var enchantBookshelves: Int = 0
+    var enchantAutoOn: Boolean = true
+    var enchantScanAge: Int = 0
     val storage: SimpleContainer = SimpleContainer(STORAGE_SIZE).also { container ->
         container.addListener { setChanged() }
     }
@@ -222,6 +227,11 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         barracksEggs.clearContent()
         mineralAges.clear()
         CrystalFurnaceWork.reset(this)
+        libraryBooks = 0
+        libraryShelves = 0
+        enchantBookshelves = 0
+        enchantAutoOn = true
+        enchantScanAge = 0
         clearModules()
         partPositions.clear()
         partPositions.addAll(

@@ -112,6 +112,11 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     output.putInt("CrystalFurnaceTicks", crystalFurnaceTicks)
     output.putInt("CrystalFurnaceIron", crystalFurnaceIron)
     output.putInt("CrystalFurnaceCopper", crystalFurnaceCopper)
+    output.putInt("LibraryBooks", libraryBooks)
+    output.putInt("LibraryShelves", libraryShelves)
+    output.putInt("EnchantBookshelves", enchantBookshelves)
+    output.putBoolean("EnchantAutoOn", enchantAutoOn)
+    output.putInt("EnchantScanAge", enchantScanAge)
     val items = (0 until storage.containerSize).map { storage.getItem(it) }
     output.store("Storage", ItemStack.OPTIONAL_CODEC.listOf(), items)
     output.store(
@@ -217,6 +222,11 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     crystalFurnaceTicks = input.getIntOr("CrystalFurnaceTicks", 0)
     crystalFurnaceIron = input.getIntOr("CrystalFurnaceIron", 0)
     crystalFurnaceCopper = input.getIntOr("CrystalFurnaceCopper", 0)
+    libraryBooks = input.getIntOr("LibraryBooks", 0)
+    libraryShelves = input.getIntOr("LibraryShelves", 0)
+    enchantBookshelves = input.getIntOr("EnchantBookshelves", 0)
+    enchantAutoOn = input.getBooleanOr("EnchantAutoOn", true)
+    enchantScanAge = input.getIntOr("EnchantScanAge", 0)
     val items = input.read("Storage", ItemStack.OPTIONAL_CODEC.listOf()).orElse(emptyList())
     if (items != null) {
         items.forEachIndexed { slot, stack ->

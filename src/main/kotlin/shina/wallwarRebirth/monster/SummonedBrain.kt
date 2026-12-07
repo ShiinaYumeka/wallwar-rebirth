@@ -67,6 +67,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var returningHome = false
     private var fuseLive = false
     private var fuseBuilding: SiteCoreBlockEntity? = null
+    var enchantedByTable: Boolean = false
     private val travelSpeed = when (mob) {
         is SummonedIllusioner -> MatchRules.ILLUSIONER_WALK_SPEED
         is SummonedVillager -> MatchRules.VILLAGER_WALK_SPEED
@@ -461,6 +462,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         output.putString("FollowOwner", followOwnerId?.toString() ?: "")
         output.putBoolean("ReturningToOwner", returningToOwner)
         output.putInt("HoldEpochSeen", holdEpochSeen)
+        if (enchantedByTable) output.putBoolean("EnchantedByTable", true)
     }
 
     fun load(input: net.minecraft.world.level.storage.ValueInput) {
@@ -496,6 +498,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         followOwnerId = readId(input, "FollowOwner")
         returningToOwner = input.getBooleanOr("ReturningToOwner", false)
         holdEpochSeen = input.getIntOr("HoldEpochSeen", 0)
+        enchantedByTable = input.getBooleanOr("EnchantedByTable", false)
         SummonedGear.applyStats(mob, stats, fill = false)
     }
 

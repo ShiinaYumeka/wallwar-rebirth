@@ -327,6 +327,12 @@ object ModItems {
     val CORE_FARMLAND: Item = core("core_farmland", "农田核心", Items.COMPOSTER, "farmland")
 
     @JvmField
+    val CORE_LIBRARY: Item = core("core_library", "大图书馆核心", Items.LECTERN, "library")
+
+    @JvmField
+    val CORE_ENCHANTING_TABLE: Item = core("core_enchanting_table", "附魔台核心", Items.ENCHANTING_TABLE, "enchanting_table")
+
+    @JvmField
     val CORE_WORKSHOP: Item = core("core_workshop", "晶核工坊核心", Items.BLAST_FURNACE, "workshop")
 
     @JvmField
@@ -392,6 +398,8 @@ object ModItems {
         CORE_RELAY
         CORE_PILLAGER
         CORE_FARMLAND
+        CORE_LIBRARY
+        CORE_ENCHANTING_TABLE
         CORE_WORKSHOP
         CORE_CRYSTAL_FURNACE
         CORE_GUIDED_CANNON

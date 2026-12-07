@@ -173,6 +173,8 @@ object BaseShop {
         Page.BUILDING -> listOf(
             building(0, 0, ModItems.CORE_RELAY, Buildings.RELAY),
             building(1, 0, ModItems.CORE_FARMLAND, Buildings.FARMLAND),
+            building(2, 0, ModItems.CORE_LIBRARY, Buildings.LIBRARY),
+            building(3, 0, ModItems.CORE_ENCHANTING_TABLE, Buildings.ENCHANTING_TABLE),
             building(0, 1, ModItems.CORE_BARRACKS, Buildings.BARRACKS),
             building(1, 1, ModItems.CORE_PILLAGER, Buildings.PILLAGER),
             building(2, 1, ModItems.CORE_WORKSHOP, Buildings.WORKSHOP),
@@ -234,6 +236,8 @@ object BaseShop {
                 Items.IRON_INGOT -> "iron"
                 Items.DIAMOND -> "diamond"
                 Items.LAPIS_LAZULI -> "lapis"
+                Items.WHEAT -> "wheat"
+                Items.OAK_LOG -> "logs"
                 else -> error("Unsupported building currency: ${cost.item}")
             }
             WallwarMod.idOf(material) to cost.count

@@ -1,0 +1,12 @@
+{
+  "description": {
+    "text": "原木",
+    "color": "yellow"
+  },
+  "item_filter": {
+    "items": "#minecraft:logs"
+  },
+  "icon_override": {
+    "id": "minecraft:oak_log"
+  }
+}

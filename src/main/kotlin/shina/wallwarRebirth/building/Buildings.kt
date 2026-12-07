@@ -435,7 +435,57 @@ object Buildings {
         neutral = true,
     )
 
-    private val all = listOf(BASE, WALL, TOWER, TESLA, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
+    val LIBRARY = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.WHEAT, MatchRules.LIBRARY_PRICE_WHEAT, "小麦"),
+            ItemAmount(Items.OAK_LOG, MatchRules.LIBRARY_PRICE_LOGS, "原木", ItemTags.LOGS),
+        ),
+        id = "library",
+        displayName = "大图书馆",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 1,
+        structure = { _ -> WallwarMod.idOf("building/library/level_1") },
+        upgrades = emptyList(),
+        production = emptyList(),
+        healthByLevel = listOf(MatchRules.LIBRARY_HEALTH),
+        icon = Items.LECTERN,
+        summary = "召集图书管理员巡逻写书并搬运书架升级附魔台",
+        details = listOf(
+            LevelNote(1, "每队限 1 座，不能升级\n管理员巡逻连通建筑积累记录，消耗小麦写书\n每 3 本书制成 1 个书架并搬往同队附魔台"),
+        ),
+        footprint = Footprint.RECT_11_9,
+        acceptsModules = false,
+        acceptsDiffusion = false,
+        teamUnique = true,
+    )
+
+    val ENCHANTING_TABLE = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.DIAMOND, MatchRules.ENCHANTING_TABLE_PRICE_DIAMOND, "钻石"),
+            ItemAmount(Items.IRON_INGOT, MatchRules.ENCHANTING_TABLE_PRICE_IRON, "铁锭"),
+        ),
+        id = "enchanting_table",
+        displayName = "附魔台",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 3,
+        structure = { level -> WallwarMod.idOf("building/enchanting_table/level_$level") },
+        upgrades = emptyList(),
+        production = emptyList(),
+        healthByLevel = List(3) { MatchRules.ENCHANTING_TABLE_HEALTH },
+        icon = Items.ENCHANTING_TABLE,
+        summary = "自动为附近有装备的友方唤灵附魔，也可供玩家洗词条",
+        details = listOf(
+            LevelNote(1, "需书架 0 个 · 自动附魔半径 8 格\n唤灵消耗青金石 ×1，玩家洗词条 ×8"),
+            LevelNote(2, "需书架 8 个 · 自动附魔半径 16 格\n唤灵消耗青金石 ×2，玩家洗词条 ×16"),
+            LevelNote(3, "需书架 16 个 · 自动附魔半径 24 格\n唤灵消耗青金石 ×3，玩家洗词条 ×24"),
+        ),
+        footprint = Footprint.SQUARE_9,
+        acceptsModules = false,
+        acceptsDiffusion = false,
+        teamUnique = true,
+    )
+
+    private val all = listOf(BASE, WALL, TOWER, TESLA, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, LIBRARY, ENCHANTING_TABLE, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
 
     fun byId(id: String): BuildingDefinition? = all.firstOrNull { it.id == id }
 
