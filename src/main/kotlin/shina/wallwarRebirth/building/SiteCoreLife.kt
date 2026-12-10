@@ -191,7 +191,8 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     crystalFurnaceIron = from.crystalFurnaceIron
     crystalFurnaceCopper = from.crystalFurnaceCopper
     granaryBreadTicks = from.granaryBreadTicks
-    brewRecipe = from.brewRecipe
+    brewQueue.clear()
+    brewQueue.addAll(from.brewQueue)
     brewTicks = from.brewTicks
     libraryBooks = from.libraryBooks
     libraryShelves = from.libraryShelves

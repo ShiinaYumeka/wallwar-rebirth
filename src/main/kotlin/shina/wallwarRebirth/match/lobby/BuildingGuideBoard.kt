@@ -306,6 +306,9 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
             GuideOption(Items.ENCHANTED_BOOK, "主手洗词条 $playerCost 青金石", count = playerCost),
         )
     }
+    Buildings.BREWING_SHED.id -> BrewRecipe.available.filter { it.rank == index + 1 }.map { recipe ->
+        GuideOption(Items.SPLASH_POTION, "${recipe.title}药水", listOf("每瓶耗 ${recipe.wheat} 小麦 · ${recipe.seconds} 秒"))
+    }
     Buildings.QUAKE.id -> {
         val range = MatchRules.QUAKE_RANGE.toInt()
         listOf(

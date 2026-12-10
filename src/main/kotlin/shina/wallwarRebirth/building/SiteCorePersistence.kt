@@ -113,8 +113,10 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     output.putInt("CrystalFurnaceIron", crystalFurnaceIron)
     output.putInt("CrystalFurnaceCopper", crystalFurnaceCopper)
     output.putInt("GranaryBreadTicks", granaryBreadTicks)
-    output.putString("BrewRecipe", brewRecipe)
-    output.putInt("BrewTicks", brewTicks)
+    if (brewQueue.isNotEmpty()) {
+        output.store("BrewQueue", BrewOrder.CODEC.listOf(), brewQueue.toList())
+        output.putInt("BrewTicks", brewTicks)
+    }
     output.putInt("LibraryBooks", libraryBooks)
     output.putInt("LibraryShelves", libraryShelves)
     output.putInt("EnchantBookshelves", enchantBookshelves)
@@ -226,8 +228,18 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     crystalFurnaceIron = input.getIntOr("CrystalFurnaceIron", 0)
     crystalFurnaceCopper = input.getIntOr("CrystalFurnaceCopper", 0)
     granaryBreadTicks = input.getIntOr("GranaryBreadTicks", 0)
-    brewRecipe = input.getStringOr("BrewRecipe", "")
-    brewTicks = input.getIntOr("BrewTicks", 0)
+    brewQueue.clear()
+    val brewOrders = input.read("BrewQueue", BrewOrder.CODEC.listOf()).orElse(emptyList())
+    if (brewOrders != null) {
+        brewOrders.filterTo(brewQueue) { it.recipe.rank > 0 }
+    }
+    if (brewQueue.isEmpty()) {
+        val legacyRecipe = BrewRecipe.byName(input.getStringOr("BrewRecipe", ""))
+        if (legacyRecipe != null && legacyRecipe.rank > 0) brewQueue.addLast(BrewOrder.legacy(legacyRecipe))
+    }
+    brewTicks = brewQueue.firstOrNull()?.recipe?.let { recipe ->
+        input.getIntOr("BrewTicks", recipe.brewTicks).coerceIn(0, recipe.brewTicks)
+    } ?: 0
     libraryBooks = input.getIntOr("LibraryBooks", 0)
     libraryShelves = input.getIntOr("LibraryShelves", 0)
     enchantBookshelves = input.getIntOr("EnchantBookshelves", 0)

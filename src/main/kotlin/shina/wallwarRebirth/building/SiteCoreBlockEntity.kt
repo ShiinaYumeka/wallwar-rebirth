@@ -89,7 +89,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var crystalFurnaceIron: Int = 0
     var crystalFurnaceCopper: Int = 0
     var granaryBreadTicks: Int = 0
-    var brewRecipe: String = ""
+    internal val brewQueue = ArrayDeque<BrewOrder>()
     var brewTicks: Int = 0
     var libraryBooks: Int = 0
     var libraryShelves: Int = 0
@@ -131,7 +131,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         if (buildingId == Buildings.TOWER.id) TowerCrossbows.ensure(this, level)
         CrystalFurnaceWork.tick(this, level)
         if (buildingId == Buildings.BREWING_SHED.id && level.dimension() == MatchRules.DIMENSION && Match.phase == Match.Phase.SETTLE) {
-            AgricultureWork.cancelBatch(this, level)
+            AgricultureWork.cancelBrewing(this, level)
         }
         if (Match.frozen(level) || shina.wallwarRebirth.tutorial.TutorialManager.isSlotFrozen(level, blockPos)) {
             HealthBars.tick(this, level, definition)
@@ -228,7 +228,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         mineralAges.clear()
         CrystalFurnaceWork.reset(this)
         granaryBreadTicks = 0
-        brewRecipe = ""
+        brewQueue.clear()
         brewTicks = 0
         libraryBooks = 0
         libraryShelves = 0
@@ -497,7 +497,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         if (world != null) {
             val server = world as? ServerLevel
             if (server != null) {
-                if (buildingId == Buildings.BREWING_SHED.id) AgricultureWork.cancelBatch(this, server)
+                if (buildingId == Buildings.BREWING_SHED.id) AgricultureWork.cancelBrewing(this, server)
                 BarracksWork.discardStock(this, server)
                 restoreCovered(server)
                 CannonCrew.evict(this, server)

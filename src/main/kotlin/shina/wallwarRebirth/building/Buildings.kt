@@ -528,7 +528,7 @@ object Buildings {
         healthByLevel = listOf(40, 40, 40),
         icon = Items.BREWING_STAND,
         summary = "消耗小麦炼制喷溅药水，并解锁唤灵·女巫",
-        details = listOf(LevelNote(1, "每队限 1 座，需已放置的大图书馆才能购买\n增益只对友方生效，减益只对敌方生效")),
+        details = listOf(LevelNote(1, "每队限 1 座，需已放置的大图书馆才能购买\n消耗小麦排队炼药，完成后自动入库\n增益只对友方生效，减益只对敌方生效")),
         teamUnique = true,
         purchaseCosts = brewingCost(4, 48),
     )

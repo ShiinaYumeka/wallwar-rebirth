@@ -19,7 +19,7 @@ internal class AgricultureGui(
     private val site: SiteCoreBlockEntity,
     private val definition: BuildingDefinition,
 ) : SimpleGui(
-    if (definition.id == Buildings.BREWING_SHED.id) MenuType.GENERIC_9x4 else MenuType.GENERIC_9x3,
+    if (definition.id == Buildings.BREWING_SHED.id) MenuType.GENERIC_9x6 else MenuType.GENERIC_9x3,
     viewer,
     false,
 ) {
@@ -31,7 +31,9 @@ internal class AgricultureGui(
         for (slot in 0 until size) setSlot(slot, blank)
         if (brewing) {
             setSlotRedirect(29, FilterSlot(site.storage, AgricultureWork.BREW_INPUT) { it.`is`(Items.WHEAT) })
-            setSlotRedirect(33, FilterSlot(site.storage, AgricultureWork.BREW_OUTPUT) { false })
+            for ((offset, slot) in AgricultureWork.brewOutputs.withIndex()) {
+                setSlotRedirect(36 + offset, FilterSlot(site.storage, slot) { false })
+            }
         } else {
             setSlotRedirect(22, FilterSlot(site.storage, GranaryWork.OUTPUT) { false })
         }
@@ -55,15 +57,24 @@ internal class AgricultureGui(
             .setName(line(definition.displayName, ChatFormatting.YELLOW))
             .appendLore(line("生命 ${site.health}/${site.maxHealth(definition)}"))
         if (brewing) {
-            info.appendLore(line("左侧暂存小麦，右侧取出产物"))
+            info.appendLore(line("左侧暂存小麦，底部两排领取药水"))
             setSlot(0, upgradeButton(viewer, site, definition, ::paint))
             for ((index, recipe) in BrewRecipe.available.withIndex()) {
                 val slot = 10 + index + (index / 5) * 4
                 setSlot(slot, recipeButton(recipe))
             }
-            val recipe = BrewRecipe.byName(site.brewRecipe)
+            val recipe = site.brewQueue.firstOrNull()?.recipe
             val progress = ItemStackBuilder.of(Items.CLOCK)
-                .setName(line(recipe?.let { "${it.title} · ${remaining(site.brewTicks)} 秒" } ?: "等待炼制"))
+                .setName(line(when {
+                    recipe == null -> "等待炼制"
+                    site.brewTicks == 0 -> "${recipe.title} · 等待仓库空位"
+                    else -> "${recipe.title} · ${remaining(site.brewTicks)} 秒"
+                }))
+            val waiting = (site.brewQueue.size - 1).coerceAtLeast(0)
+            progress.appendLore(line("队列中有 $waiting 瓶等待炼制"))
+            for ((index, order) in site.brewQueue.asSequence().drop(1).take(5).withIndex()) {
+                progress.appendLore(line("${index + 1}. ${order.recipe.title}"))
+            }
             show(31, progress.build())
         } else {
             val wheat = TeamWarehouses.count(site.team, Items.WHEAT)
@@ -85,15 +96,15 @@ internal class AgricultureGui(
         val unlocked = recipe.rank <= site.buildingLevel
         val icon = if (unlocked) ItemStackBuilder.of(recipe.stack())
             else ItemStackBuilder.of(Items.BARRIER).setName(line("${recipe.title} · ${recipe.rank} 级解锁"))
-        icon.appendLore(line("小麦 ×${recipe.wheat} · ${recipe.seconds} 秒"))
+        icon.appendLore(line("每瓶小麦 ×${recipe.wheat} · ${recipe.seconds} 秒"))
+        if (unlocked) icon.appendLore(line("左键加 1 瓶，Shift + 左键最多加 5 瓶"))
         return GuiElement(icon.build()) { _, click, _, _ ->
             val level = site.level as? ServerLevel ?: return@GuiElement
-            if (!unlocked || !click.isLeft || click.shift || !site.isAlly(viewer) ||
+            if (!unlocked || !click.isLeft || !site.isAlly(viewer) || viewer.level() !== level ||
                 site.health <= 0 || level.getBlockEntity(site.blockPos) !== site
             ) return@GuiElement
-            AgricultureWork.startBatch(site, level, recipe)?.let {
-                viewer.displayClientMessage(line(it, ChatFormatting.RED), true)
-            }
+            val (queued, message) = AgricultureWork.enqueue(site, level, recipe, if (click.shift) 5 else 1)
+            viewer.displayClientMessage(line(message, if (queued) ChatFormatting.GREEN else ChatFormatting.RED), true)
             paint()
         }
     }
