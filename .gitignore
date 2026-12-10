@@ -6,6 +6,9 @@
 
 # Gradle build folder
 build
+# Building recipes and functions are source files
+!src/main/resources/data/wallwar/recipe/build/
+!src/main/resources/data/wallwar/function/build/
 
 # IntelliJ
 out/
