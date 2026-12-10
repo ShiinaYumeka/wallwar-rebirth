@@ -40,6 +40,7 @@ object Match : MatchPort {
         var skillReadyAt: Long = 0
         var wreckerStealthUntil: Long = 0
         var swordPassiveReadyAt: Long = 0
+        var carpenterPassiveReadyAt: Long = 0
         var ready: Boolean = false
         var spectating: Boolean = false
         var started: Boolean = false
@@ -109,6 +110,7 @@ object Match : MatchPort {
     }
 
     fun stop(current: MinecraftServer) {
+        shina.wallwarRebirth.building.BuildingDeployment.clear()
         shina.wallwarRebirth.tutorial.TutorialManager.stop(current)
         MatchWorld.release(current)
         MatchPersistence.save(current)
@@ -396,6 +398,7 @@ object Match : MatchPort {
         member.classLocked = true
         member.skillReadyAt = 0
         member.swordPassiveReadyAt = 0
+        member.carpenterPassiveReadyAt = 0
         MatchPersistence.save(player.level().server)
         player.sendSystemMessage(Component.literal("职业：${Classes.name(chosen)}"))
     }
@@ -591,6 +594,7 @@ object Match : MatchPort {
         settleAgreed.clear()
         shina.wallwarRebirth.building.CannonCrew.settle(current, true)
         shina.wallwarRebirth.building.SuperWeaponAim.settle(current)
+        shina.wallwarRebirth.building.AgricultureWork.settle(level)
         shina.wallwarRebirth.building.QuakeWeapon.clearAll()
         shina.wallwarRebirth.building.SuperWeaponSidebar.clear(current)
         val winner = if (team == WallwarTeams.RED) WallwarTeams.BLUE else WallwarTeams.RED

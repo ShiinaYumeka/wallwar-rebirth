@@ -60,8 +60,14 @@ class SiteStructureBlock(properties: Properties) : BaseEntityBlock(properties), 
     ) {
         val player = context.player ?: return
         val immutable = pos.immutable()
-        val appearance = (player.level().getBlockEntity(immutable) as? SiteStructureBlockEntity)?.appearance
-            ?: return
+        val level = player.level()
+        val part = level.getBlockEntity(immutable) as? SiteStructureBlockEntity ?: return
+        val owner = SiteCores.find(level, part.corePos)
+        val appearance = if (owner != null && BuildingStyles.usesFullBlockAppearances(owner.buildingId)) {
+            BuildingStyles.fullBlockAppearance(level, immutable, part.appearance)
+        } else {
+            part.appearance
+        }
         player.connection.send(ClientboundBlockUpdatePacket(immutable, appearance))
     }
 

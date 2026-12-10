@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel
 import shina.wallwarRebirth.building.BuildingDefinition
 import shina.wallwarRebirth.building.BuildingFootprints
 import shina.wallwarRebirth.building.Buildings
+import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.contract.WallwarTeams
 import kotlin.math.abs
@@ -19,6 +20,8 @@ object MatchPlacement {
         definition: BuildingDefinition,
         facing: Direction,
         team: String,
+        independent: Boolean = false,
+        farmSpacing: Double = MatchRules.FARMLAND_PLACEMENT_SPACING,
     ): String? {
         if (!Match.isArena(level)) return null
         if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
@@ -38,7 +41,6 @@ object MatchPlacement {
         if (cells.any { it.x < minX || it.x + 1 > maxX || it.z < minZ || it.z + 1 > maxZ }) {
             return "建筑须与边界至少间隔${clearance}格"
         }
-        val farmSpacing = MatchRules.FARMLAND_PLACEMENT_SPACING
         if (definition.id == Buildings.FARMLAND.id && SiteCores.inLevel(level).any {
                 it.buildingId == Buildings.FARMLAND.id && it.health > 0 && it.blockPos != origin &&
                     Match.horizontal(origin, it.blockPos) <= farmSpacing
@@ -51,16 +53,24 @@ object MatchPlacement {
             if (bases.any { chebyshev(cell, it.second) <= MatchRules.BASE_FORBID }) return "离基地太近"
         }
         if (bases.none { it.first == team }) return "没有队伍"
-        if (!hasFriendlyNearby(level, origin, team)) return "只能放在己方建筑 16 格内"
+        if (!independent && !hasFriendlyNearby(level, origin, team)) return "只能放在己方建筑 16 格内"
         return null
     }
 
-    fun hasFriendlyNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean {
+    fun hasFriendlyNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean =
+        hasNearbyBuilding(level, origin) {
+            it.team == team && it.buildingId != Buildings.MINERAL_REACTOR.id && !it.commandPost
+        }
+
+    internal fun hasHostileNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean =
+        team.isNotEmpty() && hasNearbyBuilding(level, origin) {
+            it.team.isNotEmpty() && WallwarTeams.hostile(team, it.team)
+        }
+
+    private inline fun hasNearbyBuilding(level: ServerLevel, origin: BlockPos, matches: (SiteCoreBlockEntity) -> Boolean): Boolean {
         val range = MatchRules.BUILDING_PLACE_NEAR
-        for (core in SiteCores.all()) {
-            if (core.level !== level || core.isRemoved || core.buildingId.isEmpty()) continue
-            if (core.buildingId == Buildings.MINERAL_REACTOR.id) continue
-            if (core.health <= 0 || core.team != team) continue
+        for (core in SiteCores.inLevel(level)) {
+            if (core.buildingId.isEmpty() || core.health <= 0 || !matches(core)) continue
             if (within(origin, core.blockPos, range)) return true
             for (part in core.partPositions) {
                 if (within(origin, part, range)) return true

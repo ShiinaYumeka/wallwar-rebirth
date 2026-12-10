@@ -217,7 +217,9 @@ class BuildingPanelGui(
             }
             for (cost in monster.cost) add(line("${cost.name} ×${cost.count}"))
             if (BarracksWork.enhances(site, monster)) {
-                add(line("埃德加博士强化：对建筑伤害 +1"))
+                add(line("博士的僵尸：攻击力与建筑伤害各 +1"))
+                add(line("生命上限 ${MatchRules.EDGAR_ZOMBIE_HEALTH.toInt()}"))
+                add(line("外观为僵尸村民"))
             }
             add(line("生产间隔：${MatchRules.secondsText(BarracksWork.productionTicks(site, monster))} 秒"))
         }
@@ -240,6 +242,7 @@ class BuildingPanelGui(
         ItemStackBuilder.of(Items.BELL)
             .setName(line("召集", ChatFormatting.GOLD))
             .appendLore(line("召集最近的我方矿工"))
+            .appendLore(line("解除矿工原有的跟随"))
             .appendLore(line("到达后交矿，再继续挖掘"))
             .build()
 
@@ -344,6 +347,7 @@ class BuildingPanelGui(
     private fun productionRefusal(monster: MonsterDefinition): String? = when {
         site.buildingLevel < monster.rank -> "需要${monster.rank}级${if (pillagerTower) "哨塔" else "兵营"}"
         BarracksWork.workshopLocked(site, monster) -> "需要己方有一座仍存在的晶核工坊"
+        BarracksWork.brewingLocked(site, monster) -> "需要己方有一座仍存在的酿造药棚"
         else -> null
     }
 

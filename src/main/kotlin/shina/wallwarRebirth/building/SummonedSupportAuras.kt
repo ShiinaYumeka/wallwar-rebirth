@@ -3,15 +3,18 @@ package shina.wallwarRebirth.building
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
+import java.util.WeakHashMap
 
 internal object SummonedSupportAuras {
     private const val RESISTANCE_TICKS = 40
     private const val SPEED_TICKS = 10
+    private val auraEffects = WeakHashMap<LivingEntity, MobEffectInstance>()
 
     fun tick() {
         val units = SummonedUnits.all()
@@ -33,7 +36,10 @@ internal object SummonedSupportAuras {
                     if (nearPlayer && (living.getEffect(MobEffects.SPEED)?.duration ?: 0) <= SPEED_TICKS / 2) {
                         living.addEffect(MobEffectInstance(MobEffects.SPEED, SPEED_TICKS, 0, false, true))
                     }
-                    if (nearPlayer || (outpost && Targeting.distanceToBox(origin, living.boundingBox) <= MatchRules.DIFFUSION_RANGE)) {
+                    val nearOutpost = outpost &&
+                        Targeting.distanceToBox(origin, living.boundingBox) <= MatchRules.DIFFUSION_RANGE &&
+                        unit.mind.holdingActive(level)
+                    if (nearPlayer || nearOutpost) {
                         covered.add(living.id)
                     }
                 }
@@ -42,12 +48,17 @@ internal object SummonedSupportAuras {
         for (unit in units) {
             val living = unit.living()
             val effect = living.getEffect(MobEffects.RESISTANCE)
-            if (living.id in covered) {
-                if ((effect?.duration ?: 0) <= RESISTANCE_TICKS / 2) {
-                    living.addEffect(MobEffectInstance(MobEffects.RESISTANCE, RESISTANCE_TICKS, 0, false, true))
-                }
-            } else if (effect?.amplifier == 0 && effect.duration <= RESISTANCE_TICKS) {
-                living.removeEffect(MobEffects.RESISTANCE)
+            // Potions can extend the active instance in place. Only remove resistance supplied by an aura.
+            val fromAura = effect != null && effect === auraEffects[living] &&
+                effect.amplifier == 0 && effect.duration in 0..RESISTANCE_TICKS
+            if (living.id !in covered) {
+                auraEffects.remove(living)
+                if (fromAura) living.removeEffect(MobEffects.RESISTANCE)
+            } else if (effect == null || (fromAura && effect.duration <= RESISTANCE_TICKS / 2)) {
+                living.addEffect(MobEffectInstance(MobEffects.RESISTANCE, RESISTANCE_TICKS, 0, false, true))
+                living.getEffect(MobEffects.RESISTANCE)?.let { auraEffects[living] = it }
+            } else if (!fromAura) {
+                auraEffects.remove(living)
             }
         }
     }

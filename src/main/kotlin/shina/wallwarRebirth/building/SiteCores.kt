@@ -49,11 +49,14 @@ object SiteCores {
         return false
     }
 
-    fun hasLiveWorkshop(level: ServerLevel, team: String): Boolean {
+    fun hasLiveWorkshop(level: ServerLevel, team: String): Boolean =
+        hasLiveBuilding(level, team, Buildings.WORKSHOP.id)
+
+    fun hasLiveBuilding(level: ServerLevel, team: String, id: String): Boolean {
         if (team.isEmpty()) return false
         return byLevel[level]?.values?.any { core ->
             !core.isRemoved &&
-                core.buildingId == Buildings.WORKSHOP.id &&
+                core.buildingId == id &&
                 core.team == team &&
                 core.health > 0
         } == true

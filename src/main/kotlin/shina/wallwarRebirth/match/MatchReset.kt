@@ -4,7 +4,7 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import org.slf4j.LoggerFactory
 import shina.wallwarRebirth.building.CannonCrew
-import shina.wallwarRebirth.building.FarmlandWork
+import shina.wallwarRebirth.building.BuildingDeployment
 import shina.wallwarRebirth.building.QuakeWeapon
 import shina.wallwarRebirth.building.SuperWeaponAim
 import shina.wallwarRebirth.building.SuperWeaponSidebar
@@ -36,7 +36,7 @@ internal object MatchReset {
             SuperWeaponAim.settle(current)
             QuakeWeapon.clearAll()
             SuperWeaponSidebar.clear(current)
-            FarmlandWork.clearPlayerHarvests()
+            BuildingDeployment.clear()
             BoundItems.forgetAll()
             for (player in arenaPlayers) {
                 val member = members[player.uuid]
@@ -69,6 +69,7 @@ internal object MatchReset {
             member.classLocked = true
             member.skillReadyAt = 0
             member.swordPassiveReadyAt = 0
+            member.carpenterPassiveReadyAt = 0
             member.ready = false
             member.spectating = false
             member.started = false

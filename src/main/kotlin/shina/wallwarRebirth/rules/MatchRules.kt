@@ -44,18 +44,17 @@ object MatchRules {
     const val ARROW_KNOCKBACK_SCALE = 0.25
     const val MINER_ACTIVE_TICKS = 30 * TICKS_PER_SECOND
     const val MINER_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
-    const val MINER_BONUS_CHANCE = 0.5f
     const val BASTION_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
     const val BASTION_REFUND_NUM = 1
     const val BASTION_REFUND_DEN = 4
     const val WRECKER_SALVAGE_NUM = 1
     const val WRECKER_SALVAGE_DEN = 4
-    const val WRECKER_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
+    const val WRECKER_SKILL_COOLDOWN_TICKS = 90 * TICKS_PER_SECOND
     const val WRECKER_INVISIBILITY_TICKS = 10 * TICKS_PER_SECOND
     const val WRECKER_INVISIBILITY_RANGE = 8.0
     const val SWORDSMAN_ACTIVE_TICKS = 5 * TICKS_PER_SECOND
     const val SWORDSMAN_SKILL_COOLDOWN_TICKS = 30 * TICKS_PER_SECOND
-    const val CONQUEROR_SKILL_COOLDOWN_TICKS = 90 * TICKS_PER_SECOND
+    const val CONQUEROR_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
     const val CONQUEROR_DAMAGE = 8
     const val CONQUEROR_DAMAGE_PER_MODULE = 4
     const val CONQUEROR_REACH = 4.0
@@ -63,31 +62,34 @@ object MatchRules {
     const val CHAMPION_HEALTH_MULTIPLIER = 1.0
     const val CHAMPION_BUILDING_DAMAGE = 2
     const val CHAMPION_KNOCKBACK_RESISTANCE = 1.0
-    const val CHAMPION_INCOMING_NONPLAYER = 0.7f
-    const val CHAMPION_OUTGOING_CREATURE = 1.3f
+    const val CHAMPION_INCOMING_NONPLAYER = 0.5f
+    const val CHAMPION_OUTGOING_CREATURE = 1.5f
     const val CHAMPION_CROWN_HEAL = 20f
     const val EDGAR_ZOMBIE_PRODUCTION_TICKS = 12 * TICKS_PER_SECOND
     const val EDGAR_ZOMBIE_BUILDING_BONUS = 1
+    const val EDGAR_ZOMBIE_ATTACK_BONUS = 1.0
+    const val EDGAR_ZOMBIE_HEALTH = 35.0
     const val EDGAR_ZOMBIE_LIMIT = 3
     const val EDGAR_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
     const val FARMER_GROWTH_STAGES = 5
     const val FARMER_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
     const val CARPENTER_TOWER_LEVEL = 2
+    const val CARPENTER_PASSIVE_COOLDOWN_TICKS = 30 * TICKS_PER_SECOND
     const val CARPENTER_SKILL_COOLDOWN_TICKS = 30 * TICKS_PER_SECOND
-    const val TREASURE_SKILL_COOLDOWN_TICKS = 400 * TICKS_PER_SECOND
+    const val TREASURE_SKILL_COOLDOWN_TICKS = 300 * TICKS_PER_SECOND
     const val TREASURE_REACTOR_PRODUCTION_TICKS = 9 * TICKS_PER_SECOND
     const val LORD_TOWER_HEALTH_BONUS = 5
     const val LORD_FORMATION_RADIUS = 16.0
     const val LORD_FORMATION_TICKS = 25 * TICKS_PER_SECOND
     const val LORD_SKILL_COOLDOWN_TICKS = 120 * TICKS_PER_SECOND
     const val WORMHOLE_SKILL_COOLDOWN_TICKS = TICKS_PER_SECOND
-    const val COMMANDER_SKILL_COOLDOWN_TICKS = 30 * TICKS_PER_SECOND
+    const val COMMANDER_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
     const val COMMAND_POST_ECHO = 2
     const val SWORDSMAN_PASSIVE_COOLDOWN_TICKS = 180 * TICKS_PER_SECOND
     const val SMITE_PATH = "smite"
-    const val SMITE_LEVEL = 2
+    const val SMITE_LEVEL = 3
     const val BANE_OF_ARTHROPODS_PATH = "bane_of_arthropods"
-    const val BANE_OF_ARTHROPODS_LEVEL = 2
+    const val BANE_OF_ARTHROPODS_LEVEL = 3
     const val SUMMONER_TAG = "summoner"
     const val GLOW_TICKS = 2 * TICKS_PER_SECOND
     const val MIN_PRODUCTION_TICKS = 1
@@ -130,10 +132,14 @@ object MatchRules {
     const val WALL_HEAL_TICKS = 2 * TICKS_PER_SECOND
 
     val TOWER_HEALTH = listOf(10, 15, 20)
-    val TOWER_RANGE = listOf(16.0, 16.0, 16.0)
+    val TOWER_RANGE = listOf(12.0, 16.0, 20.0)
     val TOWER_SPEED = listOf(2f, 3f, 4f)
     const val TOWER_ARROW_BASE_DAMAGE = 2.0
-    val TOWER_INTERVAL = List(3) { TICKS_PER_SECOND }
+    val TOWER_INTERVAL = List(3) { 24 }
+    fun towerInterval(rankIndex: Int, reinforced: Boolean): Int {
+        val ticks = TOWER_INTERVAL[rankIndex]
+        return if (reinforced) ticks * 3 / 5 else ticks
+    }
     const val TOWER_PRICE_COPPER = 16
     const val TOWER_UPGRADE_2_COPPER = 16
     const val TOWER_UPGRADE_3_COPPER = 16
@@ -169,10 +175,10 @@ object MatchRules {
     const val BARRACKS_RELEASE_MAX = 5
 
     val PILLAGER_TOWER_HEALTH = listOf(30, 30, 30)
-    const val PILLAGER_TOWER_PRICE_IRON = 32
-    const val PILLAGER_TOWER_UPGRADE_2_IRON = 64
-    const val PILLAGER_TOWER_UPGRADE_3_IRON = 64
-    const val PILLAGER_TOWER_UPGRADE_3_DIAMOND = 6
+    const val PILLAGER_TOWER_PRICE_IRON = 24
+    const val PILLAGER_TOWER_UPGRADE_2_IRON = 32
+    const val PILLAGER_TOWER_UPGRADE_3_IRON = 48
+    const val PILLAGER_TOWER_UPGRADE_3_DIAMOND = 4
 
     val CANNON_HEALTH = listOf(10, 10, 10)
     const val CANNON_RANGE = 32.0
@@ -194,27 +200,25 @@ object MatchRules {
     const val RELAY_PRICE_COPPER = 24
     const val RELAY_INTERACT_RANGE = 2.5
     const val FARMLAND_HEALTH = 20
-    const val FARMLAND_PRICE_IRON = 24
-    const val FARMLAND_PRICE_COPPER = 24
+    const val FARMLAND_PRICE_IRON = 48
+    const val FARMLAND_PRICE_COPPER = 48
     val FARMLAND_GROWTH_SECONDS = listOf(20, 15, 10)
-    const val FARMLAND_UPGRADE_TWO_LOGS = 8
-    const val FARMLAND_UPGRADE_THREE_LOGS = 16
+    const val FARMLAND_UPGRADE_TWO_LOGS = 4
+    const val FARMLAND_UPGRADE_THREE_LOGS = 8
     const val FARMLAND_PLACEMENT_SPACING = 30.0
+    const val FARMER_FARMLAND_PLACEMENT_SPACING = 20.0
     const val FARMER_HARVEST_TICKS = 3 * TICKS_PER_SECOND
-    const val PLAYER_HARVEST_BASE_TICKS = 2 * TICKS_PER_SECOND
-    const val PLAYER_HARVEST_WHEAT_SEEDS = 1
-    const val FARMER_HARVEST_WHEAT_SEEDS = 2
     const val FARMER_WHEAT_CAP = 20
     const val FARMLAND_PRESENCE = 8.0
     const val FARMLAND_CALL_RANGE = RELAY_INTERACT_RANGE
 
     const val LIBRARY_HEALTH = 30
-    const val LIBRARY_PRICE_WHEAT = 24
-    const val LIBRARY_PRICE_LOGS = 24
+    const val LIBRARY_PRICE_WHEAT = 32
     const val LIBRARY_MAX_NOTES = 60
-    const val LIBRARY_BOOK_WHEAT = 4
-    const val LIBRARY_BOOK_NOTES = 5
+    const val LIBRARY_BOOK_WHEAT = 1
+    const val LIBRARY_BOOK_NOTES = 3
     const val LIBRARY_BOOKS_PER_SHELF = 3
+    const val LIBRARIAN_SHELF_CAPACITY = 4
     const val LIBRARY_MAX_STORED_SHELVES = 16
     const val LIBRARY_WRITE_BASE_TICKS = 12 * TICKS_PER_SECOND
     const val LIBRARY_WRITE_MIN_TICKS = 4 * TICKS_PER_SECOND
@@ -223,13 +227,13 @@ object MatchRules {
 
     const val ENCHANTING_TABLE_HEALTH = 40
     const val ENCHANTING_TABLE_PRICE_DIAMOND = 4
-    const val ENCHANTING_TABLE_PRICE_IRON = 48
+    const val ENCHANTING_TABLE_PRICE_IRON = 32
     const val ENCHANTING_TABLE_MAX_SHELVES = 16
     const val ENCHANTING_TABLE_LV2_SHELVES = 8
     const val ENCHANTING_TABLE_LV3_SHELVES = 16
     val ENCHANTING_TABLE_RADIUS = listOf(8.0, 16.0, 24.0)
     val ENCHANTING_TABLE_MOB_LAPIS = listOf(1, 2, 3)
-    val ENCHANTING_TABLE_PLAYER_LAPIS = listOf(8, 16, 24)
+    const val ENCHANTING_TABLE_PLAYER_LAPIS = 4
     const val ENCHANTING_TABLE_DROPPED_BOOKS_PER_SHELF = 2
     const val VILLAGER_WALK_SPEED = 0.5
     const val WORKSHOP_HEALTH = 30
@@ -265,7 +269,6 @@ object MatchRules {
     const val MECHANIC_AIM_SECONDS = 10
     const val MECHANIC_MARK_RADIUS = 8.0
     const val MECHANIC_GLOW_SECONDS = 10
-    const val MECHANIC_SPEED_RADIUS = 16.0
     val TELEPORT_SPIRE_COOLDOWN = listOf(480, 400, 320).map { it * TICKS_PER_SECOND }
     val QUAKE_HEALTH = listOf(10, 15, 20)
     const val QUAKE_RANGE = 24.0
@@ -380,6 +383,9 @@ object MatchRules {
     const val PILLAGER_COST_WHEAT = 2
     const val PILLAGER_RETREAT_COOLDOWN_TICKS = 10 * TICKS_PER_SECOND
     const val PILLAGER_PRODUCTION_TICKS = 15 * TICKS_PER_SECOND
+    const val WITCH_RETREAT_NOTICE_RANGE = 6.0
+    const val WITCH_RETREAT_LOSE_RANGE = 10.0
+    const val WITCH_POTION_COOLDOWN_TICKS = 2 * TICKS_PER_SECOND
     const val VINDICATOR_HEALTH = 48.0
     const val VINDICATOR_ATTACK = 13.0
     const val VINDICATOR_COST_REDSTONE = 1
@@ -454,6 +460,7 @@ object MatchRules {
     const val PILLAR_PLACE_TICKS = 10
     const val TOWER_MUZZLE_ABOVE = 0.4
     const val BUILDING_PLACE_NEAR = 16.0
+    const val BUILDING_DEPLOYMENT_TICKS = 5 * TICKS_PER_SECOND
     const val COMMAND_RANGE = 8.0
     const val FOLLOW_LEASH = 16.0
     const val FOLLOW_RESUME = 8.0

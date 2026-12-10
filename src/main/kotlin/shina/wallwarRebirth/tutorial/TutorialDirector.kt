@@ -253,7 +253,7 @@ object TutorialDirector {
     fun onSkillUsed(server: MinecraftServer, session: TutorialSession, player: ServerPlayer, classId: String) {
         if (session.step == TutorialStep.STEP_4B_MINER_SKILL && classId == Classes.MINER) {
             session.minerSkillUsed = true
-            session.broadcastMessage(server, "✔ 已开启「黄金时刻」！30 秒急迫 I 期间，挖矿 100% 必出双倍锭！", ChatFormatting.GREEN)
+            session.broadcastMessage(server, "✔ 已开启「黄金时刻」！获得急迫 II，持续 30 秒。", ChatFormatting.GREEN)
             updateStep4BProgress(server, session)
         }
         if (session.step == TutorialStep.STEP_9_WRECKER_RAID && classId == Classes.WRECKER) {
@@ -415,7 +415,7 @@ object TutorialDirector {
         session.broadcastTitle(server, "矿工技能：黄金时刻", "右键时钟开急迫，挖掘周围矿石！", ChatFormatting.GOLD)
         session.broadcastMessage(server, "传输装置是一个便携的商店，你可以通过传输打开己方基地的商店。除此之外，传输被放下后，还会自动在附近生成一只己方的矿工僵尸。", ChatFormatting.WHITE)
         session.broadcastMessage(server, "矿工僵尸还可在兵营到达 2 级时生成，它会挖掘离它最近的矿物，随后回到基地处，视为基地完成一次生产，因此它挖掘的是铁铜，却可以为你产出红石与青金石哦。并且，矿工僵尸还会寻路到最近的传输装置处完成交矿工作。", ChatFormatting.GRAY)
-        session.broadcastMessage(server, "现在，你的职业是【矿工】，相比其他职业，它的被动使得你在挖掘矿物时有 50% 概率双倍掉落。使用你的技能【黄金时刻】（时钟），可以获得 30 秒急迫 I，在这段时间内双倍掉落必定发生。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "矿工挖矿时必定额外掉落一份。使用「黄金时刻」（时钟）可获得急迫 II，持续 30 秒。", ChatFormatting.YELLOW)
         session.broadcastMessage(server, "尝试使用你的技能，挖掘周围的矿石吧！（矿工僵尸交矿也会增加进度）", ChatFormatting.AQUA)
     }
 

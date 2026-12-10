@@ -28,6 +28,7 @@
     "SummonedDeathLogMixin",
     "SummonedMobTargetMixin",
     "WindChargedMobEffectMixin",
+    "BrewedPotionEffectMixin",
     "BlockBreakProgressMixin",
     "CropBlockMixin",
     "FarmBlockMixin",

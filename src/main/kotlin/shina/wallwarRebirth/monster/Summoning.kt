@@ -39,6 +39,7 @@ object Summoning {
         yaw: Float,
         swift: Boolean = false,
         home: BlockPos? = null,
+        prepare: (Mob) -> Unit = {},
     ): LivingEntity? {
         val mob = create(level, definition) ?: return null
         val unit = mob as SummonedUnit
@@ -48,6 +49,7 @@ object Summoning {
         unit.mind.bindHome(home)
         SummonedGear.applyStats(mob, definition, fill = true)
         SummonedGear.apply(mob, unit)
+        prepare(mob)
         if (swift) {
             mob.addEffect(MobEffectInstance(MobEffects.SPEED, MobEffectInstance.INFINITE_DURATION, 0, false, true))
         }
@@ -103,6 +105,7 @@ object Summoning {
         Monsters.VINDICATOR.id -> ModMonsters.VINDICATOR
         Monsters.EVOKER.id -> ModMonsters.EVOKER
         Monsters.ILLUSIONER.id -> ModMonsters.ILLUSIONER
+        Monsters.WITCH.id -> ModMonsters.WITCH
         Monsters.RAVAGER.id -> ModMonsters.RAVAGER
         Monsters.VILLAGER.id -> ModMonsters.VILLAGER
         else -> null
@@ -123,6 +126,7 @@ object Summoning {
         Monsters.VINDICATOR.id -> SummonedVindicator(ModMonsters.VINDICATOR, level)
         Monsters.EVOKER.id -> SummonedEvoker(ModMonsters.EVOKER, level)
         Monsters.ILLUSIONER.id -> SummonedIllusioner(ModMonsters.ILLUSIONER, level)
+        Monsters.WITCH.id -> SummonedWitch(ModMonsters.WITCH, level)
         Monsters.RAVAGER.id -> SummonedRavager(ModMonsters.RAVAGER, level)
         Monsters.VILLAGER.id -> SummonedVillager(ModMonsters.VILLAGER, level)
         else -> null

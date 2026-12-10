@@ -16,6 +16,8 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.BlockHitResult
 import shina.wallwarRebirth.building.BuildingPlacement
+import shina.wallwarRebirth.building.BuildingDeployment
+import shina.wallwarRebirth.building.BuildingStyles
 import shina.wallwarRebirth.building.SuperWeapons
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.OminousBanners
@@ -24,6 +26,8 @@ import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.reportBuilding
 import shina.wallwarRebirth.item.core.PolymerInteractionType
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.match.MatchPersistence
+import shina.wallwarRebirth.match.MatchPlacement
 import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.profession.CarpenterTowers
 import shina.wallwarRebirth.profession.CommandPosts
@@ -42,6 +46,17 @@ class BuildingCoreItem(
         if (level.isClientSide) return InteractionResult.SUCCESS
         val player = context.player as? ServerPlayer ?: return InteractionResult.PASS
         val world = level as? ServerLevel ?: return InteractionResult.PASS
+        if (BuildingDeployment.pending(player)) return InteractionResult.SUCCESS
+        return place(context, player, world, player.direction, allowDeployment = true)
+    }
+
+    private fun place(
+        context: UseOnContext,
+        player: ServerPlayer,
+        world: ServerLevel,
+        facing: Direction,
+        allowDeployment: Boolean,
+    ): InteractionResult {
         if (!Match.isArena(world)) {
             player.sendSystemMessage(Component.literal("只能放在对局地图里"))
             return InteractionResult.FAIL
@@ -90,27 +105,64 @@ class BuildingCoreItem(
             player.reportBuilding("这个位置不能放置")
             return InteractionResult.FAIL
         }
-        world.setBlock(feet, ModSites.CORE.defaultBlockState(), Block.UPDATE_ALL)
-        val site = world.getBlockEntity(feet) as? SiteCoreBlockEntity
-        val facing = Direction.byName(player.direction.serializedName) ?: player.direction
+        val replaced = world.getBlockState(feet)
         val towerState = if (buildingId == Buildings.TOWER.id) CarpenterTowers.read(context.itemInHand) else null
-        val carpenter = buildingId == Buildings.TOWER.id && Classes.hasProfession(player, Classes.CARPENTER)
-        val initialLevel = maxOf(towerState?.level ?: 1, if (carpenter) MatchRules.CARPENTER_TOWER_LEVEL else 1)
-        val error = site?.assign(definition, false, teamName, facing, initialLevel = initialLevel)
+        val member = Match.member(player.uuid)
+        val now = world.server.overworld().gameTime
+        val carpenterUpgrade = buildingId == Buildings.TOWER.id && (towerState?.level ?: 1) == 1 &&
+            member != null && Classes.isClass(member.classLocked, member.classId, Classes.CARPENTER) &&
+            member.carpenterPassiveReadyAt <= now
+        val initialLevel = when {
+            commandPost -> definition.maxLevel
+            carpenterUpgrade -> MatchRules.CARPENTER_TOWER_LEVEL
+            else -> towerState?.level ?: 1
+        }
+        val farmSpacing = if (buildingId == Buildings.FARMLAND.id && Classes.hasProfession(player, Classes.FARMER)) {
+            MatchRules.FARMER_FARMLAND_PLACEMENT_SPACING
+        } else MatchRules.FARMLAND_PLACEMENT_SPACING
+        val lift = BuildingStyles.coreLift(world, definition, initialLevel, facing)
+        val origin = feet.above(lift)
+        if (allowDeployment && Match.isFighting(player) && MatchPlacement.hasHostileNearby(world, origin, teamName)) {
+            val refusal = BuildingPlacement.rejection(
+                world, origin, definition, initialLevel, facing, teamName, commandPost, except = feet.takeIf { lift > 0 },
+                farmSpacing = farmSpacing,
+            )
+            if (refusal != null) {
+                player.reportBuilding(refusal)
+                return InteractionResult.FAIL
+            }
+            BuildingDeployment.start(player, context.clickedPos, context.hand, context.itemInHand, definition.displayName) {
+                place(context, player, world, facing, allowDeployment = false) == InteractionResult.SUCCESS
+            }
+            return InteractionResult.SUCCESS
+        }
+        if (!world.setBlock(feet, ModSites.CORE.defaultBlockState(), Block.UPDATE_ALL)) {
+            player.reportBuilding("这个位置不能放置")
+            return InteractionResult.FAIL
+        }
+        val site = world.getBlockEntity(feet) as? SiteCoreBlockEntity
+        val error = site?.assign(
+            definition, false, teamName, facing, initialLevel = initialLevel,
+            independent = commandPost, farmSpacing = farmSpacing,
+        )
         val placed = placedSite(world, feet, definition.id)
         if (site == null || error != null || placed == null) {
-            world.setBlock(feet, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS or Block.UPDATE_SUPPRESS_DROPS)
+            world.setBlock(feet, replaced, Block.UPDATE_CLIENTS or Block.UPDATE_SUPPRESS_DROPS)
             player.reportBuilding(error ?: "这个位置不能放置")
             return InteractionResult.FAIL
         }
         if (commandPost) CommandPosts.install(placed, player)
         if (Classes.hasProfession(player, Classes.LORD)) placed.applyLordFortification()
         if (towerState != null) CarpenterTowers.restore(placed, towerState)
+        if (carpenterUpgrade) {
+            member.carpenterPassiveReadyAt = now + MatchRules.CARPENTER_PASSIVE_COOLDOWN_TICKS
+        }
         if (buildingId == Buildings.BARRACKS.id && Classes.hasProfession(player, Classes.EDGAR)) {
             placed.edgarBarracks = true
             placed.setChanged()
         }
         context.itemInHand.shrink(1)
+        if (carpenterUpgrade) MatchPersistence.save(world.server)
         BuildingPlacement.spawnAfterPlace(world, placed)
         shina.wallwarRebirth.tutorial.TutorialManager.onBuildingPlaced(player, placed)
         player.sendSystemMessage(Component.literal("已放置${definition.displayName}"))

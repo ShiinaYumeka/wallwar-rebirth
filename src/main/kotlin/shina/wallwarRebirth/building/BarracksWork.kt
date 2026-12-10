@@ -47,6 +47,10 @@ object BarracksWork {
     internal fun workshopLocked(site: SiteCoreBlockEntity, monster: MonsterDefinition): Boolean =
         monster.requiresWorkshop && (site.level as? ServerLevel)?.let { SiteCores.hasLiveWorkshop(it, site.team) } != true
 
+    internal fun brewingLocked(site: SiteCoreBlockEntity, monster: MonsterDefinition): Boolean =
+        monster.requiresBrewingShed &&
+            (site.level as? ServerLevel)?.let { SiteCores.hasLiveBuilding(it, site.team, Buildings.BREWING_SHED.id) } != true
+
     fun productionTicks(site: SiteCoreBlockEntity, definition: MonsterDefinition): Int {
         val base = if (enhances(site, definition)) MatchRules.EDGAR_ZOMBIE_PRODUCTION_TICKS else definition.baseProductionTicks
         val interval = definition.productionTicks(site.buildingLevel, base)
@@ -82,7 +86,7 @@ object BarracksWork {
     private fun produce(site: SiteCoreBlockEntity, level: ServerLevel, definition: MonsterDefinition) {
         if (!definition.productionReady) return
         if (site.buildingLevel < definition.rank) return
-        if (workshopLocked(site, definition)) return
+        if (workshopLocked(site, definition) || brewingLocked(site, definition)) return
         val costs = definition.cost.map { ItemAmount(it.item, it.count, it.name) }
         val warehouse = TeamWarehouses.of(site.team)
         if (!InventoryCosts.hasAll(site.barracksMaterials, warehouse, costs)) return
@@ -231,10 +235,9 @@ object BarracksWork {
             yaw,
             swift = producer?.applySwift == true && !site.reinforce.isEmpty,
             home = if (producer?.bindHome == true) site.blockPos.immutable() else null,
-        ) ?: return null
-        if (mob is SummonedZombie && enhances(site, definition)) {
-            mob.buildingDamageBonus = MatchRules.EDGAR_ZOMBIE_BUILDING_BONUS
-        }
+        ) { spawned ->
+            if (spawned is SummonedZombie && enhances(site, definition)) spawned.applyEdgarVariant(fill = true)
+        } ?: return null
         if (producer?.plated == true && !site.reinforce.isEmpty) {
             mob.getAttribute(Attributes.ARMOR)?.baseValue = MatchRules.PILLAGER_REINFORCE_ARMOR
         }

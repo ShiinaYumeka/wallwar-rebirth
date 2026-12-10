@@ -4,6 +4,11 @@ import shina.wallwarRebirth.rules.MatchRules
 
 object BuildingModuleEffects {
     fun lines(definition: BuildingDefinition, slot: ModuleSlot): List<String> = when (definition.id) {
+        Buildings.SCARECROW.id -> when (slot) {
+            ModuleSlot.PRIMARY -> listOf("麦田威慑：范围内敌方唤灵获得缓慢 I 和虚弱 I")
+            ModuleSlot.SECONDARY -> listOf("麦秆自愈：脱战后每 2 秒回复 1 点生命")
+            ModuleSlot.DIFFUSION -> listOf("嘲讽与威慑半径扩大 50%")
+        }
         Buildings.BASE.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("矿物生产速度 +40%")
             ModuleSlot.SECONDARY -> listOf("每 5 秒回复 1 点生命。")
@@ -21,7 +26,7 @@ object BuildingModuleEffects {
         }
         Buildings.TOWER.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("箭矢最多穿透 3 个敌人")
-            ModuleSlot.SECONDARY -> listOf("射击间隔缩短至 0.6 秒")
+            ModuleSlot.SECONDARY -> listOf("射击间隔缩短至 ${MatchRules.secondsText(MatchRules.towerInterval(0, reinforced = true))} 秒")
             ModuleSlot.DIFFUSION -> listOf("每次射出 3 支箭")
         }
         Buildings.BARRACKS.id -> when (slot) {
@@ -31,7 +36,7 @@ object BuildingModuleEffects {
         }
         Buildings.PILLAGER.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("之后生产的唤灵有 5 点基础护甲")
-            ModuleSlot.SECONDARY -> listOf("32 格内的友方唤灵获得抗性提升 I")
+            ModuleSlot.SECONDARY -> listOf("32 格内处于固守的友方唤灵获得抗性提升 I")
             ModuleSlot.DIFFUSION -> listOf("给全队发放掠夺之旗", "持旗右键方块可更改本塔的固守点")
         }
         Buildings.TESLA.id -> when (slot) {

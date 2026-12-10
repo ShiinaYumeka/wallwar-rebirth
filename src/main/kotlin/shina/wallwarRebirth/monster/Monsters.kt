@@ -331,6 +331,24 @@ object Monsters {
         buildingsOnly = true,
     )
 
+    val WITCH = MonsterDefinition(
+        id = "witch",
+        displayName = "唤灵·女巫",
+        rank = 2,
+        health = 52.0,
+        armor = 0.0,
+        playerAttack = 0.0,
+        buildingDamage = 1,
+        buildingIntervalTicks = 20,
+        attackRange = 3.0,
+        cost = listOf(MonsterCost(Items.REDSTONE, 4, "红石"), MonsterCost(Items.WHEAT, 20, "小麦")),
+        baseProductionTicks = 600,
+        egg = ModItems.EGG_WITCH,
+        bowRange = 10.0,
+        source = MonsterSource.TOWER,
+        requiresBrewingShed = true,
+    )
+
     val VILLAGER = MonsterDefinition(
         id = "villager",
         displayName = "唤灵·村民",
@@ -349,7 +367,7 @@ object Monsters {
 
     private val all = listOf(
         ZOMBIE, SKELETON, GOLEM, SPIDER, MINER, HUSK, ARMORED_HUSK, DEATH_KNIGHT, CREEPER, CHARGED_CREEPER, WARRIOR,
-        PILLAGER, VINDICATOR, EVOKER, VEX, ILLUSIONER, RAVAGER, VILLAGER,
+        PILLAGER, VINDICATOR, EVOKER, VEX, ILLUSIONER, RAVAGER, WITCH, VILLAGER,
     )
 
     fun byId(id: String): MonsterDefinition? = all.firstOrNull { it.id == id }

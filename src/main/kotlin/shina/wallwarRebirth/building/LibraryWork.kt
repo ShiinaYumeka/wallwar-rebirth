@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
@@ -12,6 +11,7 @@ import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import java.util.ArrayDeque
 import kotlin.math.floor
+import kotlin.math.pow
 
 object LibraryWork {
     fun live(level: ServerLevel, pos: BlockPos, team: String): SiteCoreBlockEntity? {
@@ -45,7 +45,7 @@ object LibraryWork {
     }
 
     fun call(site: SiteCoreBlockEntity, level: ServerLevel): Pair<Boolean, String> {
-        if (!Match.isFight()) return false to "只能在战斗阶段召集"
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
         if (existingLibrarian(level, site.team) != null) {
             return false to "本队已有存活的图书管理员，正等待其回来认领"
         }
@@ -76,7 +76,7 @@ object LibraryWork {
         val friendly = SiteCores.inLevel(level).filter { core ->
             !core.isRemoved &&
                 core.health > 0 &&
-                core.buildingId.isNotEmpty() &&
+                core.buildingId.isNotEmpty() && !Buildings.neutral(core.buildingId) &&
                 core.team == team
         }
         if (friendly.isEmpty()) return emptyList()
@@ -112,7 +112,8 @@ object LibraryWork {
     }
 
     fun writeTicks(notes: Int): Int {
-        val speed = 1.0 + (notes.coerceAtLeast(0) / 10) * 0.20
+        val steps = notes.coerceIn(0, MatchRules.LIBRARY_MAX_NOTES) / 10
+        val speed = 1.2.pow(steps)
         return (MatchRules.LIBRARY_WRITE_BASE_TICKS / speed).toInt().coerceAtLeast(MatchRules.LIBRARY_WRITE_MIN_TICKS)
     }
 
@@ -125,8 +126,23 @@ object LibraryWork {
         return total
     }
 
-    fun takeRecoveredBooks(site: SiteCoreBlockEntity, amount: Int = MatchRules.LIBRARY_BOOKS_PER_SHELF): Boolean {
-        if (countRecoveredBooks(site) < amount) return false
+    fun availableShelves(site: SiteCoreBlockEntity): Int =
+        site.libraryShelves + (site.libraryBooks + countRecoveredBooks(site)) / MatchRules.LIBRARY_BOOKS_PER_SHELF
+
+    fun takeShelves(site: SiteCoreBlockEntity, limit: Int): Int {
+        val stored = minOf(site.libraryShelves, limit)
+        val recovered = countRecoveredBooks(site)
+        val crafted = minOf(limit - stored, (recovered + site.libraryBooks) / MatchRules.LIBRARY_BOOKS_PER_SHELF)
+        val books = crafted * MatchRules.LIBRARY_BOOKS_PER_SHELF
+        val fromStorage = minOf(recovered, books)
+        if (fromStorage > 0) takeRecoveredBooks(site, fromStorage)
+        site.libraryShelves -= stored
+        site.libraryBooks -= books - fromStorage
+        site.setChanged()
+        return stored + crafted
+    }
+
+    private fun takeRecoveredBooks(site: SiteCoreBlockEntity, amount: Int) {
         var left = amount
         for (slot in 0 until site.storage.containerSize) {
             if (left <= 0) break
@@ -138,8 +154,6 @@ object LibraryWork {
             if (stack.isEmpty) site.storage.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY)
         }
         site.storage.setChanged()
-        site.setChanged()
-        return left <= 0
     }
 
     fun countWheat(site: SiteCoreBlockEntity): Int {
@@ -174,9 +188,9 @@ object LibraryWork {
     private fun costTier(buildingId: String): Int = when (buildingId) {
         Buildings.WALL.id, Buildings.RELAY.id -> 1
         Buildings.TOWER.id, Buildings.BARRACKS.id, Buildings.FARMLAND.id -> 2
-        Buildings.CANNON.id, Buildings.TESLA.id, Buildings.PILLAGER.id, Buildings.CRYSTAL_FURNACE.id -> 3
+        Buildings.CANNON.id, Buildings.TESLA.id, Buildings.PILLAGER.id, Buildings.CRYSTAL_FURNACE.id, Buildings.GRANARY.id -> 3
         Buildings.BASE.id, Buildings.MINERAL_REACTOR.id, Buildings.QUAKE.id, Buildings.WORKSHOP.id -> 4
-        Buildings.ENCHANTING_TABLE.id, Buildings.GUIDED_CANNON.id, Buildings.TELEPORT_SPIRE.id -> 5
+        Buildings.ENCHANTING_TABLE.id, Buildings.GUIDED_CANNON.id, Buildings.TELEPORT_SPIRE.id, Buildings.BREWING_SHED.id -> 5
         else -> {
             val def = Buildings.byId(buildingId)
             if (def?.category == BuildingCategory.WONDER || def?.category == BuildingCategory.SUPERWEAPON) 5 else 2

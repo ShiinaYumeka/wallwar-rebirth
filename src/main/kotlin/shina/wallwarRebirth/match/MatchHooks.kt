@@ -60,12 +60,13 @@ object MatchHooks {
         ServerTickEvents.END_SERVER_TICK.register { server ->
             Match.tick(server)
             shina.wallwarRebirth.tutorial.TutorialManager.tick(server)
-            FarmlandWork.tickPlayerHarvests(server)
+            shina.wallwarRebirth.building.BuildingDeployment.tick(server)
         }
         ServerTickEvents.END_WORLD_TICK.register(BuildingOwnershipParticles::tick)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> Match.onJoin(handler.player) }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, server ->
             SkillCooldownDisplay.disconnect(handler.player)
+            shina.wallwarRebirth.building.BuildingDeployment.disconnect(handler.player)
             CannonCrew.disconnect(handler.player)
             SuperWeaponAim.disconnect(handler.player)
             shina.wallwarRebirth.tutorial.TutorialManager.onDisconnect(handler.player)
@@ -106,6 +107,9 @@ object MatchHooks {
                 return@register shina.wallwarRebirth.tutorial.TutorialManager.isFighting(entity.level())
             }
             Match.phase != Match.Phase.SETTLE || !Match.isArena(entity.level())
+        }
+        ServerLivingEntityEvents.AFTER_DAMAGE.register { entity, _, _, damageTaken, _ ->
+            if (entity is ServerPlayer && damageTaken > 0f) shina.wallwarRebirth.building.BuildingDeployment.hurt(entity)
         }
         PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
             if (player !is ServerPlayer) return@register true
@@ -166,11 +170,8 @@ object MatchHooks {
             }
             val thrown = ShopTnt.use(player, hand)
             if (thrown != InteractionResult.PASS) return@register thrown
-            if (world is ServerLevel) {
-                if (hand == InteractionHand.MAIN_HAND && FarmlandWork.startPlayerHarvest(world, player, hit.blockPos)) {
-                    return@register InteractionResult.SUCCESS_SERVER
-                }
-                if (FarmlandWork.isProtected(world, hit.blockPos)) return@register InteractionResult.FAIL
+            if (world is ServerLevel && FarmlandWork.isProtected(world, hit.blockPos)) {
+                return@register InteractionResult.FAIL
             }
             val stack = player.getItemInHand(hand)
             val placeAt = placementPos(player, hand, stack, hit)
@@ -189,12 +190,16 @@ object MatchHooks {
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register { entity, world ->
             if (entity is SummonedVex) SummonedUnits.registerVex(entity)
             else if (entity is SummonedUnit) SummonedUnits.add(entity)
+            if (entity is SummonedUnit) shina.wallwarRebirth.profession.Observer.onLoad(entity)
             if (!Match.isArena(world)) return@register
             if (entity is shina.wallwarRebirth.tutorial.TutorialRaiderEntity) return@register
             if (entity is Monster && entity !is SummonedUnit) entity.discard()
             if (entity is Mob && entity !is SummonedUnit && entity.type.category == net.minecraft.world.entity.MobCategory.MONSTER) {
                 entity.discard()
             }
+        }
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_UNLOAD.register { entity, _ ->
+            if (entity is SummonedUnit) shina.wallwarRebirth.profession.Observer.onUnload(entity)
         }
     }
 

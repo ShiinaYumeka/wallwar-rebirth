@@ -8,6 +8,7 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.storage.LevelResource
 import shina.wallwarRebirth.profession.Classes
+import shina.wallwarRebirth.profession.Observer
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.world.MatchWorld
@@ -42,6 +43,7 @@ object MatchPersistence {
             entry.putBoolean("ClassLocked", member.classLocked)
             entry.putLong("SkillReadyAt", member.skillReadyAt)
             entry.putLong("SwordPassiveReadyAt", member.swordPassiveReadyAt)
+            entry.putLong("CarpenterPassiveReadyAt", member.carpenterPassiveReadyAt)
             entry.putBoolean("Ready", member.ready)
             entry.putBoolean("Spectating", member.spectating)
             entry.putBoolean("Started", member.started)
@@ -66,6 +68,7 @@ object MatchPersistence {
         }
         tag.put("Members", list)
         TeamWarehouses.write(tag, ops)
+        if (Match.isFight()) current.getLevel(MatchRules.DIMENSION)?.let { Observer.write(tag, it) }
         MatchSaveFile.write(file(current), tag)
     }
 
@@ -73,6 +76,7 @@ object MatchPersistence {
         val tag = MatchSaveFile.read(file(current)) ?: return
         val phase = runCatching { Match.Phase.valueOf(tag.getStringOr("Phase", Match.Phase.LOBBY.name)) }
             .getOrDefault(Match.Phase.LOBBY)
+        Observer.restore(tag)
         val loadedSize = tag.getIntOr("MapSize", MatchRules.MAP_SIZE)
         val inRange = loadedSize in MatchRules.minimumMapSize()..MatchRules.maximumMapSize()
         val stepped = (loadedSize - MatchRules.MAP_SIZE) % MatchRules.MAP_SIZE_STEP == 0
@@ -88,6 +92,7 @@ object MatchPersistence {
             member.classLocked = entry.getBooleanOr("ClassLocked", true)
             member.skillReadyAt = entry.getLongOr("SkillReadyAt", 0L)
             member.swordPassiveReadyAt = entry.getLongOr("SwordPassiveReadyAt", 0L)
+            member.carpenterPassiveReadyAt = entry.getLongOr("CarpenterPassiveReadyAt", 0L)
             member.ready = entry.getBooleanOr("Ready", false)
             member.spectating = entry.getBooleanOr("Spectating", false)
             member.started = entry.getBooleanOr("Started", false)

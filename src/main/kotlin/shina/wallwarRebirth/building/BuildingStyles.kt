@@ -136,6 +136,7 @@ object BuildingStyles {
         val core = level.getBlockEntity(origin) as? SiteCoreBlockEntity
         val dye = BuildingTeamColors.dye(level, core?.team.orEmpty())
         val tint = definition.id != Buildings.FARMLAND.id
+        val fullBlocks = usesFullBlockAppearances(definition.id)
         val loaded = load(level, definition, rank)
         if (loaded == null) {
             setCoreForm(level, origin, definition)
@@ -187,7 +188,8 @@ object BuildingStyles {
                     remember(pos, current)
                 }
             }
-            val appearance = if (tint) BuildingTeamColors.apply(relative.state, dye) else relative.state
+            val tinted = if (tint) BuildingTeamColors.apply(relative.state, dye) else relative.state
+            val appearance = if (fullBlocks) fullBlockAppearance(level, pos, tinted) else tinted
             val real = realWorldState(definition, relative, appearance)
             if (real != null) {
                 level.setBlock(pos, real, Block.UPDATE_ALL)
@@ -316,6 +318,12 @@ object BuildingStyles {
         return null
     }
 
+    internal fun canPlaceBookshelf(level: ServerLevel, site: SiteCoreBlockEntity, pos: BlockPos, replacingOwnParts: Boolean): Boolean {
+        if (pos == site.blockPos || level.isOutsideBuildHeight(pos)) return false
+        if (level.getBlockState(pos).isAir) return true
+        return replacingOwnParts && (level.getBlockEntity(pos) as? SiteStructureBlockEntity)?.corePos == site.blockPos
+    }
+
     internal fun placeBookshelfPart(level: ServerLevel, origin: BlockPos, pos: BlockPos): Boolean =
         placeStructurePart(level, origin, pos, Blocks.BOOKSHELF.defaultBlockState())
 
@@ -372,6 +380,36 @@ object BuildingStyles {
             definition.id == Buildings.TESLA.id ||
             definition.id == Buildings.RELAY.id
 
+    internal fun usesFullBlockAppearances(buildingId: String): Boolean =
+        buildingId == Buildings.LIBRARY.id || buildingId == Buildings.ENCHANTING_TABLE.id || buildingId == Buildings.GRANARY.id
+
+    internal fun fullBlockAppearance(level: BlockGetter, pos: BlockPos, state: BlockState): BlockState {
+        if (state.isCollisionShapeFullBlock(level, pos)) return state
+        return (fullBlockReplacements[state.block] ?: Blocks.STONE).defaultBlockState()
+    }
+
+    private val fullBlockReplacements = mapOf(
+        Blocks.OAK_SLAB to Blocks.OAK_PLANKS,
+        Blocks.DARK_OAK_SLAB to Blocks.DARK_OAK_PLANKS,
+        Blocks.STONE_BRICK_SLAB to Blocks.STONE_BRICKS,
+        Blocks.STONE_BRICK_WALL to Blocks.STONE_BRICKS,
+        Blocks.STONE_BRICK_STAIRS to Blocks.STONE_BRICKS,
+        Blocks.SPRUCE_STAIRS to Blocks.SPRUCE_PLANKS,
+        Blocks.SPRUCE_FENCE to Blocks.SPRUCE_PLANKS,
+        Blocks.SPRUCE_FENCE_GATE to Blocks.SPRUCE_PLANKS,
+        Blocks.SPRUCE_TRAPDOOR to Blocks.SPRUCE_PLANKS,
+        Blocks.GRAY_CANDLE to Blocks.GRAY_TERRACOTTA,
+        Blocks.LANTERN to Blocks.OCHRE_FROGLIGHT,
+        Blocks.SMOOTH_QUARTZ_STAIRS to Blocks.SMOOTH_QUARTZ,
+        Blocks.SMOOTH_QUARTZ_SLAB to Blocks.SMOOTH_QUARTZ,
+        Blocks.DIORITE_WALL to Blocks.DIORITE,
+        Blocks.SOUL_LANTERN to Blocks.SEA_LANTERN,
+        Blocks.END_ROD to Blocks.PEARLESCENT_FROGLIGHT,
+        Blocks.MAGENTA_STAINED_GLASS_PANE to Blocks.MAGENTA_STAINED_GLASS,
+        Blocks.BRICK_STAIRS to Blocks.BRICKS,
+        Blocks.MANGROVE_STAIRS to Blocks.MANGROVE_PLANKS,
+    )
+
     private fun realWorldState(definition: BuildingDefinition, relative: Piece, appearance: BlockState): BlockState? {
         if (definition.realWorldParts && !appearance.isAir) return appearance
         if (definition.id == Buildings.TESLA.id &&
@@ -425,6 +463,9 @@ object BuildingStyles {
         }
 
     fun ensureRealParts(site: SiteCoreBlockEntity, level: ServerLevel) {
+        if (!site.fullBlockAppearancesReady && usesFullBlockAppearances(site.buildingId)) {
+            site.fullBlockAppearancesReady = upgradeFullBlockAppearances(site, level)
+        }
         var changed = false
         if (Buildings.byId(site.buildingId)?.realWorldParts == true) {
             for (pos in site.partPositions) {
@@ -483,6 +524,25 @@ object BuildingStyles {
         if (changed) site.setChanged()
     }
 
+    private fun upgradeFullBlockAppearances(site: SiteCoreBlockEntity, level: ServerLevel): Boolean {
+        var complete = true
+        for (pos in site.partPositions) {
+            val chunk = level.chunkSource.getChunkNow(SectionPos.blockToSectionCoord(pos.x), SectionPos.blockToSectionCoord(pos.z))
+            if (chunk == null) {
+                complete = false
+                continue
+            }
+            val part = chunk.getBlockEntity(pos) as? SiteStructureBlockEntity ?: continue
+            if (part.corePos != site.blockPos) continue
+            val appearance = fullBlockAppearance(level, pos, part.appearance)
+            if (part.appearance == appearance) continue
+            part.appearance = appearance
+            part.setChanged()
+            level.chunkSource.blockChanged(pos)
+        }
+        return complete
+    }
+
     fun clearTrackedParts(level: ServerLevel, origin: BlockPos, parts: List<BlockPos>, realWorldParts: Boolean) {
         for (pos in parts) {
             if (pos == origin || level.isOutsideBuildHeight(pos)) continue
@@ -521,6 +581,9 @@ object BuildingStyles {
             Buildings.QUAKE.id -> CoreForm.LODESTONE
             Buildings.LIBRARY.id -> CoreForm.LECTERN
             Buildings.ENCHANTING_TABLE.id -> CoreForm.ENCHANTING_TABLE
+            Buildings.GRANARY.id -> CoreForm.BARREL
+            Buildings.SCARECROW.id -> CoreForm.HAY_BLOCK
+            Buildings.BREWING_SHED.id -> CoreForm.BREWING_STAND
             else -> CoreForm.BEACON
         }
         if (state.getValue(SiteCoreBlock.FORM) != form) {

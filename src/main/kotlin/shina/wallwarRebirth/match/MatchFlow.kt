@@ -4,6 +4,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
 import shina.wallwarRebirth.building.CannonCrew
 import shina.wallwarRebirth.contract.WallwarTeams
+import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.util.clearTitle
 import shina.wallwarRebirth.util.showActionBar
@@ -196,8 +197,10 @@ object MatchFlow {
         Match.watchEndsAt = 0
         Match.watchSecond = -1
         Match.advancePhase(Match.Phase.WATCH, Match.Phase.FIGHT)
+        shina.wallwarRebirth.profession.Observer.clear()
         Match.startingResources.stockWarehouses()
-        for ((player, member) in MatchRoster.onlineTeam(current, WallwarTeams.RED) + MatchRoster.onlineTeam(current, WallwarTeams.BLUE)) {
+        val teams = listOf(WallwarTeams.RED, WallwarTeams.BLUE).associateWith { MatchRoster.onlineTeam(current, it) }
+        for ((player, member) in teams.values.flatten()) {
             member.classLocked = true
             member.respawnAt = 0
             MatchRoster.resetVitals(player)
@@ -206,6 +209,11 @@ object MatchFlow {
         }
         admitWaitingSpectators(current)
         MatchRoster.broadcast(current, "战斗开始")
+        for ((team, roster) in teams) {
+            if (roster.isEmpty()) continue
+            val professions = roster.joinToString("、") { (player, member) -> "${player.name.string}（${Classes.name(member.classId)}）" }
+            MatchRoster.broadcast(current, "$team 职业 · $professions")
+        }
         MatchPersistence.save(current)
     }
 }

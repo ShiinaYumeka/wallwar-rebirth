@@ -94,8 +94,7 @@ object BuildingCombat {
         val range = attackRange(site)
         val shot = towerShot(site, level, range)
         TowerCrossbows.aim(site, level, shot?.target)
-        val baseInterval = MatchRules.TOWER_INTERVAL[index]
-        val interval = if (site.reinforceTwo.isEmpty) baseInterval else baseInterval * 3 / 5
+        val interval = MatchRules.towerInterval(index, reinforced = !site.reinforceTwo.isEmpty)
         val (nextAge, fire) = IntervalGate.step(site.actionAge, interval, shot != null)
         site.actionAge = nextAge
         if (!fire || shot == null) return

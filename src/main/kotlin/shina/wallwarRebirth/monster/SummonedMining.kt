@@ -36,6 +36,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
 
     fun redirect() {
         depositPos = null
+        minerTicks = 0
         movement.stop()
     }
 
@@ -111,21 +112,16 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
     /** Returns true once the call can be cleared. */
     fun advanceCall(level: ServerLevel, pos: BlockPos): Boolean {
         val site = liveSite(level, pos, Buildings.RELAY.id)
+        if (site != null && distanceToCore(pos) <= MatchRules.MINER_INTERACT_RANGE) {
+            arriveAtDeposit(level)
+            return true
+        }
         if (site == null || movement.failed(pos, MAX_ATTEMPTS)) {
             if (site != null) deferDeposit(pos)
             movement.stop()
-            if (minerCargo >= MatchRules.MINER_CARGO) deliver(level)
             return true
         }
-        if (distanceToCore(site.blockPos) <= MatchRules.MINER_INTERACT_RANGE) {
-            movement.stop()
-            mob.navigation.stop()
-            if (minerCargo > 0 && !handIn(level)) return false
-            minerPile.clear()
-            return true
-        }
-        minerTicks = 0
-        approach(level, site.blockPos, site.blockPos)
+        approach(level, pos, pos)
         return false
     }
 
@@ -143,9 +139,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
             return
         }
         if (distanceToCore(dest.blockPos) <= MatchRules.MINER_INTERACT_RANGE) {
-            movement.stop()
-            mob.navigation.stop()
-            handIn(level)
+            arriveAtDeposit(level)
             return
         }
         minerTicks = 0
@@ -190,20 +184,25 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         ) ?: base.takeIf { it.blockPos !in deferredDeposits }
     }
 
-    private fun handIn(level: ServerLevel): Boolean {
-        val base = Relay.teamBase(level, unit.summonedTeam) ?: return false
-        val delivered = minerCargo
-        repeat(minerCargo / MatchRules.MINER_ORES_PER_CYCLE) { base.produceCycle() }
-        minerCargo = 0
+    private fun arriveAtDeposit(level: ServerLevel) {
+        movement.stop()
+        mob.navigation.stop()
         minerTicks = 0
         minerPile.clear()
-        deferredOres.clear()
         miningOre = null
-        depositPos = null
-        if (delivered > 0) {
-            shina.wallwarRebirth.tutorial.TutorialManager.onMinerDelivered(level, unit.summonedTeam, delivered)
+
+        val cycles = minerCargo / MatchRules.MINER_ORES_PER_CYCLE
+        if (cycles == 0) return
+        val base = Relay.teamBase(level, unit.summonedTeam) ?: return
+        repeat(cycles) {
+            base.produceCycle()
+            minerCargo -= MatchRules.MINER_ORES_PER_CYCLE
         }
-        return true
+        deferredOres.clear()
+        depositPos = null
+        shina.wallwarRebirth.tutorial.TutorialManager.onMinerDelivered(
+            level, unit.summonedTeam, cycles * MatchRules.MINER_ORES_PER_CYCLE,
+        )
     }
 
     private fun liveSite(level: ServerLevel, pos: BlockPos, requiredId: String?): SiteCoreBlockEntity? {

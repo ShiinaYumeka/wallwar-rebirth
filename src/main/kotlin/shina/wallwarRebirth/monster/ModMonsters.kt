@@ -1,6 +1,7 @@
 package shina.wallwarRebirth.monster
 
 import eu.pb4.polymer.core.api.entity.PolymerEntityUtils
+import shina.wallwarRebirth.building.BrewedSplash
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
@@ -28,6 +29,10 @@ import shina.wallwarRebirth.building.TowerCrossbow
 import shina.wallwarRebirth.tutorial.TutorialRaiderEntity
 
 object ModMonsters {
+    lateinit var WITCH: EntityType<SummonedWitch>
+        private set
+    internal lateinit var BREWED_SPLASH: EntityType<BrewedSplash>
+        private set
     lateinit var ZOMBIE: EntityType<SummonedZombie>
         private set
     lateinit var SKELETON: EntityType<SummonedSkeleton>
@@ -111,6 +116,19 @@ object ModMonsters {
         VILLAGER = register("summoned_villager", ::SummonedVillager, MobCategory.MISC, 0.6f, 1.95f, 8)
         FabricDefaultAttributeRegistry.register(VILLAGER, Villager.createAttributes())
         val arrowId = WallwarMod.idOf("summon_arrow")
+        WITCH = register("summoned_witch", ::SummonedWitch, MobCategory.MONSTER, 0.6f, 1.95f, 8)
+        FabricDefaultAttributeRegistry.register(WITCH, net.minecraft.world.entity.monster.Witch.createAttributes())
+        val potionId = WallwarMod.idOf("brewed_splash")
+        val potionKey = ResourceKey.create(Registries.ENTITY_TYPE, potionId)
+        BREWED_SPLASH = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE, potionId,
+            EntityType.Builder.of(::BrewedSplash, MobCategory.MISC)
+                .sized(0.25f, 0.25f)
+                .clientTrackingRange(4)
+                .updateInterval(10)
+                .build(potionKey),
+        )
+        PolymerEntityUtils.registerType(BREWED_SPLASH)
         val arrowKey = ResourceKey.create(Registries.ENTITY_TYPE, arrowId)
         SUMMON_ARROW = Registry.register(
             BuiltInRegistries.ENTITY_TYPE,

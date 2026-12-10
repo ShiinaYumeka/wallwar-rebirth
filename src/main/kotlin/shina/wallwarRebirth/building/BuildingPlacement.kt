@@ -1,21 +1,45 @@
 package shina.wallwarRebirth.building
 
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.block.CropBlock
 import net.minecraft.world.level.block.FarmBlock
 import net.minecraft.world.phys.AABB
 import shina.wallwarRebirth.monster.MonsterDefinition
 import shina.wallwarRebirth.monster.Monsters
 import shina.wallwarRebirth.monster.Summoning
+import shina.wallwarRebirth.monster.SummonedVillager
+import shina.wallwarRebirth.match.MatchPlacement
 import kotlin.math.abs
 import kotlin.math.max
 
 object BuildingPlacement {
+    internal fun rejection(
+        level: ServerLevel,
+        origin: BlockPos,
+        definition: BuildingDefinition,
+        rank: Int,
+        facing: Direction,
+        team: String,
+        independent: Boolean,
+        except: BlockPos?,
+        farmSpacing: Double,
+    ): String? {
+        if (level.isOutsideBuildHeight(origin)) return "这个位置不能放置"
+        return MatchPlacement.rejection(level, origin, definition, facing, team, independent, farmSpacing)
+            ?: BuildingFootprints.rejection(level, origin, definition, facing)
+            ?: BuildingStyles.rejection(level, origin, definition, rank, facing, except = except)
+    }
+
     fun spawnAfterPlace(level: ServerLevel, site: SiteCoreBlockEntity) {
-        if (site.buildingId == Buildings.RELAY.id) {
-            spawn(level, site, Monsters.MINER)
+        when (site.buildingId) {
+            Buildings.RELAY.id -> spawn(level, site, Monsters.MINER)
+            Buildings.FARMLAND.id -> spawn(level, site, Monsters.VILLAGER) { mob ->
+                if (mob is SummonedVillager) mob.becomeFarmer()
+            }
         }
     }
 
@@ -23,6 +47,7 @@ object BuildingPlacement {
         level: ServerLevel,
         site: SiteCoreBlockEntity,
         definition: MonsterDefinition,
+        prepare: (Mob) -> Unit = {},
     ) {
         val feet = findStandable(level, site) ?: return
         val yaw = site.facingDirection().toYRot()
@@ -34,6 +59,7 @@ object BuildingPlacement {
             feet.y.toDouble(),
             feet.z + 0.5,
             yaw,
+            prepare = prepare,
         )
     }
 

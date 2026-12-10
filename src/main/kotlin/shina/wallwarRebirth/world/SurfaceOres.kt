@@ -1,13 +1,11 @@
 package shina.wallwarRebirth.world
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.profession.Classes
-import shina.wallwarRebirth.rules.MatchRules
 
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.world.effect.MobEffects
 import net.minecraft.stats.Stats
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
@@ -29,11 +27,7 @@ object SurfaceOres {
         player.causeFoodExhaustion(0.005f)
         world.destroyBlock(pos, false, player)
         val member = Match.member(player.uuid)
-        val miner = member != null && Classes.isMiner(member.classLocked, member.classId)
-        val extra = miner && (
-            player.hasEffect(MobEffects.HASTE) ||
-                world.random.nextFloat() < MatchRules.MINER_BONUS_CHANCE
-        )
+        val extra = member != null && Classes.isMiner(member.classLocked, member.classId)
         for (stack in drops) {
             val smelted = smelt(stack)
             Block.popResource(world, pos, smelted)

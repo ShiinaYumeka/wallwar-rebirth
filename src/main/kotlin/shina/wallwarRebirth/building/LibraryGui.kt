@@ -89,7 +89,7 @@ class LibraryGui(
         val world = site.level as? ServerLevel
         val librarian = world?.let { LibraryWork.existingLibrarian(it, site.team) }
         val incoming = world?.let { LibraryWork.incomingCandidate(it, site.team, site.blockPos) }
-        val icon = if (librarian?.librarianCarryingShelf == true) Items.BOOKSHELF else Items.WRITABLE_BOOK
+        val icon = if ((librarian?.librarianShelvesCarried ?: 0) > 0) Items.BOOKSHELF else Items.WRITABLE_BOOK
         val statusText = when {
             librarian != null -> librarian.librarianState
             incoming != null -> "村民赶来进驻中"
@@ -102,11 +102,14 @@ class LibraryGui(
             val speedSec = MatchRules.secondsText(LibraryWork.writeTicks(librarian.librarianNotes))
             builder.appendLore(line("记录点：${librarian.librarianNotes}/${MatchRules.LIBRARY_MAX_NOTES}"))
             builder.appendLore(line("当前写书速度：约 $speedSec 秒/本"))
-            if (librarian.librarianCarryingShelf) {
-                builder.appendLore(line("正手持 1 个书架前往附魔台", ChatFormatting.LIGHT_PURPLE))
+            if (librarian.librarianBatchBooks > 0) {
+                builder.appendLore(line("本批编写 ${librarian.librarianBatchBooks} 本"))
+            }
+            if (librarian.librarianShelvesCarried > 0) {
+                builder.appendLore(line("正携带 ${librarian.librarianShelvesCarried} 个书架", ChatFormatting.LIGHT_PURPLE))
             }
         }
-        builder.appendLore(line("待成架书籍：${site.libraryBooks}/${MatchRules.LIBRARY_BOOKS_PER_SHELF}"))
+        builder.appendLore(line("馆藏书籍：${site.libraryBooks} 本"))
         builder.appendLore(line("暂存书架：${site.libraryShelves}/${MatchRules.LIBRARY_MAX_STORED_SHELVES}"))
         builder.appendLore(line("回收槽书籍：${LibraryWork.countRecoveredBooks(site)} 本"))
         builder.appendLore(line("可用小麦：${LibraryWork.countWheat(site)} 个"))
@@ -131,7 +134,7 @@ class LibraryGui(
     private fun storageHintIcon(): ItemStack = ItemStackBuilder.of(Items.BOOK)
         .setName(line("藏书回收槽与小麦槽", ChatFormatting.YELLOW))
         .appendLore(line("下方可放入附魔台掉落的普通书或小麦"))
-        .appendLore(line("每 3 本回收书可直接凑成 1 个书架，免写书"))
+        .appendLore(line("馆藏书和回收书可合制书架，每 3 本制成 1 个"))
         .appendLore(line("写书优先消耗此处小麦，不足再扣团队仓库"))
         .build()
 

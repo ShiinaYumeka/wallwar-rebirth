@@ -35,12 +35,14 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     private val deferredWorkSites = HashMap<BlockPos, Int>()
     var workAge: Int = 0
     var librarianNotes: Int = 0
-    var librarianCarryingShelf: Boolean = false
+    var librarianShelvesCarried: Int = 0
     var librarianState: String = "待命"
+    internal var librarianLibrary: BlockPos? = null
     internal var librarianWritingPhase: Boolean = false
     internal var librarianPatrolTarget: BlockPos? = null
     internal var librarianRecordTicks: Int = 0
     internal var librarianWriteTicks: Int = 0
+    internal var librarianBatchBooks: Int = 0
     internal val librarianVisited: MutableSet<BlockPos> = HashSet()
 
     init {
@@ -103,7 +105,8 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         applyProfessionName(world, "唤灵·农民")
     }
 
-    fun becomeLibrarian() {
+    fun becomeLibrarian(library: BlockPos) {
+        librarianLibrary = library.immutable()
         val world = level() as? ServerLevel ?: return
         setVillagerData(villagerData.withProfession(world.registryAccess(), VillagerProfession.LIBRARIAN))
         applyProfessionName(world, "唤灵·图书管理员")
@@ -111,7 +114,12 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         librarianVisited.clear()
         librarianPatrolTarget = null
         librarianRecordTicks = 0
+        resetLibrarianBatch()
+    }
+
+    internal fun resetLibrarianBatch() {
         librarianWriteTicks = 0
+        librarianBatchBooks = 0
     }
 
     private fun applyProfessionName(world: ServerLevel, label: String) {
@@ -187,15 +195,29 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         super.addAdditionalSaveData(output)
         output.putInt("WorkAge", workAge)
         if (librarianNotes > 0) output.putInt("LibrarianNotes", librarianNotes)
-        if (librarianCarryingShelf) output.putBoolean("LibrarianCarryingShelf", true)
+        librarianLibrary?.let { output.store("LibrarianLibrary", BlockPos.CODEC, it) }
+        if (librarianWritingPhase) output.putBoolean("LibrarianWriting", true)
+        if (librarianBatchBooks > 0) output.putInt("LibrarianBatchBooks", librarianBatchBooks)
+        if (librarianWriteTicks > 0) output.putInt("LibrarianWriteTicks", librarianWriteTicks)
+        if (librarianVisited.isNotEmpty()) output.store("LibrarianVisited", BlockPos.CODEC.listOf(), librarianVisited.toList())
+        if (librarianShelvesCarried > 0) output.putInt("LibrarianShelvesCarried", librarianShelvesCarried)
         mind.save(output)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
         workAge = input.getIntOr("WorkAge", 0)
-        librarianNotes = input.getIntOr("LibrarianNotes", 0)
-        librarianCarryingShelf = input.getBooleanOr("LibrarianCarryingShelf", false)
+        librarianNotes = input.getIntOr("LibrarianNotes", 0).coerceIn(0, MatchRules.LIBRARY_MAX_NOTES)
+        librarianLibrary = input.read("LibrarianLibrary", BlockPos.CODEC).orElse(null)
+        librarianWritingPhase = input.getBooleanOr("LibrarianWriting", false)
+        librarianBatchBooks = input.getIntOr("LibrarianBatchBooks", 0)
+            .coerceIn(0, librarianNotes / MatchRules.LIBRARY_BOOK_NOTES)
+        librarianWriteTicks = if (librarianBatchBooks > 0) input.getIntOr("LibrarianWriteTicks", 0) else 0
+        librarianVisited.clear()
+        librarianVisited.addAll(input.read("LibrarianVisited", BlockPos.CODEC.listOf()).orElse(emptyList()))
+        val legacyShelves = if (input.getBooleanOr("LibrarianCarryingShelf", false)) 1 else 0
+        librarianShelvesCarried = input.getIntOr("LibrarianShelvesCarried", legacyShelves)
+            .coerceIn(0, MatchRules.LIBRARIAN_SHELF_CAPACITY)
         mind.load(input)
         SummonedGear.apply(this, this)
         val world = level() as? ServerLevel

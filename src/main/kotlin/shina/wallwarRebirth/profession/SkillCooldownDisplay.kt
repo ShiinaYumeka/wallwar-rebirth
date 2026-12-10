@@ -98,9 +98,20 @@ internal object SkillCooldownDisplay {
 
     private fun show(player: ServerPlayer, member: Match.Member, now: Long, view: View) {
         val bar = skillName(member).copy().append("：").append(status(member.skillReadyAt, now))
-        if (Classes.isSwordsman(member.classLocked, member.classId)) {
+        val passiveReadyAt = when (member.classId) {
+            Classes.SWORDSMAN -> member.swordPassiveReadyAt
+            Classes.CARPENTER -> member.carpenterPassiveReadyAt
+            else -> null
+        }
+        if (passiveReadyAt != null) {
             bar.append(Component.literal("  |  被动：").withStyle(ChatFormatting.GRAY))
-            bar.append(status(member.swordPassiveReadyAt, now))
+            bar.append(status(passiveReadyAt, now))
+        }
+        if (member.classId == Classes.MECHANIC) {
+            val (allies, enemies) = Observer.summonCounts(player.level(), member.team)
+            bar.append(Component.literal("  |  唤灵 ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("我方 $allies").withStyle(ChatFormatting.GREEN))
+                .append(" / ").append(Component.literal("敌方 $enemies").withStyle(ChatFormatting.RED))
         }
         if (member.classId == Classes.WRECKER && member.skillReadyAt <= now && Classes.wreckerCanHide(player)) {
             bar.append(Component.literal("  |  可隐身").withStyle(ChatFormatting.AQUA))

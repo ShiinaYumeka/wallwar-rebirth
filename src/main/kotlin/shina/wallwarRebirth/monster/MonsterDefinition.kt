@@ -36,6 +36,7 @@ data class MonsterDefinition(
     val civilian: Boolean = false,
     val buildingsOnly: Boolean = false,
     val requiresWorkshop: Boolean = false,
+    val requiresBrewingShed: Boolean = false,
     val movementSpeedScale: Double = 1.0,
     val knockbackResistance: Double? = null,
     val chaseRadiusStart: Double = MatchRules.CHASE_RADIUS_START,

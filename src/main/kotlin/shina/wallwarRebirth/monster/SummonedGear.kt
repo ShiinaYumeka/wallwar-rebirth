@@ -98,11 +98,9 @@ object SummonedGear {
         } else if (definition.usesCrossbow) {
             val crossbow = mob.mainHandItem.takeIf { it.`is`(Items.CROSSBOW) } ?: ItemStack(Items.CROSSBOW)
             equip(mob, EquipmentSlot.MAINHAND, crossbow)
-        } else if (definition.bowRange != null && !definition.wornArmor) {
+        } else if (definition.bowRange != null && !definition.wornArmor && unit !is SummonedWitch) {
             val bow = ItemStack(Items.BOW)
-            bow.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE)
-            mob.setItemSlot(EquipmentSlot.MAINHAND, bow)
-            mob.setDropChance(EquipmentSlot.MAINHAND, 0f)
+            equip(mob, EquipmentSlot.MAINHAND, bow)
         }
     }
 
@@ -119,6 +117,10 @@ object SummonedGear {
     }
 
     private fun equip(mob: Mob, slot: EquipmentSlot, stack: ItemStack) {
+        val previous = mob.getItemBySlot(slot)
+        if (previous.`is`(stack.item)) {
+            previous.get(DataComponents.ENCHANTMENTS)?.let { stack.set(DataComponents.ENCHANTMENTS, it) }
+        }
         stack.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE)
         mob.setItemSlot(slot, stack)
         mob.setDropChance(slot, 0f)

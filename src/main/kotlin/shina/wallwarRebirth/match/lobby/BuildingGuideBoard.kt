@@ -134,6 +134,9 @@ private fun guideBuildings(): List<GuideBuilding> = listOf(
     GuideBuilding(Buildings.CANNON.id, Buildings.CANNON.displayName, Buildings.CANNON, Items.DISPENSER),
     GuideBuilding(Buildings.RELAY.id, Buildings.RELAY.displayName, Buildings.RELAY, Items.HOPPER),
     GuideBuilding(Buildings.FARMLAND.id, Buildings.FARMLAND.displayName, Buildings.FARMLAND, Items.COMPOSTER),
+    GuideBuilding(Buildings.GRANARY.id, Buildings.GRANARY.displayName, Buildings.GRANARY, Items.BARREL),
+    GuideBuilding(Buildings.SCARECROW.id, Buildings.SCARECROW.displayName, Buildings.SCARECROW, Items.HAY_BLOCK),
+    GuideBuilding(Buildings.BREWING_SHED.id, Buildings.BREWING_SHED.displayName, Buildings.BREWING_SHED, Items.BREWING_STAND),
     GuideBuilding(Buildings.LIBRARY.id, Buildings.LIBRARY.displayName, Buildings.LIBRARY, Items.LECTERN),
     GuideBuilding(Buildings.ENCHANTING_TABLE.id, Buildings.ENCHANTING_TABLE.displayName, Buildings.ENCHANTING_TABLE, Items.ENCHANTING_TABLE),
     GuideBuilding(Buildings.PILLAGER.id, Buildings.PILLAGER.displayName, Buildings.PILLAGER, Items.WHITE_BANNER),
@@ -290,7 +293,7 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
     Buildings.ENCHANTING_TABLE.id -> {
         val radius = MatchRules.ENCHANTING_TABLE_RADIUS[index].toInt()
         val mobCost = MatchRules.ENCHANTING_TABLE_MOB_LAPIS[index]
-        val playerCost = MatchRules.ENCHANTING_TABLE_PLAYER_LAPIS[index]
+        val playerCost = MatchRules.ENCHANTING_TABLE_PLAYER_LAPIS
         val shelves = when (index) {
             0 -> 0
             1 -> MatchRules.ENCHANTING_TABLE_LV2_SHELVES
@@ -299,8 +302,8 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
         listOf(
             GuideOption(Items.BOOKSHELF, "所需书架 $shelves", count = shelves.coerceAtLeast(1)),
             GuideOption(Items.ENDER_EYE, "自动附魔半径 $radius 格", count = radius),
-            GuideOption(Items.LAPIS_LAZULI, "唤灵单次 $mobCost 青金石", count = mobCost),
-            GuideOption(Items.ENCHANTED_BOOK, "玩家洗词条 $playerCost 青金石", count = playerCost),
+            GuideOption(Items.LAPIS_LAZULI, "唤灵单次 $mobCost 青金石", listOf("含护甲时消耗 ${mobCost * 2} 青金石"), count = mobCost),
+            GuideOption(Items.ENCHANTED_BOOK, "主手洗词条 $playerCost 青金石", count = playerCost),
         )
     }
     Buildings.QUAKE.id -> {

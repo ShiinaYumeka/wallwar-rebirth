@@ -21,7 +21,6 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.item.enchantment.Enchantment
 import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.item.enchantment.ItemEnchantments
-import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.Monsters
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
@@ -37,6 +36,7 @@ object EnchantingTableWork {
         val key: ResourceKey<Enchantment>,
         val minLevel: Int,
         val maxLevel: Int,
+        val weight: Int = 1,
     )
 
     fun teamTable(level: ServerLevel, team: String): SiteCoreBlockEntity? {
@@ -51,17 +51,33 @@ object EnchantingTableWork {
         if (!liveTable(site, level, site.team)) return false
         if (site.enchantBookshelves >= MatchRules.ENCHANTING_TABLE_MAX_SHELVES) return false
         val slotIndex = site.enchantBookshelves
-        site.enchantBookshelves++
+        val nextCount = slotIndex + 1
         val targetLevel = when {
-            site.enchantBookshelves >= MatchRules.ENCHANTING_TABLE_LV3_SHELVES -> 3
-            site.enchantBookshelves >= MatchRules.ENCHANTING_TABLE_LV2_SHELVES -> 2
+            nextCount >= MatchRules.ENCHANTING_TABLE_LV3_SHELVES -> 3
+            nextCount >= MatchRules.ENCHANTING_TABLE_LV2_SHELVES -> 2
             else -> 1
         }
-        if (targetLevel > site.buildingLevel) {
+        val rankUp = targetLevel > site.buildingLevel
+        val layoutRank = maxOf(site.buildingLevel, targetLevel)
+        val shelfPos = BuildingStyles.enchantingBookshelfPos(level, site.blockPos, layoutRank, site.facingDirection(), slotIndex)
+            ?: return false
+        if (!BuildingStyles.canPlaceBookshelf(level, site, shelfPos, replacingOwnParts = rankUp)) return false
+        if (rankUp) {
+            for (index in 0 until slotIndex) {
+                val existingPos = BuildingStyles.enchantingBookshelfPos(level, site.blockPos, layoutRank, site.facingDirection(), index)
+                    ?: return false
+                if (!BuildingStyles.canPlaceBookshelf(level, site, existingPos, replacingOwnParts = true)) return false
+            }
+        } else {
+            if (!BuildingStyles.placeBookshelfPart(level, site.blockPos, shelfPos)) return false
+            if (shelfPos !in site.partPositions) site.partPositions.add(shelfPos)
+        }
+        site.enchantBookshelves = nextCount
+        if (rankUp) {
             site.buildingLevel = targetLevel
             val maxHp = site.maxHealth(Buildings.ENCHANTING_TABLE)
-            val heal = maxHp / 2
-            site.health = minOf(maxHp, site.health + heal)
+            val heal = minOf(maxHp / 2, (maxHp - site.health).coerceAtLeast(0))
+            site.health += heal
             val previous = site.partPositions.toList()
             site.partPositions.clear()
             site.partPositions.addAll(
@@ -74,6 +90,7 @@ object EnchantingTableWork {
                     previous,
                 ) { pos, state -> site.rememberCovered(pos, state) },
             )
+            BuildingPlacement.settle(level, site, 0)
             level.playSound(null, site.blockPos, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 1f, 1.1f)
             level.sendParticles(
                 ParticleTypes.ENCHANT,
@@ -93,30 +110,9 @@ object EnchantingTableWork {
                     .withStyle(ChatFormatting.LIGHT_PURPLE),
             )
         } else {
-            val pos = BuildingStyles.enchantingBookshelfPos(
-                level,
-                site.blockPos,
-                site.buildingLevel,
-                site.facingDirection(),
-                slotIndex,
-            )
-            if (pos != null && !level.isOutsideBuildHeight(pos)) {
-                if (BuildingStyles.placeBookshelfPart(level, site.blockPos, pos) && pos !in site.partPositions) {
-                    site.partPositions.add(pos)
-                }
-                level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1f, 1f)
-                level.sendParticles(
-                    ParticleTypes.ENCHANT,
-                    pos.x + 0.5,
-                    pos.y + 1.0,
-                    pos.z + 0.5,
-                    15,
-                    0.4,
-                    0.4,
-                    0.4,
-                    0.15,
-                )
-            }
+            BuildingPlacement.settle(level, site, 0)
+            level.playSound(null, shelfPos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1f, 1f)
+            level.sendParticles(ParticleTypes.ENCHANT, shelfPos.x + 0.5, shelfPos.y + 1.0, shelfPos.z + 0.5, 15, 0.4, 0.4, 0.4, 0.15)
         }
         site.setChanged()
         return true
@@ -134,19 +130,21 @@ object EnchantingTableWork {
     }
 
     fun tick(site: SiteCoreBlockEntity, level: ServerLevel) {
-        if (!Match.isFight() || !site.enchantAutoOn || site.health <= 0 || site.team.isEmpty()) return
+        if (!AgricultureWork.active(level, site.blockPos) || !site.enchantAutoOn || site.health <= 0 || site.team.isEmpty()) return
         site.enchantScanAge++
         if (site.enchantScanAge < SCAN_INTERVAL_TICKS) return
         site.enchantScanAge = 0
         val idx = (site.buildingLevel - 1).coerceIn(0, 2)
         val radius = MatchRules.ENCHANTING_TABLE_RADIUS[idx]
         val radiusSq = radius * radius
-        val cost = MatchRules.ENCHANTING_TABLE_MOB_LAPIS[idx]
+        val baseCost = MatchRules.ENCHANTING_TABLE_MOB_LAPIS[idx]
+        var available = countSiteLapis(site)
         val cx = site.blockPos.x + 0.5
         val cz = site.blockPos.z + 0.5
         val registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
         val random = level.random
         for (unit in SummonedUnits.all()) {
+            if (available < baseCost) break
             val mob = unit.living()
             if (!mob.isAlive || mob.level() !== level) continue
             if (unit.summonedTeam != site.team || unit.mind.enchantedByTable) continue
@@ -156,7 +154,9 @@ object EnchantingTableWork {
             if (dx * dx + dz * dz > radiusSq) continue
             val targets = summonTargets(unit)
             if (targets.isEmpty()) continue
-            if (!takeLapisForSite(site, cost)) break
+            val cost = if (targets.any { it.second == PoolKind.ARMOR }) baseCost * 2 else baseCost
+            if (available < cost || !takeLapisForSite(site, cost)) continue
+            available -= cost
             for ((stack, kind) in targets) {
                 applyRandomEnchant(stack, kind, site.buildingLevel, registry, random, preserveCurses = false)
             }
@@ -178,34 +178,23 @@ object EnchantingTableWork {
     }
 
     fun enchantPlayer(site: SiteCoreBlockEntity, player: ServerPlayer): Pair<Boolean, String> {
-        if (!Match.isFight()) return false to "只能在战斗阶段附魔"
-        if (site.isRemoved || site.health <= 0) return false to "附魔台已失效"
+        if (!AgricultureWork.active(player.level(), site.blockPos)) return false to "只能在战斗阶段附魔"
+        if (!liveTable(site, player.level(), site.team)) return false to "附魔台已失效"
         if (!site.isAlly(player)) return false to "只有同队可以使用"
-        val targets = ArrayList<Pair<ItemStack, PoolKind>>()
         val main = player.mainHandItem
-        if (!main.isEmpty) {
-            val kind = classifyHandItem(main)
-            if (kind != null) targets.add(main to kind)
-        }
-        for (slot in ARMOR_SLOTS) {
-            val piece = player.getItemBySlot(slot)
-            if (!piece.isEmpty && isArmor(piece)) targets.add(piece to PoolKind.ARMOR)
-        }
-        if (targets.isEmpty()) return false to "主手与身上没有可附魔的武器、工具或护甲"
-        val idx = (site.buildingLevel - 1).coerceIn(0, 2)
-        val cost = MatchRules.ENCHANTING_TABLE_PLAYER_LAPIS[idx]
+        val kind = if (isArmor(main)) PoolKind.ARMOR else classifyHandItem(main)
+        if (kind == null) return false to "请在主手持有可附魔的武器、工具或护甲"
+        val cost = MatchRules.ENCHANTING_TABLE_PLAYER_LAPIS
         if (!takeLapisForPlayer(player, site.team, cost)) {
             return false to "青金石不足（需要 $cost 个）"
         }
         val level = player.level()
         val registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
-        val random = level.random
-        for ((stack, kind) in targets) {
-            applyRandomEnchant(stack, kind, site.buildingLevel, registry, random, preserveCurses = true)
-        }
+        applyRandomEnchant(main, kind, site.buildingLevel, registry, level.random, preserveCurses = true)
+        player.inventory.setChanged()
         level.playSound(null, player.blockPosition(), SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 1f, 1.05f)
         level.sendParticles(ParticleTypes.ENCHANT, player.x, player.y + 1.2, player.z, 30, 0.5, 0.7, 0.5, 0.3)
-        return true to "已消耗 $cost 个青金石，为 ${targets.size} 件装备重新附魔（${site.buildingLevel} 级词条池）"
+        return true to "已消耗 $cost 个青金石，重新附魔主手装备"
     }
 
     fun countSiteLapis(site: SiteCoreBlockEntity): Int {
@@ -304,7 +293,11 @@ object EnchantingTableWork {
     ) {
         val pool = poolFor(kind, tableLevel)
         if (pool.isEmpty()) return
-        val entry = pool[random.nextInt(pool.size)]
+        var roll = random.nextInt(pool.sumOf { it.weight })
+        val entry = pool.first {
+            roll -= it.weight
+            roll < 0
+        }
         val holder = registry.get(entry.key).orElse(null) ?: return
         val level = if (entry.minLevel == entry.maxLevel) {
             entry.minLevel
@@ -339,11 +332,11 @@ object EnchantingTableWork {
         return when (kind) {
             PoolKind.ARMOR -> when (tier) {
                 1 -> listOf(
-                    PoolEntry(Enchantments.PROTECTION, 1, 1),
-                    PoolEntry(Enchantments.BLAST_PROTECTION, 1, 1),
-                    PoolEntry(Enchantments.PROJECTILE_PROTECTION, 1, 1),
-                    PoolEntry(Enchantments.FIRE_PROTECTION, 1, 1),
-                    PoolEntry(Enchantments.UNBREAKING, 1, 1),
+                    PoolEntry(Enchantments.PROTECTION, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.BLAST_PROTECTION, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.PROJECTILE_PROTECTION, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.FIRE_PROTECTION, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.UNBREAKING, 1, 1, weight = 8),
                 )
                 2 -> listOf(
                     PoolEntry(Enchantments.PROTECTION, 1, 2),
@@ -364,11 +357,11 @@ object EnchantingTableWork {
             }
             PoolKind.MELEE -> when (tier) {
                 1 -> listOf(
-                    PoolEntry(Enchantments.SHARPNESS, 1, 1),
-                    PoolEntry(Enchantments.KNOCKBACK, 1, 1),
-                    PoolEntry(Enchantments.SMITE, 1, 1),
-                    PoolEntry(Enchantments.BANE_OF_ARTHROPODS, 1, 1),
-                    PoolEntry(Enchantments.UNBREAKING, 1, 1),
+                    PoolEntry(Enchantments.SHARPNESS, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.KNOCKBACK, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.SMITE, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.BANE_OF_ARTHROPODS, 1, 1, weight = 3),
+                    PoolEntry(Enchantments.UNBREAKING, 1, 1, weight = 8),
                 )
                 2 -> listOf(
                     PoolEntry(Enchantments.SHARPNESS, 1, 2),
@@ -391,7 +384,7 @@ object EnchantingTableWork {
                 1 -> listOf(
                     PoolEntry(Enchantments.POWER, 1, 1),
                     PoolEntry(Enchantments.PUNCH, 1, 1),
-                    PoolEntry(Enchantments.UNBREAKING, 1, 1),
+                    PoolEntry(Enchantments.UNBREAKING, 1, 1, weight = 4),
                 )
                 2 -> listOf(
                     PoolEntry(Enchantments.POWER, 1, 2),
@@ -409,7 +402,7 @@ object EnchantingTableWork {
                 1 -> listOf(
                     PoolEntry(Enchantments.QUICK_CHARGE, 1, 1),
                     PoolEntry(Enchantments.PIERCING, 1, 1),
-                    PoolEntry(Enchantments.UNBREAKING, 1, 1),
+                    PoolEntry(Enchantments.UNBREAKING, 1, 1, weight = 4),
                 )
                 2 -> listOf(
                     PoolEntry(Enchantments.QUICK_CHARGE, 1, 2),
@@ -425,17 +418,16 @@ object EnchantingTableWork {
             }
             PoolKind.TOOL -> when (tier) {
                 1 -> listOf(
-                    PoolEntry(Enchantments.EFFICIENCY, 1, 1),
                     PoolEntry(Enchantments.FORTUNE, 1, 1),
-                    PoolEntry(Enchantments.UNBREAKING, 1, 1),
+                    PoolEntry(Enchantments.UNBREAKING, 1, 1, weight = 2),
                 )
                 2 -> listOf(
-                    PoolEntry(Enchantments.EFFICIENCY, 1, 2),
+                    PoolEntry(Enchantments.EFFICIENCY, 1, 1),
                     PoolEntry(Enchantments.FORTUNE, 1, 2),
                     PoolEntry(Enchantments.UNBREAKING, 1, 2),
                 )
                 else -> listOf(
-                    PoolEntry(Enchantments.EFFICIENCY, 2, 3),
+                    PoolEntry(Enchantments.EFFICIENCY, 1, 1),
                     PoolEntry(Enchantments.FORTUNE, 2, 3),
                     PoolEntry(Enchantments.UNBREAKING, 2, 3),
                 )

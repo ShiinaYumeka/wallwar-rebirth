@@ -20,7 +20,7 @@ import shina.wallwarRebirth.building.LibraryWork
 import shina.wallwarRebirth.building.Relay
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
-import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.building.AgricultureWork
 import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.rules.MatchRules
@@ -33,6 +33,7 @@ object LibrarianAi {
     private const val RETREAT_RANGE = 8.0
     private const val RETREAT_SPEED = 0.72
     private const val BUILDING_REACH = 3.5
+    private const val RECRUIT_REACH = 2.5
     private const val WANDER_HORIZONTAL = 8
     private const val WANDER_VERTICAL = 5
 
@@ -43,18 +44,18 @@ object LibrarianAi {
             mob.navigation.stop()
             return
         }
-        if (isNearSite(mob, library, BUILDING_REACH)) {
+        if (mob.mind.distanceToCenter(library.blockPos) <= RECRUIT_REACH) {
             mob.workMovement.stop()
             mob.navigation.stop()
             mob.mind.finishCall()
-            mob.becomeLibrarian()
+            mob.becomeLibrarian(library.blockPos)
             return
         }
-        pathToSite(mob, level, Work.PATROL, library, BUILDING_REACH)
+        pathToSite(mob, level, Work.PATROL, library, RECRUIT_REACH, coreOnly = true)
     }
 
     fun tick(mob: SummonedVillager, level: ServerLevel) {
-        if (!Match.isFight()) {
+        if (!AgricultureWork.active(level, mob.blockPosition())) {
             mob.librarianState = "待命"
             mob.workMovement.stop()
             mob.navigation.stop()
@@ -65,40 +66,44 @@ object LibrarianAi {
         if (threat != null) {
             mob.librarianState = "躲避敌军中"
             mob.librarianRecordTicks = 0
-            mob.librarianWriteTicks = 0
+            mob.resetLibrarianBatch()
             flee(mob, level, threat)
             return
         }
         val team = mob.summonedTeam
         val library = LibraryWork.teamLibrary(level, team)
+        if (library == null) {
+            mob.librarianLibrary = null
+        } else if (library.blockPos != mob.librarianLibrary) {
+            mob.resetLibrarianBatch()
+            if (mob.mind.distanceToCenter(library.blockPos) > RECRUIT_REACH) {
+                mob.librarianState = "返回大图书馆"
+                pathToSite(mob, level, Work.WRITE, library, RECRUIT_REACH, coreOnly = true)
+                return
+            }
+            mob.librarianLibrary = library.blockPos.immutable()
+            mob.librarianWritingPhase = mob.librarianNotes >= MatchRules.LIBRARY_BOOK_NOTES
+        }
         val unfullTable = EnchantingTableWork.unfullTeamTable(level, team)
 
-        if (mob.librarianCarryingShelf) {
-            tickCarryShelf(mob, level, library, unfullTable)
+        if (mob.librarianShelvesCarried > 0) {
+            tickCarryShelves(mob, level, library, unfullTable)
             return
         }
 
-        if (library != null) {
-            val hasRoomForShelf = unfullTable != null || library.libraryShelves < MatchRules.LIBRARY_MAX_STORED_SHELVES
-            val hasRecovered = LibraryWork.countRecoveredBooks(library) >= MatchRules.LIBRARY_BOOKS_PER_SHELF
-            if (hasRecovered && hasRoomForShelf) {
-                tickPickupOrConvert(mob, level, library, unfullTable, convertRecovered = true)
-                return
-            }
-            if (unfullTable != null && library.libraryShelves > 0) {
-                tickPickupOrConvert(mob, level, library, unfullTable, convertRecovered = false)
-                return
-            }
+        if (library != null && unfullTable != null && mob.librarianBatchBooks == 0 && LibraryWork.availableShelves(library) > 0) {
+            tickPickupShelves(mob, level, library, unfullTable)
+            return
         }
 
         if (mob.librarianWritingPhase) {
             if (library == null || mob.librarianNotes < MatchRules.LIBRARY_BOOK_NOTES) {
                 mob.librarianWritingPhase = false
-                mob.librarianWriteTicks = 0
+                mob.resetLibrarianBatch()
                 mob.librarianVisited.clear()
                 mob.librarianPatrolTarget = null
             } else {
-                tickWrite(mob, level, library, unfullTable)
+                tickWrite(mob, level, library)
                 return
             }
         }
@@ -106,7 +111,7 @@ object LibrarianAi {
         tickPatrol(mob, level, library)
     }
 
-    private fun tickCarryShelf(
+    private fun tickCarryShelves(
         mob: SummonedVillager,
         level: ServerLevel,
         library: SiteCoreBlockEntity?,
@@ -118,8 +123,8 @@ object LibrarianAi {
                 mob.workMovement.stop()
                 mob.navigation.stop()
                 mob.lookControl.setLookAt(Vec3.atCenterOf(unfullTable.blockPos))
-                if (EnchantingTableWork.addBookshelf(unfullTable, level)) {
-                    mob.librarianCarryingShelf = false
+                if ((mob.tickCount + mob.id) % 10 == 0 && EnchantingTableWork.addBookshelf(unfullTable, level)) {
+                    mob.librarianShelvesCarried--
                     mob.swing(InteractionHand.MAIN_HAND)
                     syncHandItem(mob)
                 }
@@ -133,9 +138,10 @@ object LibrarianAi {
             if (isNearSite(mob, library, BUILDING_REACH)) {
                 mob.workMovement.stop()
                 mob.navigation.stop()
-                library.libraryShelves = (library.libraryShelves + 1).coerceAtMost(MatchRules.LIBRARY_MAX_STORED_SHELVES)
+                val returned = minOf(mob.librarianShelvesCarried, MatchRules.LIBRARY_MAX_STORED_SHELVES - library.libraryShelves)
+                library.libraryShelves += returned
                 library.setChanged()
-                mob.librarianCarryingShelf = false
+                mob.librarianShelvesCarried -= returned
                 mob.swing(InteractionHand.MAIN_HAND)
                 syncHandItem(mob)
                 return
@@ -147,113 +153,71 @@ object LibrarianAi {
         stayNearAnchor(mob, level, library ?: Relay.teamBase(level, mob.summonedTeam))
     }
 
-    private fun tickPickupOrConvert(
+    private fun tickPickupShelves(
         mob: SummonedVillager,
         level: ServerLevel,
         library: SiteCoreBlockEntity,
-        unfullTable: SiteCoreBlockEntity?,
-        convertRecovered: Boolean,
+        table: SiteCoreBlockEntity,
     ) {
-        mob.librarianState = if (convertRecovered) "整理回收书籍中" else "提取书架中"
-        if (isNearSite(mob, library, BUILDING_REACH)) {
+        mob.librarianState = "整理书架中"
+        if (mob.mind.distanceToCenter(library.blockPos) <= BUILDING_REACH) {
             mob.workMovement.stop()
             mob.navigation.stop()
             mob.lookControl.setLookAt(Vec3.atCenterOf(library.blockPos))
-            if (convertRecovered) {
-                if (LibraryWork.takeRecoveredBooks(library, MatchRules.LIBRARY_BOOKS_PER_SHELF)) {
-                    if (unfullTable != null) {
-                        mob.librarianCarryingShelf = true
-                    } else {
-                        library.libraryShelves = (library.libraryShelves + 1).coerceAtMost(MatchRules.LIBRARY_MAX_STORED_SHELVES)
-                        library.setChanged()
-                    }
-                    mob.swing(InteractionHand.MAIN_HAND)
-                    level.playSound(null, library.blockPos, SoundEvents.VILLAGER_WORK_LIBRARIAN, SoundSource.BLOCKS, 0.9f, 1.1f)
-                    level.sendParticles(
-                        ParticleTypes.ENCHANT,
-                        library.blockPos.x + 0.5,
-                        library.blockPos.y + 1.2,
-                        library.blockPos.z + 0.5,
-                        12,
-                        0.4,
-                        0.4,
-                        0.4,
-                        0.15,
-                    )
-                    syncHandItem(mob)
-                }
-            } else if (library.libraryShelves > 0) {
-                library.libraryShelves--
-                library.setChanged()
-                mob.librarianCarryingShelf = true
+            val limit = minOf(MatchRules.LIBRARIAN_SHELF_CAPACITY, MatchRules.ENCHANTING_TABLE_MAX_SHELVES - table.enchantBookshelves)
+            mob.librarianShelvesCarried = LibraryWork.takeShelves(library, limit)
+            if (mob.librarianShelvesCarried > 0) {
                 mob.swing(InteractionHand.MAIN_HAND)
+                level.playSound(null, library.blockPos, SoundEvents.VILLAGER_WORK_LIBRARIAN, SoundSource.BLOCKS, 0.9f, 1.1f)
                 syncHandItem(mob)
             }
             return
         }
-        pathToSite(mob, level, Work.PICKUP_SHELF, library, BUILDING_REACH)
+        pathToSite(mob, level, Work.PICKUP_SHELF, library, BUILDING_REACH, coreOnly = true)
     }
 
     private fun tickWrite(
         mob: SummonedVillager,
         level: ServerLevel,
         library: SiteCoreBlockEntity,
-        unfullTable: SiteCoreBlockEntity?,
     ) {
-        if (!isNearSite(mob, library, BUILDING_REACH)) {
+        if (mob.mind.distanceToCenter(library.blockPos) > BUILDING_REACH) {
             mob.librarianState = "返馆写书中"
-            mob.librarianWriteTicks = 0
-            pathToSite(mob, level, Work.WRITE, library, BUILDING_REACH)
+            mob.resetLibrarianBatch()
+            pathToSite(mob, level, Work.WRITE, library, BUILDING_REACH, coreOnly = true)
             return
         }
         mob.workMovement.stop()
         mob.navigation.stop()
         mob.lookControl.setLookAt(Vec3.atCenterOf(library.blockPos))
-        if (unfullTable == null && library.libraryShelves >= MatchRules.LIBRARY_MAX_STORED_SHELVES) {
-            mob.librarianState = "书架存满待命"
-            mob.librarianWriteTicks = 0
-            return
-        }
-        if (LibraryWork.countWheat(library) < MatchRules.LIBRARY_BOOK_WHEAT) {
-            mob.librarianState = "等待小麦中"
-            mob.librarianWriteTicks = 0
-            return
-        }
-        mob.librarianState = "写书中"
-        mob.librarianWriteTicks++
-        if (mob.librarianWriteTicks % 20 == 0) {
-            level.sendParticles(
-                ParticleTypes.ENCHANT,
-                mob.x,
-                mob.y + 1.3,
-                mob.z,
-                6,
-                0.3,
-                0.3,
-                0.3,
-                0.1,
-            )
-        }
-        val needed = LibraryWork.writeTicks(mob.librarianNotes)
-        if (mob.librarianWriteTicks < needed) return
-        if (!LibraryWork.takeWheat(library, MatchRules.LIBRARY_BOOK_WHEAT)) {
-            mob.librarianWriteTicks = 0
-            return
-        }
-        mob.librarianWriteTicks = 0
-        mob.librarianNotes = (mob.librarianNotes - MatchRules.LIBRARY_BOOK_NOTES).coerceAtLeast(0)
-        library.libraryBooks++
-        mob.swing(InteractionHand.MAIN_HAND)
-        level.playSound(null, library.blockPos, SoundEvents.VILLAGER_WORK_LIBRARIAN, SoundSource.BLOCKS, 0.85f, 1.0f)
-        if (library.libraryBooks >= MatchRules.LIBRARY_BOOKS_PER_SHELF) {
-            library.libraryBooks -= MatchRules.LIBRARY_BOOKS_PER_SHELF
-            if (unfullTable != null) {
-                mob.librarianCarryingShelf = true
-                syncHandItem(mob)
-            } else {
-                library.libraryShelves = (library.libraryShelves + 1).coerceAtMost(MatchRules.LIBRARY_MAX_STORED_SHELVES)
+        if (mob.librarianBatchBooks == 0) {
+            val notesLimit = mob.librarianNotes / MatchRules.LIBRARY_BOOK_NOTES
+            val wheatLimit = LibraryWork.countWheat(library) / MatchRules.LIBRARY_BOOK_WHEAT
+            mob.librarianBatchBooks = minOf(notesLimit, wheatLimit)
+            if (mob.librarianBatchBooks == 0) {
+                mob.librarianState = "等待小麦中"
+                return
             }
         }
+        mob.librarianState = "写书中"
+        val books = mob.librarianBatchBooks
+        val needed = LibraryWork.writeTicks(mob.librarianNotes) * books
+        if (mob.librarianWriteTicks < needed) {
+            mob.librarianWriteTicks++
+            if (mob.librarianWriteTicks % 20 == 0) {
+                level.sendParticles(ParticleTypes.ENCHANT, mob.x, mob.y + 1.3, mob.z, 6, 0.3, 0.3, 0.3, 0.1)
+            }
+            if (mob.librarianWriteTicks < needed) return
+        }
+        if (!LibraryWork.takeWheat(library, books * MatchRules.LIBRARY_BOOK_WHEAT)) {
+            mob.librarianState = "等待小麦中"
+            return
+        }
+        mob.resetLibrarianBatch()
+        mob.librarianNotes -= books * MatchRules.LIBRARY_BOOK_NOTES
+        library.libraryBooks += books
+        mob.swing(InteractionHand.MAIN_HAND)
+        level.playSound(null, library.blockPos, SoundEvents.VILLAGER_WORK_LIBRARIAN, SoundSource.BLOCKS, 0.85f, 1.0f)
         library.setChanged()
         if (mob.librarianNotes < MatchRules.LIBRARY_BOOK_NOTES) {
             mob.librarianWritingPhase = false
@@ -274,7 +238,7 @@ object LibrarianAi {
                 mob.librarianWritingPhase = true
                 mob.librarianPatrolTarget = null
                 mob.librarianRecordTicks = 0
-                tickWrite(mob, level, library, EnchantingTableWork.unfullTeamTable(level, mob.summonedTeam))
+                tickWrite(mob, level, library)
             } else {
                 mob.librarianState = "记录已满(等待大图书馆)"
                 stayNearAnchor(mob, level, anchor)
@@ -290,7 +254,7 @@ object LibrarianAi {
                 mob.librarianWritingPhase = true
                 mob.librarianPatrolTarget = null
                 mob.librarianRecordTicks = 0
-                tickWrite(mob, level, library, EnchantingTableWork.unfullTeamTable(level, mob.summonedTeam))
+                tickWrite(mob, level, library)
                 return
             }
             if (mob.librarianVisited.isNotEmpty()) {
@@ -344,9 +308,10 @@ object LibrarianAi {
     }
 
     private fun syncHandItem(mob: SummonedVillager) {
-        val wanted = if (mob.librarianCarryingShelf) Items.BOOKSHELF else Items.WRITABLE_BOOK
-        if (!mob.mainHandItem.`is`(wanted)) {
-            mob.setItemSlot(EquipmentSlot.MAINHAND, ItemStack(wanted))
+        val wanted = if (mob.librarianShelvesCarried > 0) Items.BOOKSHELF else Items.WRITABLE_BOOK
+        val count = mob.librarianShelvesCarried.coerceAtLeast(1)
+        if (!mob.mainHandItem.`is`(wanted) || mob.mainHandItem.count != count) {
+            mob.setItemSlot(EquipmentSlot.MAINHAND, ItemStack(wanted, count))
             mob.setDropChance(EquipmentSlot.MAINHAND, 0f)
         }
     }
@@ -440,6 +405,7 @@ object LibrarianAi {
         site: SiteCoreBlockEntity,
         reach: Double,
         speed: Double = MatchRules.VILLAGER_WALK_SPEED,
+        coreOnly: Boolean = false,
     ) {
         val goal = Vec3.atCenterOf(site.blockPos)
         mob.workMovement.move(
@@ -448,12 +414,12 @@ object LibrarianAi {
             speed,
             urgent = work == Work.RETREAT,
             accept = mob.workMovement::useful,
-            arrived = { isNearSite(mob, site, reach) },
+            arrived = { if (coreOnly) mob.mind.distanceToCenter(site.blockPos) <= reach else isNearSite(mob, site, reach) },
         ) {
-            val targets = approachParts(site, mob)
+            val targets = if (coreOnly) listOf(site.blockPos) else approachParts(site, mob)
             val stands = StandingTargets.interaction(level, mob, targets, reach, mob.workMovement.rejectedTarget, partialFloor = true)
             StandingTargets.path(mob, stands)
-                ?: StandingTargets.approach(level, mob, site.blockPos, reach + 1.5, mob.workMovement.rejectedTarget, partialFloor = true)
+                ?: StandingTargets.approach(level, mob, site.blockPos, if (coreOnly) reach else reach + 1.5, mob.workMovement.rejectedTarget, partialFloor = true)
         }
     }
 

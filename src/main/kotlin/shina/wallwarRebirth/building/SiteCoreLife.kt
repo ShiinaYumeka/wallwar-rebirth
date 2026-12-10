@@ -85,7 +85,7 @@ internal fun SiteCoreBlockEntity.descend(level: ServerLevel, definition: Buildin
         },
     )
     moved.repositionDisplays(level)
-    shina.wallwarRebirth.monster.SummonedUnits.rebindHomes(level, from, to)
+    shina.wallwarRebirth.monster.SummonedUnits.rebindBuilding(level, from, moved)
     moved.setChanged()
     return true
 }
@@ -150,6 +150,8 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     actionAge = from.actionAge
     weaponCooldown = from.weaponCooldown
     producedMonster = from.producedMonster
+    commandPost = from.commandPost
+    commandOwner = from.commandOwner
     edgarBarracks = from.edgarBarracks
     treasureReactor = from.treasureReactor
     lordFortified = from.lordFortified
@@ -188,6 +190,9 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     crystalFurnaceTicks = from.crystalFurnaceTicks
     crystalFurnaceIron = from.crystalFurnaceIron
     crystalFurnaceCopper = from.crystalFurnaceCopper
+    granaryBreadTicks = from.granaryBreadTicks
+    brewRecipe = from.brewRecipe
+    brewTicks = from.brewTicks
     libraryBooks = from.libraryBooks
     libraryShelves = from.libraryShelves
     enchantBookshelves = from.enchantBookshelves
@@ -220,8 +225,9 @@ internal fun SiteCoreBlockEntity.repositionDisplays(level: ServerLevel) {
 
 internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = blockPos, attackerName: String? = null, attacker: LivingEntity? = null) {
     if (amount <= 0 || isRemoved || buildingId.isEmpty() || health <= 0) return
-    val effective = shina.wallwarRebirth.tutorial.TutorialManager.clampBuildingDamage(this, amount)
     val world = level as? ServerLevel
+    if (attacker is SummonedUnit && world != null && !canBeTargetedBySummons(world.gameTime)) return
+    val effective = shina.wallwarRebirth.tutorial.TutorialManager.clampBuildingDamage(this, amount)
     if (world != null) {
         val state = world.getBlockState(struck)
         world.levelEvent(null, LevelEvent.PARTICLES_DESTROY_BLOCK, struck, Block.getId(state))
@@ -243,6 +249,7 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
     }
     if (health < 0) health = 0
     val dealt = before - health
+    if (dealt > 0 && buildingId == Buildings.SCARECROW.id) lastHurtAge = age
     if (dealt > 0 && buildingId == Buildings.WALL.id) {
         lastHurtAge = age
         if (!reflecting) {
@@ -285,6 +292,7 @@ internal fun SiteCoreBlockEntity.storedDestroy() {
     FarmlandWork.dropStored(this, world)
     CrystalFurnaceWork.abortAndDrop(this, world)
     EnchantingTableWork.dropBooksOnDestroy(this, world)
+    AgricultureWork.destroy(this, world)
     val parts = partPositions.toList()
     partPositions.clear()
     BuildingStyles.clearTrackedParts(

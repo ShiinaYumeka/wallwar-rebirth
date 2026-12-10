@@ -30,6 +30,7 @@ object BuildingMenus {
         when (definition.id) {
             Buildings.BASE.id -> BaseShop.open(player, site)
             Buildings.MINERAL_REACTOR.id -> MineralReactorGui(player, site, definition).open()
+            Buildings.GRANARY.id, Buildings.BREWING_SHED.id -> AgricultureGui(player, site, definition).open()
             Buildings.LIBRARY.id -> LibraryGui(player, site, definition).open()
             Buildings.ENCHANTING_TABLE.id -> EnchantingTableGui(player, site, definition).open()
             else -> BuildingPanelGui(player, site, definition).open()
