@@ -81,7 +81,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     internal var defenseFormationUntil = 0L
     internal var echoing = false
     val partPositions: MutableList<BlockPos> = ArrayList()
-    internal var fullBlockAppearancesReady = false
+    internal var shapedPartsReady = false
     internal val coveredBelow: MutableList<CoveredBlock> = ArrayList()
     internal val mineralAges: MutableMap<String, Int> = HashMap()
     var crystalFurnaceOn: Boolean = false

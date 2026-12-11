@@ -36,7 +36,7 @@ object BuildingMining {
         pos: BlockPos,
         vanilla: () -> Float,
     ): Float {
-        if (FarmlandWork.isProtected(level, pos)) return 0f
+        if (SiteCoreBlock.protectedShape(state) != null || FarmlandWork.isProtected(level, pos)) return 0f
         val core = resolve(level, pos, state) ?: return 0f
         if (core.isAlly(player) || !player.mainHandItem.`is`(ItemTags.PICKAXES)) return 0f
         if (protectedFloor(core, pos) || FarmlandWork.isPart(core, pos)) return 0f
@@ -47,7 +47,7 @@ object BuildingMining {
 
     @JvmStatic
     fun hit(level: ServerLevel, player: ServerPlayer, pos: BlockPos, state: BlockState) {
-        if (FarmlandWork.isProtected(level, pos)) return
+        if (SiteCoreBlock.protectedShape(state) != null || FarmlandWork.isProtected(level, pos)) return
         val core = resolve(level, pos, state) ?: return
         if (core.isAlly(player) || !player.mainHandItem.`is`(ItemTags.PICKAXES)) return
         if (protectedFloor(core, pos) || FarmlandWork.isPart(core, pos)) return

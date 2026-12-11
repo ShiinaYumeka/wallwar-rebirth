@@ -8,6 +8,7 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.TicketType
+import net.minecraft.world.entity.EntityType
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.Block
@@ -20,8 +21,10 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator
 import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.material.Fluids
 import net.minecraft.tags.BlockTags
+import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.building.CoreForm
 import shina.wallwarRebirth.building.ModSites
+import shina.wallwarRebirth.building.Relay
 import shina.wallwarRebirth.building.SiteCoreBlock
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
@@ -34,6 +37,8 @@ import kotlin.math.min
 
 object MatchWorld {
     private const val TICKET_RADIUS = 0
+    private const val ORE_ROUTE_START_DISTANCE = 8.0
+    private const val BASE_INTERIOR_RADIUS = 2
     private var loading: List<ChunkPos> = emptyList()
 
     data class Built(
@@ -96,23 +101,21 @@ object MatchWorld {
         val innerMax = max - 1
         val red = BlockPos(innerMin + MatchRules.BASE_INSET, 0, innerMin + MatchRules.BASE_INSET)
         val blue = BlockPos(innerMax - MatchRules.BASE_INSET, 0, innerMax - MatchRules.BASE_INSET)
-        val redCore = platform(level, red.x, red.z)
-        val blueCore = platform(level, blue.x, blue.z)
-        val redFacing = facing(redCore, blueCore)
-        val blueFacing = facing(blueCore, redCore)
-        placeBase(level, redCore, WallwarTeams.RED, redFacing)
-        placeBase(level, blueCore, WallwarTeams.BLUE, blueFacing)
+        val redPlatform = platform(level, red.x, red.z)
+        val bluePlatform = platform(level, blue.x, blue.z)
+        val redCore = placeBase(level, redPlatform, WallwarTeams.RED, facing(redPlatform, bluePlatform)) ?: return null
+        val blueCore = placeBase(level, bluePlatform, WallwarTeams.BLUE, facing(bluePlatform, redPlatform)) ?: return null
         placeRearTree(level, redCore, blueCore)
         placeRearTree(level, blueCore, redCore)
         val corners = ArenaOres.corners(innerMin, innerMax, size)
         val reactors = placeMineralReactors(level, corners) ?: return null
-        val redSpawn = spawn(level, redCore, blueCore)
-        val redSpawnPos = BlockPos.containing(redSpawn.x, redSpawn.y, redSpawn.z)
-        val blueSpawn = spawnAt(level, innerMin + innerMax - redSpawnPos.z, innerMin + innerMax - redSpawnPos.x, redCore)
-        val blueSpawnPos = BlockPos.containing(blueSpawn.x, blueSpawn.y, blueSpawn.z)
-        if (!ArenaOres.generate(level, size, Match.terrainSeed, redCore, blueCore, redSpawnPos, blueSpawnPos, corners, reactors)) {
+        val redStart = oreRouteStart(level, redCore, blueCore)
+        val blueStart = prepareOreRouteStart(level, innerMin + innerMax - redStart.z, innerMin + innerMax - redStart.x)
+        if (!ArenaOres.generate(level, size, Match.terrainSeed, redCore, blueCore, redStart, blueStart, corners, reactors)) {
             return null
         }
+        val redSpawn = spawnInBase(level, WallwarTeams.RED, redCore, blueCore) ?: return null
+        val blueSpawn = spawnInBase(level, WallwarTeams.BLUE, blueCore, redCore) ?: return null
         shortenGrass(level, min, max)
         level.dayTime = MatchRules.DAY_TIME
         level.setWeatherParameters(6000, 0, false, false)
@@ -347,11 +350,12 @@ object MatchWorld {
         level.setBlock(pos, leaves, Block.UPDATE_NONE)
     }
 
-    private fun placeBase(level: ServerLevel, pos: BlockPos, team: String, facing: Direction) {
+    private fun placeBase(level: ServerLevel, pos: BlockPos, team: String, facing: Direction): BlockPos? {
         val state = ModSites.CORE.defaultBlockState().setValue(SiteCoreBlock.FORM, CoreForm.BEACON)
         level.setBlock(pos, state, Block.UPDATE_ALL)
-        val core = level.getBlockEntity(pos) as? SiteCoreBlockEntity ?: return
+        val core = level.getBlockEntity(pos) as? SiteCoreBlockEntity ?: return null
         core.installBase(team, facing)
+        return Relay.teamBase(level, team)?.blockPos
     }
 
     private fun placeMineralReactors(level: ServerLevel, corners: List<ArenaOres.Corner>): List<BlockPos>? {
@@ -383,7 +387,7 @@ object MatchWorld {
         }
     }
 
-    private fun spawn(level: ServerLevel, from: BlockPos, to: BlockPos): Match.Spawn {
+    private fun oreRouteStart(level: ServerLevel, from: BlockPos, to: BlockPos): BlockPos {
         val dx = (to.x - from.x).toDouble()
         val dz = (to.z - from.z).toDouble()
         val len = hypot(dx, dz).coerceAtLeast(1.0)
@@ -397,7 +401,7 @@ object MatchWorld {
                 if (ox == 0 && oz == 0) continue
                 val toward = ox * dirX + oz * dirZ
                 if (toward <= 0.0) continue
-                val error = abs(hypot(ox.toDouble(), oz.toDouble()) - MatchRules.SPAWN_DISTANCE)
+                val error = abs(hypot(ox.toDouble(), oz.toDouble()) - ORE_ROUTE_START_DISTANCE)
                 if (error < bestError) {
                     bestError = error
                     bestX = from.x + ox
@@ -405,13 +409,55 @@ object MatchWorld {
                 }
             }
         }
-        return spawnAt(level, bestX, bestZ, to)
+        return prepareOreRouteStart(level, bestX, bestZ)
     }
 
-    private fun spawnAt(level: ServerLevel, x: Int, z: Int, to: BlockPos): Match.Spawn {
+    private fun prepareOreRouteStart(level: ServerLevel, x: Int, z: Int): BlockPos {
         val ground = naturalGround(level, x, z)
         flatten(level, x, z, ground)
-        val yaw = Math.toDegrees(atan2(-(to.x - x).toDouble(), (to.z - z).toDouble())).toFloat()
-        return Match.Spawn(x + 0.5, (ground + 1).toDouble(), z + 0.5, yaw)
+        return BlockPos(x, ground + 1, z)
+    }
+
+    internal fun spawnInBase(level: ServerLevel, team: String, expected: BlockPos, opponent: BlockPos): Match.Spawn? {
+        // Older saves record the platform position from before the core was raised.
+        level.getChunk(expected)
+        val site = Relay.teamBase(level, team) ?: return null
+        val core = site.blockPos
+        val preferred = core.offset(direction(opponent.x - core.x), 0, direction(opponent.z - core.z))
+        fun usable(feet: BlockPos) = feet.below() in site.partPositions && safeSpawn(level, feet)
+        if (usable(preferred)) return spawnFacing(preferred, opponent)
+        val interior = BlockPos.betweenClosed(
+            core.offset(-BASE_INTERIOR_RADIUS, 0, -BASE_INTERIOR_RADIUS),
+            core.offset(BASE_INTERIOR_RADIUS, 0, BASE_INTERIOR_RADIUS),
+        )
+        val feet = interior.asSequence().filter(::usable).map { it.immutable() }
+            .minByOrNull { it.distSqr(preferred) } ?: return null
+        return spawnFacing(feet, opponent)
+    }
+
+    internal fun safeFallbackSpawn(level: ServerLevel, stored: Match.Spawn): Match.Spawn? {
+        val old = BlockPos.containing(stored.x, stored.y, stored.z)
+        if (safeSpawn(level, old)) return stored
+        val feet = BlockPos.spiralAround(old, 3, Direction.EAST, Direction.SOUTH).asSequence().map { column ->
+            BlockPos(column.x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.x, column.z), column.z)
+        }.firstOrNull { safeSpawn(level, it) } ?: return null
+        return Match.Spawn(feet.x + 0.5, feet.y.toDouble(), feet.z + 0.5, stored.yaw)
+    }
+
+    private fun safeSpawn(level: ServerLevel, feet: BlockPos): Boolean {
+        if (level.isOutsideBuildHeight(feet.above()) || !level.worldBorder.isWithinBounds(feet)) return false
+        val floor = feet.below()
+        val ground = level.getBlockState(floor)
+        if (!ground.isCollisionShapeFullBlock(level, floor)) return false
+        if (!ground.fluidState.isEmpty || !level.getBlockState(feet).isAir ||
+            !level.getBlockState(feet.above()).isAir
+        ) return false
+        val box = EntityType.PLAYER.dimensions.makeBoundingBox(Vec3.atBottomCenterOf(feet))
+        return !level.getBlockCollisions(null, box).iterator().hasNext()
+    }
+
+    private fun spawnFacing(feet: BlockPos, toward: BlockPos): Match.Spawn {
+        val yaw = Math.toDegrees(atan2(-(toward.x - feet.x).toDouble(), (toward.z - feet.z).toDouble())).toFloat()
+        return Match.Spawn(feet.x + 0.5, feet.y.toDouble(), feet.z + 0.5, yaw)
     }
 }

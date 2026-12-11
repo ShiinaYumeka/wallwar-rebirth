@@ -1,7 +1,9 @@
 package shina.wallwarRebirth.match
 
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.Entity
 import org.slf4j.LoggerFactory
 import shina.wallwarRebirth.building.CannonCrew
 import shina.wallwarRebirth.building.BuildingDeployment
@@ -28,7 +30,7 @@ internal object MatchReset {
         }
     }
 
-    fun clear(current: MinecraftServer, members: Map<UUID, Match.Member>, arenaPlayers: List<ServerPlayer>): Boolean {
+    fun clear(current: MinecraftServer, members: Map<UUID, Match.Member>): List<ServerPlayer>? {
         return try {
             val arena = checkNotNull(current.getLevel(MatchRules.DIMENSION)) { "找不到竞技场维度" }
             MatchSurrender.clear()
@@ -38,28 +40,49 @@ internal object MatchReset {
             SuperWeaponSidebar.clear(current)
             BuildingDeployment.clear()
             BoundItems.forgetAll()
-            for (player in arenaPlayers) {
-                val member = members[player.uuid]
-                if (member != null) {
-                    member.pendingReset = true
-                    MatchRoster.applyBodyReset(player, member)
-                }
-                MatchRoster.sendToLobby(player)
+            val evacuated = evacuate(current, arena, members)
+            if (arena.players().isNotEmpty()) {
+                logger.warn("竞技场疏散尚未完成，仍有 {} 名玩家", arena.players().size)
+                MatchRoster.broadcast(current, "仍有玩家留在竞技场，暂未清空地图")
+                return null
             }
             MatchRoster.clearScoreboardTeams(current)
             MatchWorld.release(current)
             if (!ArenaReset.wipe(arena)) {
                 MatchRoster.broadcast(current, "重置地形失败，请管理员重试并查看服务器日志")
-                return false
+                return null
             }
             resetMembers(current, members)
             TeamWarehouses.clear()
-            true
+            evacuated
         } catch (error: Exception) {
             logger.error("清理对局状态失败", error)
             MatchRoster.broadcast(current, "重置对局失败，请管理员重试并查看服务器日志")
-            false
+            null
         }
+    }
+
+    private fun evacuate(current: MinecraftServer, arena: ServerLevel, members: Map<UUID, Match.Member>): List<ServerPlayer> {
+        val occupants = (arena.players().toList() + current.playerList.players.filter { Match.isArena(it.level()) }).distinct()
+        val evacuated = ArrayList<ServerPlayer>()
+        for (player in occupants) {
+            if (!Match.isArena(player.level()) || player.isRemoved) continue
+            val live = current.playerList.getPlayer(player.uuid)
+            if (live != null && live !== player) {
+                if (player.level() === arena) arena.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED)
+                continue
+            }
+            if (!MatchRoster.sendToLobby(player)) continue
+            val member = members[player.uuid]
+            if (member != null) {
+                member.pendingReset = true
+                MatchRoster.applyBodyReset(player, member)
+            }
+            evacuated.add(player)
+        }
+        // A removed player body cannot teleport and should no longer count as an arena occupant.
+        arena.players().removeIf { it.isRemoved || it.level() !== arena }
+        return evacuated
     }
 
     private fun resetMembers(current: MinecraftServer, members: Map<UUID, Match.Member>) {

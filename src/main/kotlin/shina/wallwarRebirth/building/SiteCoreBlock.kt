@@ -52,8 +52,8 @@ class SiteCoreBlock(properties: Properties) : BaseEntityBlock(properties), Polym
         CoreForm.REDSTONE_LAMP -> Blocks.REDSTONE_LAMP.defaultBlockState()
         CoreForm.SEA_LANTERN -> Blocks.SEA_LANTERN.defaultBlockState()
         CoreForm.LODESTONE -> Blocks.LODESTONE.defaultBlockState()
-        CoreForm.LECTERN -> Blocks.CHISELED_BOOKSHELF.defaultBlockState()
-        CoreForm.ENCHANTING_TABLE -> Blocks.AMETHYST_BLOCK.defaultBlockState()
+        CoreForm.LECTERN -> Blocks.LECTERN.defaultBlockState()
+        CoreForm.ENCHANTING_TABLE -> Blocks.ENCHANTING_TABLE.defaultBlockState()
         CoreForm.BARREL -> Blocks.BARREL.defaultBlockState()
         CoreForm.HAY_BLOCK -> Blocks.HAY_BLOCK.defaultBlockState()
         CoreForm.BREWING_STAND -> Blocks.BREWING_STAND.defaultBlockState()
@@ -77,12 +77,16 @@ class SiteCoreBlock(properties: Properties) : BaseEntityBlock(properties), Polym
 
     override fun getRenderShape(state: BlockState): RenderShape = RenderShape.MODEL
 
-    override fun getCollisionShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
-        if (state.getValue(FORM) == CoreForm.LIGHTNING_ROD) {
-            Blocks.LIGHTNING_ROD.defaultBlockState().getCollisionShape(level, pos, context)
-        } else {
-            super.getCollisionShape(state, level, pos, context)
+    override fun getCollisionShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape {
+        val shaped = when (state.getValue(FORM)) {
+            CoreForm.LIGHTNING_ROD -> Blocks.LIGHTNING_ROD.defaultBlockState()
+            else -> protectedShape(state)
         }
+        return shaped?.getCollisionShape(level, pos, context) ?: super.getCollisionShape(state, level, pos, context)
+    }
+
+    override fun getShape(state: BlockState, level: BlockGetter, pos: BlockPos, context: CollisionContext): VoxelShape =
+        protectedShape(state)?.getShape(level, pos, context) ?: super.getShape(state, level, pos, context)
 
     override fun getDestroyProgress(
         state: BlockState,
@@ -128,6 +132,16 @@ class SiteCoreBlock(properties: Properties) : BaseEntityBlock(properties), Polym
 
     companion object {
         val FORM: EnumProperty<CoreForm> = EnumProperty.create("form", CoreForm::class.java)
+
+        internal fun protectedShape(state: BlockState): BlockState? {
+            if (state.block !is SiteCoreBlock) return null
+            return when (state.getValue(FORM)) {
+                CoreForm.LECTERN -> Blocks.LECTERN.defaultBlockState()
+                CoreForm.ENCHANTING_TABLE -> Blocks.ENCHANTING_TABLE.defaultBlockState()
+                CoreForm.BREWING_STAND -> Blocks.BREWING_STAND.defaultBlockState()
+                else -> null
+            }
+        }
 
         fun openAt(level: Level, pos: BlockPos, player: Player): InteractionResult {
             if (level.isClientSide) return InteractionResult.SUCCESS

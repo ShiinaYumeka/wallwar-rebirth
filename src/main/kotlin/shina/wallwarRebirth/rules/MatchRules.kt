@@ -14,7 +14,6 @@ object MatchRules {
     const val PLATFORM_RADIUS = 3
     const val MINERAL_REACTOR_RADIUS = 2
     const val MINERAL_REACTOR_CAPTURE_RANGE = 2.5
-    const val SPAWN_DISTANCE = 8.0
     const val BASE_HEALTH = 100
     const val SURFACE_ORE_EVERY = 32
     const val SURFACE_ORE_VEIN = 32
@@ -385,6 +384,7 @@ object MatchRules {
     const val PILLAGER_PRODUCTION_TICKS = 15 * TICKS_PER_SECOND
     const val WITCH_RETREAT_NOTICE_RANGE = 6.0
     const val WITCH_RETREAT_LOSE_RANGE = 10.0
+    const val WITCH_RETREAT_MAX_TICKS = 4 * TICKS_PER_SECOND
     const val WITCH_POTION_COOLDOWN_TICKS = 2 * TICKS_PER_SECOND
     const val VINDICATOR_HEALTH = 48.0
     const val VINDICATOR_ATTACK = 13.0

@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.entity.StructureBlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate
 import net.minecraft.world.phys.AABB
+import shina.wallwarRebirth.rules.MatchRules
 import java.nio.file.Path
 import kotlin.math.max
 import kotlin.math.min
@@ -136,7 +137,8 @@ object BuildingStyles {
         val core = level.getBlockEntity(origin) as? SiteCoreBlockEntity
         val dye = BuildingTeamColors.dye(level, core?.team.orEmpty())
         val tint = definition.id != Buildings.FARMLAND.id
-        val fullBlocks = usesFullBlockAppearances(definition.id)
+        val shapedParts = usesShapedTemplateParts(definition.id)
+        val placementFlags = if (shapedParts) CLEAR else Block.UPDATE_ALL
         val loaded = load(level, definition, rank)
         if (loaded == null) {
             setCoreForm(level, origin, definition)
@@ -188,15 +190,15 @@ object BuildingStyles {
                     remember(pos, current)
                 }
             }
-            val tinted = if (tint) BuildingTeamColors.apply(relative.state, dye) else relative.state
-            val appearance = if (fullBlocks) fullBlockAppearance(level, pos, tinted) else tinted
-            val real = realWorldState(definition, relative, appearance)
+            val appearance = if (tint) BuildingTeamColors.apply(relative.state, dye) else relative.state
+            val real = if (shapedParts && !appearance.isCollisionShapeFullBlock(level, pos)) appearance
+                else realWorldState(definition, relative, appearance)
             if (real != null) {
-                level.setBlock(pos, real, Block.UPDATE_ALL)
+                level.setBlock(pos, real, placementFlags)
                 placed.add(pos)
                 continue
             }
-            if (placeStructurePart(level, origin, pos, appearance)) placed.add(pos)
+            if (placeStructurePart(level, origin, pos, appearance, placementFlags)) placed.add(pos)
         }
         if (definition.id == Buildings.RELAY.id) {
             for (dy in 1..2) {
@@ -206,11 +208,14 @@ object BuildingStyles {
                 placed.add(pos)
             }
         }
+        if (shapedParts) core?.shapedPartsReady = true
         return placed
     }
 
-    private fun placeStructurePart(level: ServerLevel, origin: BlockPos, pos: BlockPos, appearance: BlockState): Boolean {
-        level.setBlock(pos, ModSites.STRUCTURE.defaultBlockState(), Block.UPDATE_ALL)
+    private fun placeStructurePart(
+        level: ServerLevel, origin: BlockPos, pos: BlockPos, appearance: BlockState, flags: Int = Block.UPDATE_ALL,
+    ): Boolean {
+        level.setBlock(pos, ModSites.STRUCTURE.defaultBlockState(), flags)
         val entity = level.getBlockEntity(pos) as? SiteStructureBlockEntity ?: return false
         entity.appearance = appearance
         entity.corePos = origin
@@ -378,37 +383,13 @@ object BuildingStyles {
     fun hasRealWorldParts(definition: BuildingDefinition): Boolean =
         definition.realWorldParts ||
             definition.id == Buildings.TESLA.id ||
-            definition.id == Buildings.RELAY.id
+            definition.id == Buildings.RELAY.id ||
+            usesShapedTemplateParts(definition.id)
 
-    internal fun usesFullBlockAppearances(buildingId: String): Boolean =
-        buildingId == Buildings.LIBRARY.id || buildingId == Buildings.ENCHANTING_TABLE.id || buildingId == Buildings.GRANARY.id
-
-    internal fun fullBlockAppearance(level: BlockGetter, pos: BlockPos, state: BlockState): BlockState {
-        if (state.isCollisionShapeFullBlock(level, pos)) return state
-        return (fullBlockReplacements[state.block] ?: Blocks.STONE).defaultBlockState()
-    }
-
-    private val fullBlockReplacements = mapOf(
-        Blocks.OAK_SLAB to Blocks.OAK_PLANKS,
-        Blocks.DARK_OAK_SLAB to Blocks.DARK_OAK_PLANKS,
-        Blocks.STONE_BRICK_SLAB to Blocks.STONE_BRICKS,
-        Blocks.STONE_BRICK_WALL to Blocks.STONE_BRICKS,
-        Blocks.STONE_BRICK_STAIRS to Blocks.STONE_BRICKS,
-        Blocks.SPRUCE_STAIRS to Blocks.SPRUCE_PLANKS,
-        Blocks.SPRUCE_FENCE to Blocks.SPRUCE_PLANKS,
-        Blocks.SPRUCE_FENCE_GATE to Blocks.SPRUCE_PLANKS,
-        Blocks.SPRUCE_TRAPDOOR to Blocks.SPRUCE_PLANKS,
-        Blocks.GRAY_CANDLE to Blocks.GRAY_TERRACOTTA,
-        Blocks.LANTERN to Blocks.OCHRE_FROGLIGHT,
-        Blocks.SMOOTH_QUARTZ_STAIRS to Blocks.SMOOTH_QUARTZ,
-        Blocks.SMOOTH_QUARTZ_SLAB to Blocks.SMOOTH_QUARTZ,
-        Blocks.DIORITE_WALL to Blocks.DIORITE,
-        Blocks.SOUL_LANTERN to Blocks.SEA_LANTERN,
-        Blocks.END_ROD to Blocks.PEARLESCENT_FROGLIGHT,
-        Blocks.MAGENTA_STAINED_GLASS_PANE to Blocks.MAGENTA_STAINED_GLASS,
-        Blocks.BRICK_STAIRS to Blocks.BRICKS,
-        Blocks.MANGROVE_STAIRS to Blocks.MANGROVE_PLANKS,
-    )
+    private fun usesShapedTemplateParts(buildingId: String): Boolean =
+        buildingId == Buildings.LIBRARY.id || buildingId == Buildings.ENCHANTING_TABLE.id ||
+            buildingId == Buildings.GRANARY.id || buildingId == Buildings.SCARECROW.id ||
+            buildingId == Buildings.BREWING_SHED.id
 
     private fun realWorldState(definition: BuildingDefinition, relative: Piece, appearance: BlockState): BlockState? {
         if (definition.realWorldParts && !appearance.isAir) return appearance
@@ -426,7 +407,7 @@ object BuildingStyles {
         val world = core.level as? ServerLevel ?: return false
         val state = world.getBlockState(pos)
         if (state.block is SiteCoreBlock || state.block is SiteStructureBlock) return false
-        if (Buildings.byId(core.buildingId)?.realWorldParts == true) return true
+        if (Buildings.byId(core.buildingId)?.realWorldParts == true || usesShapedTemplateParts(core.buildingId)) return true
         return when (core.buildingId) {
             Buildings.TESLA.id -> state.block == Blocks.POLISHED_DIORITE_STAIRS
             Buildings.RELAY.id -> state.block == Blocks.BARRIER
@@ -436,6 +417,8 @@ object BuildingStyles {
 
     fun isProtectedPart(level: BlockGetter, pos: BlockPos): Boolean {
         val world = level as? ServerLevel ?: return false
+        val block = level.getBlockState(pos).block
+        if (block is SiteCoreBlock || block is SiteStructureBlock) return false
         return SiteCores.all().any { core ->
             core.level === world && !core.isRemoved && isProtectedPart(core, pos)
         }
@@ -463,8 +446,10 @@ object BuildingStyles {
         }
 
     fun ensureRealParts(site: SiteCoreBlockEntity, level: ServerLevel) {
-        if (!site.fullBlockAppearancesReady && usesFullBlockAppearances(site.buildingId)) {
-            site.fullBlockAppearancesReady = upgradeFullBlockAppearances(site, level)
+        if (!site.shapedPartsReady && usesShapedTemplateParts(site.buildingId) &&
+            (level.gameTime + site.blockPos.asLong()) % MatchRules.TICKS_PER_SECOND == 0L
+        ) {
+            site.shapedPartsReady = restoreShapedParts(site, level)
         }
         var changed = false
         if (Buildings.byId(site.buildingId)?.realWorldParts == true) {
@@ -524,23 +509,24 @@ object BuildingStyles {
         if (changed) site.setChanged()
     }
 
-    private fun upgradeFullBlockAppearances(site: SiteCoreBlockEntity, level: ServerLevel): Boolean {
-        var complete = true
-        for (pos in site.partPositions) {
-            val chunk = level.chunkSource.getChunkNow(SectionPos.blockToSectionCoord(pos.x), SectionPos.blockToSectionCoord(pos.z))
-            if (chunk == null) {
-                complete = false
-                continue
+    private fun restoreShapedParts(site: SiteCoreBlockEntity, level: ServerLevel): Boolean {
+        if (site.partPositions.any {
+                level.chunkSource.getChunkNow(SectionPos.blockToSectionCoord(it.x), SectionPos.blockToSectionCoord(it.z)) == null
             }
-            val part = chunk.getBlockEntity(pos) as? SiteStructureBlockEntity ?: continue
-            if (part.corePos != site.blockPos) continue
-            val appearance = fullBlockAppearance(level, pos, part.appearance)
-            if (part.appearance == appearance) continue
-            part.appearance = appearance
-            part.setChanged()
-            level.chunkSource.blockChanged(pos)
+        ) return false
+        val definition = Buildings.byId(site.buildingId) ?: return false
+        val template = load(level, definition, site.buildingLevel) ?: return false
+        val rotation = rotation(definition, template.axis, site.facingDirection())
+        val tracked = site.partPositions.toHashSet()
+        val origin = site.blockPos
+        for (piece in template.pieces) {
+            val relative = rotate(piece, rotation)
+            val pos = origin.offset(relative.x, relative.y, relative.z)
+            if (pos !in tracked || relative.state.isCollisionShapeFullBlock(level, pos)) continue
+            val part = level.getBlockEntity(pos) as? SiteStructureBlockEntity ?: continue
+            if (part.corePos == origin) level.setBlock(pos, relative.state, CLEAR)
         }
-        return complete
+        return true
     }
 
     fun clearTrackedParts(level: ServerLevel, origin: BlockPos, parts: List<BlockPos>, realWorldParts: Boolean) {
@@ -557,7 +543,7 @@ object BuildingStyles {
 
     private fun clearOwned(level: ServerLevel, origin: BlockPos, previous: List<BlockPos>) {
         val real = (level.getBlockEntity(origin) as? SiteCoreBlockEntity)?.let { core ->
-            Buildings.byId(core.buildingId)?.realWorldParts == true
+            Buildings.byId(core.buildingId)?.realWorldParts == true || usesShapedTemplateParts(core.buildingId)
         } == true
         clearTrackedParts(level, origin, previous, real)
     }

@@ -41,6 +41,8 @@ internal class SummonedRetreat(
     private var searchShelterAt = 0
     private var orbitDirection = 0
     private var orbitGoal: Vec3? = null
+    private var retreatEndsAt = 0
+    private var waitingForSeparation = false
 
     private val escapingArrow: Boolean get() = arrowFrom != null && mob.tickCount < arrowEscapeUntil
     val active: Boolean get() = pursuer != null || escapingArrow
@@ -62,6 +64,20 @@ internal class SummonedRetreat(
 
     fun detect(level: ServerLevel) {
         val now = mob.tickCount
+        val scanDue = (now + mob.id) % SCAN_TICKS == 0
+        if (mob is SummonedWitch) {
+            if (now >= retreatEndsAt && pursuer?.let(::isWithinPursuitRange) == true) {
+                track(null)
+                waitingForSeparation = true
+            }
+            if (waitingForSeparation) {
+                if (scanDue && level.getEntitiesOfClass(
+                        LivingEntity::class.java, mob.boundingBox.inflate(pursuitRange), ::isWithinPursuitRange,
+                    ).isEmpty()
+                ) waitingForSeparation = false
+                return
+            }
+        }
         if (arrowFrom != null && !escapingArrow) {
             arrowFrom = null
             mob.navigation.stop()
@@ -70,7 +86,7 @@ internal class SummonedRetreat(
         val current = pursuer
         val valid = current?.takeIf(::isWithinPursuitRange)
         val closeFocus = mob is SummonedWitch && current == null && mob.target?.let(::isWithinNoticeRange) == true
-        if ((now + mob.id) % SCAN_TICKS == 0 || current !== valid || closeFocus) {
+        if (scanDue || current !== valid || closeFocus) {
             val nearby = if (mob is SummonedMiner) {
                 level.players().asSequence().filter(::isWithinNoticeRange)
             } else {
@@ -84,6 +100,9 @@ internal class SummonedRetreat(
 
     private fun track(threat: LivingEntity?) {
         if (pursuer === threat) return
+        if (mob is SummonedWitch && pursuer == null && threat != null) {
+            retreatEndsAt = mob.tickCount + MatchRules.WITCH_RETREAT_MAX_TICKS
+        }
         if (!escapingArrow && (pursuer == null) != (threat == null)) {
             selectShelter(null)
             searchShelterAt = 0

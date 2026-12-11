@@ -427,7 +427,6 @@ object Match : MatchPort {
             actor.sendSystemMessage(Component.literal("只有管理员可以重置"))
             return false
         }
-        val arenaPlayers = current.playerList.players.filter { isArena(it.level()) }
         restorePhase(Phase.SETTLE, pendingReset = true)
         worldReady = false
         generating = false
@@ -442,7 +441,7 @@ object Match : MatchPort {
         settleAgreed.clear()
         testMode = false
         pendingLobby.clear()
-        if (!MatchReset.clear(current, members, arenaPlayers)) return false
+        val arenaPlayers = MatchReset.clear(current, members) ?: return false
         restorePhase(Phase.LOBBY, pendingReset = false)
         if (!MatchReset.save(current)) {
             restorePhase(Phase.SETTLE, pendingReset = true)

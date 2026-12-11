@@ -49,11 +49,11 @@ internal object ArenaOres {
         seed: Long,
         redBase: BlockPos,
         blueBase: BlockPos,
-        redSpawn: BlockPos,
-        blueSpawn: BlockPos,
+        redRouteStart: BlockPos,
+        blueRouteStart: BlockPos,
         corners: List<Corner>,
         reactors: List<BlockPos>,
-    ): Boolean = Plan(level, size, seed, redBase, blueBase, redSpawn, blueSpawn).generate(corners, reactors)
+    ): Boolean = Plan(level, size, seed, redBase, blueBase, redRouteStart, blueRouteStart).generate(corners, reactors)
 
     private fun radius(blocks: Int): Int = ceil(sqrt(blocks / (2.0 * Math.PI))).toInt()
 
@@ -63,15 +63,15 @@ internal object ArenaOres {
         private val seed: Long,
         private val redBase: BlockPos,
         private val blueBase: BlockPos,
-        redSpawn: BlockPos,
-        blueSpawn: BlockPos,
+        redRouteStart: BlockPos,
+        blueRouteStart: BlockPos,
     ) {
         private val min = -size / 2 + 1
         private val max = size / 2 - 2
         private val divider = min + max
         private val surface = ArenaRoutes(level, min, max)
-        private val redStart = surface.cell(redSpawn.x, redSpawn.z)
-        private val blueStart = surface.cell(blueSpawn.x, blueSpawn.z)
+        private val redStart = surface.cell(redRouteStart.x, redRouteStart.z)
+        private val blueStart = surface.cell(blueRouteStart.x, blueRouteStart.z)
         private val random = Random(seed xor 0x4F524553L)
         private val protected = HashSet<Int>()
         private val used = HashSet<Int>()
