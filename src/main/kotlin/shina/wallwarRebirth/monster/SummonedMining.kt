@@ -15,6 +15,7 @@ import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.Relay
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
@@ -200,7 +201,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         }
         deferredOres.clear()
         depositPos = null
-        shina.wallwarRebirth.tutorial.TutorialManager.onMinerDelivered(
+        Ports.gameplayEvents.onMinerDelivered(
             level, unit.summonedTeam, cycles * MatchRules.MINER_ORES_PER_CYCLE,
         )
     }

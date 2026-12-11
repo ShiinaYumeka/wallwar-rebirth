@@ -5,14 +5,14 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.Containers
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.shop.match.TeamWarehouses
-import shina.wallwarRebirth.tutorial.TutorialManager
 
 internal object AgricultureWork {
     fun active(level: ServerLevel, pos: BlockPos): Boolean =
         Match.isArena(level) && Match.isFighting(level) &&
-            (!TutorialManager.isTutorialWorld(level) || !TutorialManager.isSlotFrozen(level, pos))
+            !Ports.buildingRules.isFrozen(level, pos)
 
     fun tick(site: SiteCoreBlockEntity, level: ServerLevel) {
         if (site.buildingId != Buildings.GRANARY.id && site.buildingId != Buildings.SCARECROW.id &&
@@ -47,8 +47,7 @@ internal object AgricultureWork {
             return false to "小麦不足"
         }
         if (local > 0) site.storage.removeItem(BREW_INPUT, local)
-        if (site.brewQueue.isEmpty()) site.brewTicks = recipe.brewTicks
-        repeat(count) { site.brewQueue.addLast(BrewOrder(recipe, recipe.wheat)) }
+        site.brewing.enqueue(recipe, count)
         site.setChanged()
         return true to "已加入 $count 瓶${recipe.title}药水"
     }
@@ -56,16 +55,16 @@ internal object AgricultureWork {
     fun firstFreeOutput(site: SiteCoreBlockEntity): Int? = brewOutputs.firstOrNull { site.storage.getItem(it).isEmpty }
 
     private fun tickBatch(site: SiteCoreBlockEntity) {
-        val order = site.brewQueue.firstOrNull() ?: return
-        if (site.brewTicks > 0) {
-            site.brewTicks--
+        val brewing = site.brewing
+        val order = brewing.orders.firstOrNull() ?: return
+        if (brewing.ticksRemaining > 0) {
+            brewing.advance()
             site.setChanged()
         }
-        if (site.brewTicks > 0) return
+        if (brewing.ticksRemaining > 0) return
         val output = firstFreeOutput(site) ?: return
         site.storage.setItem(output, order.recipe.stack())
-        site.brewQueue.removeFirst()
-        site.brewTicks = site.brewQueue.firstOrNull()?.recipe?.brewTicks ?: 0
+        brewing.finish()
         site.setChanged()
     }
 
@@ -86,10 +85,10 @@ internal object AgricultureWork {
     }
 
     fun cancelBrewing(site: SiteCoreBlockEntity, level: ServerLevel) {
-        if (site.brewQueue.isEmpty() && brewOutputs.all { site.storage.getItem(it).isEmpty }) return
-        var wheat = site.brewQueue.sumOf(BrewOrder::paidWheat)
-        site.brewQueue.clear()
-        site.brewTicks = 0
+        val brewing = site.brewing
+        if (brewing.orders.isEmpty() && brewOutputs.all { site.storage.getItem(it).isEmpty }) return
+        var wheat = brewing.orders.sumOf(BrewOrder::paidWheat)
+        brewing.clear()
         while (wheat > 0) {
             val count = minOf(wheat, Items.WHEAT.defaultMaxStackSize)
             drop(site, level, ItemStack(Items.WHEAT, count))

@@ -63,16 +63,17 @@ internal class AgricultureGui(
                 val slot = 10 + index + (index / 5) * 4
                 setSlot(slot, recipeButton(recipe))
             }
-            val recipe = site.brewQueue.firstOrNull()?.recipe
+            val brewing = site.brewing
+            val recipe = brewing.orders.firstOrNull()?.recipe
             val progress = ItemStackBuilder.of(Items.CLOCK)
                 .setName(line(when {
                     recipe == null -> "等待炼制"
-                    site.brewTicks == 0 -> "${recipe.title} · 等待仓库空位"
-                    else -> "${recipe.title} · ${remaining(site.brewTicks)} 秒"
+                    brewing.ticksRemaining == 0 -> "${recipe.title} · 等待仓库空位"
+                    else -> "${recipe.title} · ${remaining(brewing.ticksRemaining)} 秒"
                 }))
-            val waiting = (site.brewQueue.size - 1).coerceAtLeast(0)
+            val waiting = (brewing.orders.size - 1).coerceAtLeast(0)
             progress.appendLore(line("队列中有 $waiting 瓶等待炼制"))
-            for ((index, order) in site.brewQueue.asSequence().drop(1).take(5).withIndex()) {
+            for ((index, order) in brewing.orders.asSequence().drop(1).take(5).withIndex()) {
                 progress.appendLore(line("${index + 1}. ${order.recipe.title}"))
             }
             show(31, progress.build())

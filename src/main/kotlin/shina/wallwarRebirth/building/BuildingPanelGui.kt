@@ -14,6 +14,7 @@ import net.minecraft.world.inventory.MenuType
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.copy.DescriptionStyle
 import shina.wallwarRebirth.copy.GameCopy
 import shina.wallwarRebirth.gui.ItemStackBuilder
@@ -195,7 +196,7 @@ class BuildingPanelGui(
                     site.setChanged()
                     viewer.sendSystemMessage(Component.literal("生产切换为${monster.displayName}，重新计时"))
                 }
-                shina.wallwarRebirth.tutorial.TutorialManager.onBarracksSelectMonster(viewer, site, monster)
+                Ports.gameplayEvents.onBarracksSelectMonster(viewer, site, monster)
                 paintButtons()
             })
         }

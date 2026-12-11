@@ -13,8 +13,6 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.building.BuildingMining
-import shina.wallwarRebirth.building.BuildingStyles
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.building.Buildings
@@ -30,7 +28,6 @@ import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.building.SiteCores
-import shina.wallwarRebirth.building.SiteStructureBlock
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.min
@@ -50,13 +47,11 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var coreTimer = MonsterRules.CORE_RETARGET_TICKS
     private var distantTimer = 0
     internal var nextGranaryHeal = 0L
-    private var siegeScanRestriction: BlockPos? = null
-    private var siegeScanTick = Int.MIN_VALUE
-    private var siegeScanHit: SiegeHit? = null
     private var siegeInRange = false
     private var fangId: UUID? = null
     private val unreachableCores = HashMap<BlockPos, DeferredSiege>()
     private val targets = SummonedTargets(mob, unit, unreachableCores.keys)
+    private val siegeTargets = SiegeTargets(mob, unit, targets)
     private val movement = SummonMovement(mob)
     private val siegeRoutes = SiegeRoutes(mob, movement)
     private val escape = SummonedEscape.Memory()
@@ -156,7 +151,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     fun siegingTeam(team: String): Boolean {
         if (team.isEmpty() || phase != Phase.PATH) return false
-        val hit = nearestSiegeTarget() ?: return false
+        val hit = siegeTargets.nearest(stats.attackRange) ?: return false
         return hit.core.team == team
     }
 
@@ -383,7 +378,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             corePos = null
             coreTimer = MonsterRules.CORE_RETARGET_TICKS
             distantTimer = 0
-            siegeScanTick = Int.MIN_VALUE
+            siegeTargets.invalidate()
             siegeRoutes.stop()
         }
         if (unit.kindId != SummonedVex.VEX_ID) tickEscape(level)
@@ -718,7 +713,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val level = mob.level() as? ServerLevel ?: return
         recoverRadius()
         if (stats.fangs) {
-            if (nearestSiegeTarget(only) == null) {
+            if (siegeTargets.nearest(stats.attackRange, only) == null) {
                 approachSiege(level, core)
                 return
             }
@@ -730,7 +725,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             return
         }
         val wall = if (!stats.ignoresDefensive) siegeRoutes.blockingWall(level, core, unit.summonedTeam, stats.attackRange) else null
-        val hit = wall?.let { SiegeHit(it.core, it.pos) } ?: nearestSiegeTarget(only)
+        val hit = wall?.let { SiegeHit(it.core, it.pos) } ?: siegeTargets.nearest(stats.attackRange, only)
         if (stats.explodes) {
             if (hit != null) {
                 siegeInRange = true
@@ -795,7 +790,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val aim = Vec3.atCenterOf(core.blockPos)
         mob.lookControl.setLookAt(aim)
         mob.moveControl.setWantedPosition(aim.x, aim.y, aim.z, 1.0)
-        val hit = nearestSiegeTarget(only)
+        val hit = siegeTargets.nearest(stats.attackRange, only)
         if (hit == null || hit.core.blockPos != core.blockPos) return
         buildingCooldown--
         if (buildingCooldown > 0) return
@@ -804,71 +799,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         swingAtBuilding()
         val name = Monsters.byId(unit.kindId)?.displayName ?: unit.kindId
         hit.core.damageFromMonster(mob, unit.summonedTeam, stats.buildingDamage, hit.pos, name)
-    }
-
-    private fun nearestSiegeTarget(only: SiteCoreBlockEntity? = null): SiegeHit? {
-        val now = mob.tickCount
-        if (siegeScanRestriction == only?.blockPos && siegeScanTick != Int.MIN_VALUE && now - siegeScanTick < 4 &&
-            siegeScanHit?.core?.let(targets::skipsBuilding) != true
-        ) return siegeScanHit
-        siegeScanTick = now
-        siegeScanRestriction = only?.blockPos
-        siegeScanHit = findSiegeTarget(only)
-        return siegeScanHit
-    }
-
-    private fun findSiegeTarget(only: SiteCoreBlockEntity?): SiegeHit? {
-        val world = mob.level() as? ServerLevel ?: return null
-        val range = stats.attackRange
-        val rangeSq = range * range
-        val supported = HashMap<SiteCoreBlockEntity, Boolean>()
-        var best: SiegeHit? = null
-        var bestDist = Double.POSITIVE_INFINITY
-        fun consider(core: SiteCoreBlockEntity, pos: BlockPos) {
-            if (core.isRemoved || core.health <= 0 || core.team == unit.summonedTeam || targets.skipsBuilding(core)) return
-            if (Buildings.neutral(core.buildingId)) return
-            if (BuildingStyles.monsterIgnoresPart(core, pos)) return
-            val dx = mob.x - (pos.x + 0.5)
-            val dy = mob.y - (pos.y + 0.5)
-            val dz = mob.z - (pos.z + 0.5)
-            val distSq = dx * dx + dy * dy + dz * dz
-            if (distSq <= rangeSq && distSq < bestDist) {
-                if (only == null && supported.getOrPut(core) { targets.redirectCore(world, core) !== core }) return
-                bestDist = distSq
-                best = SiegeHit(core, pos)
-            }
-        }
-        if (only != null) {
-            consider(only, only.blockPos)
-            for (part in only.partPositions) consider(only, part)
-            return best
-        }
-        val radius = kotlin.math.ceil(range).toInt()
-        val local = radius <= 3
-        val cull = (range + 96.0) * (range + 96.0)
-        for (core in SiteCores.inLevel(world)) {
-            consider(core, core.blockPos)
-            if (local) {
-                val coreDx = mob.x - (core.blockPos.x + 0.5)
-                val coreDz = mob.z - (core.blockPos.z + 0.5)
-                if (coreDx * coreDx + coreDz * coreDz > cull) continue
-            }
-            for (part in core.partPositions) consider(core, part)
-        }
-        if (!local) return best
-        val origin = mob.blockPosition()
-        for (x in -radius..radius) {
-            for (y in -radius..radius) {
-                for (z in -radius..radius) {
-                    val pos = origin.offset(x, y, z)
-                    val state = world.getBlockState(pos)
-                    if (state.block !is SiteStructureBlock) continue
-                    val owner = BuildingMining.resolve(world, pos, state) ?: continue
-                    consider(owner, pos)
-                }
-            }
-        }
-        return best
     }
 
     private fun recoverRadius() {
@@ -1091,8 +1021,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         CHASE,
         COUNTER,
     }
-
-    private data class SiegeHit(val core: SiteCoreBlockEntity, val pos: BlockPos)
 
     fun applyCommand(player: ServerPlayer, follow: Boolean) {
         if (follow) {

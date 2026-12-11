@@ -191,9 +191,7 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     crystalFurnaceIron = from.crystalFurnaceIron
     crystalFurnaceCopper = from.crystalFurnaceCopper
     granaryBreadTicks = from.granaryBreadTicks
-    brewQueue.clear()
-    brewQueue.addAll(from.brewQueue)
-    brewTicks = from.brewTicks
+    brewing.copyFrom(from.brewing)
     libraryBooks = from.libraryBooks
     libraryShelves = from.libraryShelves
     enchantBookshelves = from.enchantBookshelves
@@ -228,7 +226,7 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
     if (amount <= 0 || isRemoved || buildingId.isEmpty() || health <= 0) return
     val world = level as? ServerLevel
     if (attacker is SummonedUnit && world != null && !canBeTargetedBySummons(world.gameTime)) return
-    val effective = shina.wallwarRebirth.tutorial.TutorialManager.clampBuildingDamage(this, amount)
+    val effective = Ports.buildingRules.clampDamage(this, amount)
     if (world != null) {
         val state = world.getBlockState(struck)
         world.levelEvent(null, LevelEvent.PARTICLES_DESTROY_BLOCK, struck, Block.getId(state))
@@ -271,7 +269,7 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
             }
             ProfessionEffects.rewardWrecker(this, attacker as? Player)
             ProfessionEffects.rewardConqueror(this, attacker as? Player)
-            shina.wallwarRebirth.tutorial.TutorialManager.onBuildingDestroyed(this)
+            Ports.gameplayEvents.onBuildingDestroyed(this)
             destroy()
         }
 }
@@ -309,7 +307,7 @@ internal fun SiteCoreBlockEntity.storedDestroy() {
 }
 
 internal fun SiteCoreBlockEntity.storedDemolish(player: ServerPlayer): Boolean {
-    if (shina.wallwarRebirth.tutorial.TutorialManager.blocksDemolish(player, this)) {
+    if (Ports.buildingRules.blocksDemolish(player, this)) {
         player.sendSystemMessage(Component.literal("教程引导期间暂不允许拆除己方建筑"))
         return false
     }

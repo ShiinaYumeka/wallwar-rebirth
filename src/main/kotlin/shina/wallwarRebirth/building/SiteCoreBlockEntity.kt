@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.profession.ProfessionEffects
 import shina.wallwarRebirth.rules.MatchRules
@@ -89,8 +90,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var crystalFurnaceIron: Int = 0
     var crystalFurnaceCopper: Int = 0
     var granaryBreadTicks: Int = 0
-    internal val brewQueue = ArrayDeque<BrewOrder>()
-    var brewTicks: Int = 0
+    internal val brewing = BrewingState()
     var libraryBooks: Int = 0
     var libraryShelves: Int = 0
     var enchantBookshelves: Int = 0
@@ -133,7 +133,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         if (buildingId == Buildings.BREWING_SHED.id && level.dimension() == MatchRules.DIMENSION && Match.phase == Match.Phase.SETTLE) {
             AgricultureWork.cancelBrewing(this, level)
         }
-        if (Match.frozen(level) || shina.wallwarRebirth.tutorial.TutorialManager.isSlotFrozen(level, blockPos)) {
+        if (Match.frozen(level) || Ports.buildingRules.isFrozen(level, blockPos)) {
             HealthBars.tick(this, level, definition)
             return
         }
@@ -228,8 +228,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         mineralAges.clear()
         CrystalFurnaceWork.reset(this)
         granaryBreadTicks = 0
-        brewQueue.clear()
-        brewTicks = 0
+        brewing.clear()
         libraryBooks = 0
         libraryShelves = 0
         enchantBookshelves = 0
@@ -476,7 +475,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         setChanged()
         player.containerMenu.broadcastChanges()
         player.sendSystemMessage(Component.literal("${definition.displayName}已升至 $buildingLevel 级"))
-        shina.wallwarRebirth.tutorial.TutorialManager.onBuildingUpgraded(player, this)
+        Ports.gameplayEvents.onBuildingUpgraded(this)
         return true
     }
 

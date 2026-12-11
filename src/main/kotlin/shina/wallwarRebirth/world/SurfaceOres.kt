@@ -1,4 +1,5 @@
 package shina.wallwarRebirth.world
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.profession.Classes
 
@@ -35,7 +36,7 @@ object SurfaceOres {
         }
         state.spawnAfterBreak(world, pos, tool, true)
         if (!tool.isEmpty) tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
-        shina.wallwarRebirth.tutorial.TutorialManager.onOreMined(player)
+        Ports.gameplayEvents.onOreMined(player)
         return false
     }
 

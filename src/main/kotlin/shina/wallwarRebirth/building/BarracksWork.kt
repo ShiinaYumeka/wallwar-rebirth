@@ -7,6 +7,7 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.entity.ai.attributes.Attributes
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.monster.MonsterDefinition
@@ -65,7 +66,7 @@ object BarracksWork {
         val current = Monsters.byId(site.producedMonster)
         if (current == null || current.source != producer.source) site.producedMonster = producer.defaultId
         if (!site.marching) return
-        shina.wallwarRebirth.tutorial.TutorialManager.onBarracksTick(site)
+        Ports.buildingRules.adjustBarracksProgress(site)
         val definition = Monsters.byId(site.producedMonster) ?: Monsters.byId(producer.defaultId) ?: return
         produce(site, level, definition)
         drip(site, level)
@@ -118,7 +119,7 @@ object BarracksWork {
         InventoryCosts.takeAll(site.barracksMaterials, warehouse, costs)
         site.actionAge = 0
         site.setChanged()
-        shina.wallwarRebirth.tutorial.TutorialManager.onBarracksProduced(site, definition, spawned)
+        Ports.gameplayEvents.onBarracksProduced(site, definition, spawned)
     }
 
     private fun drip(site: SiteCoreBlockEntity, level: ServerLevel) {

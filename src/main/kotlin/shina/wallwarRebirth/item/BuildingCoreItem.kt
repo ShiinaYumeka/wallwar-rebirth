@@ -24,6 +24,7 @@ import shina.wallwarRebirth.building.OminousBanners
 import shina.wallwarRebirth.building.ModSites
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.reportBuilding
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.item.core.PolymerInteractionType
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.match.MatchPersistence
@@ -164,7 +165,7 @@ class BuildingCoreItem(
         context.itemInHand.shrink(1)
         if (carpenterUpgrade) MatchPersistence.save(world.server)
         BuildingPlacement.spawnAfterPlace(world, placed)
-        shina.wallwarRebirth.tutorial.TutorialManager.onBuildingPlaced(player, placed)
+        Ports.gameplayEvents.onBuildingPlaced(player, placed)
         player.sendSystemMessage(Component.literal("已放置${definition.displayName}"))
         return InteractionResult.SUCCESS
     }

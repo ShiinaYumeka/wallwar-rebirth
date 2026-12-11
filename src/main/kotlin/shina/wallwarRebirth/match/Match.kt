@@ -427,6 +427,10 @@ object Match : MatchPort {
             actor.sendSystemMessage(Component.literal("只有管理员可以重置"))
             return false
         }
+        return MatchReset.run(current)
+    }
+
+    internal fun beginReset() {
         restorePhase(Phase.SETTLE, pendingReset = true)
         worldReady = false
         generating = false
@@ -436,23 +440,13 @@ object Match : MatchPort {
         readyCountdownSecond = -1
         watchEndsAt = 0
         watchSecond = -1
-        if (!MatchReset.save(current)) return false
+    }
+
+    internal fun clearResetRequests() {
         settleResetAt = -1
         settleAgreed.clear()
         testMode = false
         pendingLobby.clear()
-        val arenaPlayers = MatchReset.clear(current, members) ?: return false
-        restorePhase(Phase.LOBBY, pendingReset = false)
-        if (!MatchReset.save(current)) {
-            restorePhase(Phase.SETTLE, pendingReset = true)
-            return false
-        }
-        for (player in arenaPlayers) {
-            player.sendSystemMessage(Component.literal("对局已重置"))
-            MatchRoster.offerMenu(player)
-            if (members.containsKey(player.uuid)) MatchGui.open(player)
-        }
-        return true
     }
 
     fun onJoin(player: ServerPlayer) {

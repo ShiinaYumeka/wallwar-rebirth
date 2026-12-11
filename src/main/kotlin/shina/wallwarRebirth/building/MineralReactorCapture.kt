@@ -11,6 +11,7 @@ import net.minecraft.sounds.SoundSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.pathfinder.Path
 import net.minecraft.world.phys.Vec3
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.MonsterRules
@@ -82,7 +83,7 @@ object MineralReactorCapture {
             return "已占领矿物反应堆"
         }
         villager.navigation.stop()
-        shina.wallwarRebirth.tutorial.TutorialManager.onReactorCaptureStart(site, villager)
+        Ports.gameplayEvents.onReactorCaptureStart(site, villager)
         return "无职业村民正在前往占领"
     }
 
@@ -196,7 +197,7 @@ object MineralReactorCapture {
         val player = level.server.playerList.getPlayer(job.playerId)
         player?.sendSystemMessage(Component.literal("已占领矿物反应堆"))
         announceCapture(level, site.blockPos, job.team)
-        shina.wallwarRebirth.tutorial.TutorialManager.onReactorCaptured(site)
+        Ports.gameplayEvents.onReactorCaptured(site)
     }
 
     private fun announceCapture(level: ServerLevel, pos: BlockPos, team: String) {
