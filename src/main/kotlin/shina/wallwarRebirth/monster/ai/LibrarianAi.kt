@@ -33,25 +33,59 @@ object LibrarianAi {
     private const val RETREAT_RANGE = 8.0
     private const val RETREAT_SPEED = 0.72
     private const val BUILDING_REACH = 3.5
-    private const val RECRUIT_REACH = 2.5
+    private const val RECRUIT_REACH = 3.0
+    private const val CALL_MAX_STALLS = 8
     private const val WANDER_HORIZONTAL = 8
     private const val WANDER_VERTICAL = 5
 
+    fun tryEvadeThreat(mob: SummonedVillager, level: ServerLevel, range: Double = RETREAT_RANGE): Boolean {
+        val threat = nearestThreat(mob, level, range) ?: return false
+        flee(mob, level, threat)
+        return true
+    }
+
     fun tickCallToLibrary(mob: SummonedVillager, level: ServerLevel, library: SiteCoreBlockEntity) {
-        if (LibraryWork.existingLibrarian(level, mob.summonedTeam) != null || deferIfBlocked(mob, Work.PATROL, library.blockPos)) {
+        val existing = LibraryWork.existingLibrarian(level, mob.summonedTeam)
+        if (existing != null && existing !== mob) {
             mob.mind.finishCall()
-            mob.workMovement.stop()
+            mob.callRequester = null
+            mob.longTravel.reset()
             mob.navigation.stop()
             return
         }
-        if (mob.mind.distanceToCenter(library.blockPos) <= RECRUIT_REACH) {
-            mob.workMovement.stop()
+        if (tryEvadeThreat(mob, level, 6.5)) return
+        if (isNearSite(mob, library, RECRUIT_REACH)) {
+            mob.longTravel.reset()
             mob.navigation.stop()
             mob.mind.finishCall()
-            mob.becomeLibrarian(library.blockPos)
+            mob.callRequester = null
+            if (!mob.isLibrarian()) mob.becomeLibrarian(library.blockPos)
+            else {
+                mob.librarianLibrary = library.blockPos.immutable()
+                mob.librarianWritingPhase = mob.librarianNotes >= MatchRules.LIBRARY_BOOK_NOTES
+            }
             return
         }
-        pathToSite(mob, level, Work.PATROL, library, RECRUIT_REACH, coreOnly = true)
+        val action = Work.PATROL to library.blockPos
+        if (mob.longTravel.isStalled(action, CALL_MAX_STALLS)) {
+            VillagerAi.notifyCallFailed(mob, level, "道路受阻，村民未能抵达大图书馆")
+            mob.deferWorkSite(library.blockPos)
+            mob.mind.finishCall()
+            mob.callRequester = null
+            mob.longTravel.reset()
+            mob.navigation.stop()
+            return
+        }
+        mob.longTravel.travelTo(
+            action = action,
+            level = level,
+            goal = library.blockPos,
+            reach = RECRUIT_REACH,
+            speed = MatchRules.VILLAGER_WALK_SPEED,
+            urgent = true,
+            partialFloor = true,
+            approachParts = approachParts(library, mob),
+        ) { isNearSite(mob, library, RECRUIT_REACH) }
     }
 
     fun tick(mob: SummonedVillager, level: ServerLevel) {
@@ -322,8 +356,8 @@ object LibrarianAi {
         }
     }
 
-    private fun nearestThreat(mob: SummonedVillager, level: ServerLevel): LivingEntity? {
-        val rangeSq = RETREAT_RANGE * RETREAT_RANGE
+    private fun nearestThreat(mob: SummonedVillager, level: ServerLevel, range: Double = RETREAT_RANGE): LivingEntity? {
+        val rangeSq = range * range
         var best: LivingEntity? = null
         var bestDistSq = rangeSq
         for ((entity) in TargetWorlds.world.players(level)) {
@@ -413,20 +447,16 @@ object LibrarianAi {
         speed: Double = MatchRules.VILLAGER_WALK_SPEED,
         coreOnly: Boolean = false,
     ) {
-        val goal = Vec3.atCenterOf(site.blockPos)
-        mob.workMovement.move(
-            work to site.blockPos,
-            goal,
-            speed,
-            urgent = work == Work.RETREAT,
-            accept = mob.workMovement::useful,
-            arrived = { if (coreOnly) mob.mind.distanceToCenter(site.blockPos) <= reach else isNearSite(mob, site, reach) },
-        ) {
-            val targets = if (coreOnly) listOf(site.blockPos) else approachParts(site, mob)
-            val stands = StandingTargets.interaction(level, mob, targets, reach, mob.workMovement.rejectedTarget, partialFloor = true)
-            StandingTargets.path(mob, stands)
-                ?: StandingTargets.approach(level, mob, site.blockPos, if (coreOnly) reach else reach + 1.5, mob.workMovement.rejectedTarget, partialFloor = true)
-        }
+        mob.longTravel.travelTo(
+            action = work to site.blockPos,
+            level = level,
+            goal = site.blockPos,
+            reach = reach,
+            speed = speed,
+            urgent = work == Work.RETREAT || work == Work.DELIVER_SHELF,
+            partialFloor = true,
+            approachParts = if (coreOnly) listOf(site.blockPos) else approachParts(site, mob),
+        ) { if (coreOnly) mob.mind.distanceToCenter(site.blockPos) <= reach else isNearSite(mob, site, reach) }
     }
 
     private fun approachParts(site: SiteCoreBlockEntity, mob: SummonedVillager): List<BlockPos> {
@@ -443,7 +473,7 @@ object LibrarianAi {
     }
 
     private fun deferIfBlocked(mob: SummonedVillager, work: Work, pos: BlockPos): Boolean {
-        if (!mob.workMovement.failed(work to pos, 3)) return false
+        if (!mob.longTravel.isStalled(work to pos, 4)) return false
         mob.deferWorkSite(pos)
         return true
     }

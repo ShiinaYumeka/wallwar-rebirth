@@ -63,6 +63,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         SummonedRetreat(mob, unit, MatchRules.WITCH_RETREAT_NOTICE_RANGE, MatchRules.WITCH_RETREAT_LOSE_RANGE)
     } else null
     private var summonPos: BlockPos? = null
+    private var callRequesterId: UUID? = null
     private var homePos: BlockPos? = null
     private var commandMode = CommandMode.EXPEDITION
     private var followOwnerId: UUID? = null
@@ -91,13 +92,20 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     fun finishCall() {
         summonPos = null
+        callRequesterId = null
+    }
+
+    fun notifyCallFailed(level: ServerLevel, text: String) {
+        val id = callRequesterId ?: return
+        level.server.playerList.getPlayer(id)?.sendSystemMessage(net.minecraft.network.chat.Component.literal(text))
     }
 
     fun distanceToCenter(pos: BlockPos): Double = distanceToCore(pos)
 
-    fun acceptCall(pos: BlockPos) {
-        if (stats.miner && following()) becomeExpedition(leaveHold = false)
+    fun acceptCall(pos: BlockPos, requester: UUID? = null) {
+        if (following()) becomeExpedition(leaveHold = false)
         summonPos = pos.immutable()
+        callRequesterId = requester
         mining.redirect()
         phase = Phase.PATH
         focusId = null
@@ -129,10 +137,23 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     fun rebindBuilding(from: BlockPos, site: SiteCoreBlockEntity) {
         if (homePos == from) homePos = site.blockPos.immutable()
-        if (!stats.miner || site.team != unit.summonedTeam) return
-        if (site.buildingId == Buildings.RELAY.id && summonPos == from) {
+        if (site.team != unit.summonedTeam) return
+        if (stats.miner && site.buildingId == Buildings.RELAY.id && summonPos == from) {
             summonPos = site.blockPos.immutable()
             mining.redirect()
+        }
+        val villager = mob as? SummonedVillager
+        if (villager != null) {
+            if ((site.buildingId == Buildings.FARMLAND.id || site.buildingId == Buildings.LIBRARY.id) && summonPos == from) {
+                summonPos = site.blockPos.immutable()
+                villager.longTravel.reset()
+            }
+            if (site.buildingId == Buildings.FARMLAND.id && villager.assignedFarm == from) {
+                villager.assignedFarm = site.blockPos.immutable()
+            }
+            if (site.buildingId == Buildings.LIBRARY.id && villager.librarianLibrary == from) {
+                villager.librarianLibrary = site.blockPos.immutable()
+            }
         }
     }
 
@@ -211,17 +232,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             }
             becomeExpedition(leaveHold = true)
         }
-        if (phase == Phase.COUNTER) {
-            val focus = living(level, focusId)
-            if (focus is SummonedUnit && canKeepFocus(focus) && targets.inReach(focus, chaseRadius) &&
-                ticksSinceExchange < MonsterRules.COUNTER_END_TICKS
-            ) {
-                mining.pause()
-                tryAttack(focus)
-                return
-            }
-            enterPath()
-        }
+        if (phase != Phase.PATH) enterPath()
         recoverRadius()
         movement.stop()
         mob.target = null
@@ -428,22 +439,25 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         if (source.`is`(DamageTypes.THORNS) || witchRetreat?.active == true) return
         val sourceEntity = source.entity as? LivingEntity
         if (minerRetreat != null) {
-            if (sourceEntity is ServerPlayer) {
+            val dangerPos = sourceEntity?.position() ?: source.sourcePosition ?: mob.position()
+            mining.markDanger(dangerPos)
+            if (sourceEntity != null && (sourceEntity is ServerPlayer || sourceEntity is SummonedUnit)) {
                 minerRetreat.hurtBy(sourceEntity)
-                return
+            } else {
+                minerRetreat.evadeDanger(dangerPos)
             }
-            if (minerRetreat.active || sourceEntity !is SummonedUnit || !targets.inReach(sourceEntity, chaseRadius)) return
+            return
         }
         if (stats.buildingsOnly && !holdingActive(level)) return
         if (aboveHalfCalm()) return
         if (commandMode == CommandMode.FOLLOW && suppressesFollowCounter(level)) return
-        if (minerRetreat == null && holdingActive(level)) {
+        if (holdingActive(level)) {
             onHoldDamaged(level, source)
             return
         }
         val attacker = sourceEntity?.let(targets::redirectActor)
         if (attacker != null && Targeting.canSeek(attacker) && shouldKeepCurrentTarget(level, attacker)) return
-        val chosen = (if (minerRetreat != null) attacker else CounterTargeting.select(
+        val chosen = CounterTargeting.select(
             TargetWorlds.world,
             level,
             mob.position(),
@@ -452,7 +466,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             mob,
             attacker,
             targets::redirectActor,
-        )) ?: return
+        ) ?: return
         phase = Phase.COUNTER
         counterSourceId = attacker?.uuid
         focusId = chosen.uuid

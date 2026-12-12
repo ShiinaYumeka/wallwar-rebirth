@@ -18,6 +18,7 @@ import shina.wallwarRebirth.monster.MonsterRules
 import shina.wallwarRebirth.monster.SummonedEscape
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
+import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.rules.MatchRules
@@ -56,6 +57,51 @@ object MineralReactorCapture {
     fun canOccupy(site: SiteCoreBlockEntity, player: ServerPlayer): Boolean {
         val team = player.team?.name ?: ""
         return !(team.isEmpty() || team == site.team)
+    }
+
+    fun isBusy(villager: SummonedVillager): Boolean = villager.uuid in jobs
+
+    fun cancelFor(villager: SummonedVillager) {
+        val job = jobs.remove(villager.uuid) ?: return
+        villager.navigation.stop()
+        val world = villager.level() as? ServerLevel
+        val player = world?.server?.playerList?.getPlayer(job.playerId)
+        player?.sendSystemMessage(Component.literal("已取消矿物反应堆占领指派"))
+    }
+
+    fun tryAssign(site: SiteCoreBlockEntity, player: ServerPlayer, villager: SummonedVillager): Pair<Boolean, String> {
+        val team = player.team?.name ?: ""
+        if (team.isEmpty()) return false to "先加入队伍"
+        if (site.buildingId != Buildings.MINERAL_REACTOR.id) return false to "不是矿物反应堆"
+        if (site.health <= 0 || site.isRemoved) return false to "这座反应堆已经不在了"
+        if (team == site.team) return false to "已经是本队的反应堆"
+        val world = site.level as? ServerLevel ?: return false to "这个位置不能占领"
+        if (!Match.isFighting(world) || !Match.isArena(world)) return false to "只有战斗阶段可以占领"
+        if (!villager.isAlive || villager.isRemoved || villager.level() !== world || villager.summonedTeam != team) {
+            return false to "该村民当前不可用"
+        }
+        if (!villager.unemployed()) return false to "仅无职业唤灵·村民可以占领矿物反应堆"
+        if (!insideMap(villager)) return false to "该村民不在地图范围内"
+        if (jobs.values.any { it.pos == site.blockPos && it.team == team && it.villagerId != villager.uuid && stillValid(world, site, it) }) {
+            return false to "已经有其他无职业村民正在前往占领该反应堆"
+        }
+        jobs.remove(villager.uuid)
+        villager.mind.finishCall()
+        villager.assignedFarm = null
+        villager.callRequester = player.uuid
+        if (villager.mind.following()) villager.mind.applyCommand(player, follow = false)
+        villager.longTravel.reset()
+        val treasureCapture = Classes.hasProfession(player, Classes.TREASURE)
+        val job = Job(site.blockPos.immutable(), villager.uuid, player.uuid, team, treasureCapture, villager.position(), villager.tickCount)
+        jobs[villager.uuid] = job
+        if (arrived(villager, job.pos)) {
+            capture(world, site, job, villager)
+            return true to "已占领矿物反应堆"
+        }
+        villager.navigation.stop()
+        Ports.gameplayEvents.onReactorCaptureStart(site, villager)
+        val dist = villager.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
+        return true to "已指派该村民前往占领矿物反应堆（距此约 $dist 格）"
     }
 
     fun tryStart(site: SiteCoreBlockEntity, player: ServerPlayer): String {
@@ -141,7 +187,7 @@ object MineralReactorCapture {
         }
         if (navigation.isInProgress && idle < MatchRules.ESCAPE_STUCK_TICKS) return true
         if (now < job.nextPathAt) return true
-        SummonPathBudget.request(mob, job) {
+        SummonPathBudget.request(mob, job, urgent = true) {
             if (jobs[job.villagerId] !== job) return@request
             job.nextPathAt = now + MonsterRules.REPATH_TICKS + (mob.id and 3)
             navigation.stop()
@@ -166,6 +212,27 @@ object MineralReactorCapture {
 
     private fun approachPath(mob: SummonedVillager, level: ServerLevel, pos: BlockPos): Path? {
         val center = Vec3.atCenterOf(pos)
+        if (mob.position().distanceToSqr(center) > 26.0 * 26.0) {
+            val origin = mob.position()
+            val delta = center.subtract(origin).multiply(1.0, 0.0, 1.0)
+            val horiz = delta.horizontalDistance()
+            if (horiz >= 1.0) {
+                val forward = delta.scale(1.0 / horiz)
+                val waypoints = LinkedHashSet<BlockPos>()
+                for (step in doubleArrayOf(22.0, 16.0, 10.0)) {
+                    val dist = minOf(step, horiz)
+                    for (angle in floatArrayOf(0f, 0.35f, -0.35f, 0.7f, -0.7f)) {
+                        val candidate = origin.add(forward.yRot(angle).scale(dist))
+                        val feet = StandingTargets.at(level, mob, BlockPos.containing(candidate)) ?: continue
+                        if (Vec3.atBottomCenterOf(feet).distanceToSqr(origin) >= 9.0) waypoints.add(feet)
+                    }
+                    if (waypoints.isNotEmpty()) break
+                }
+                if (waypoints.isNotEmpty()) {
+                    mob.navigation.createPath(waypoints, 0)?.let { return it }
+                }
+            }
+        }
         val radius = REACH.toInt()
         val targets = HashSet<BlockPos>()
         val box = mob.boundingBox
@@ -285,6 +352,7 @@ object MineralReactorCapture {
                 villager.level() === world &&
                 villager.unemployed() &&
                 villager.summonedTeam == team &&
+                !villager.mind.called() &&
                 villager.uuid !in jobs &&
                 insideMap(villager)
         }.minByOrNull { it.position().distanceToSqr(origin) }

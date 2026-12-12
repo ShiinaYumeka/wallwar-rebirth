@@ -73,7 +73,7 @@ class LibraryGui(
         setSlot(CALL_SLOT, GuiElement(callIcon()) { _, click, _, _ ->
             if (!click.isLeft || click.shift) return@GuiElement
             val world = site.level as? ServerLevel ?: return@GuiElement
-            val (ok, message) = LibraryWork.call(site, world)
+            val (ok, message) = LibraryWork.call(site, world, viewer.uuid)
             viewer.sendSystemMessage(Component.literal(message))
             viewer.playNotifySound(
                 if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO,

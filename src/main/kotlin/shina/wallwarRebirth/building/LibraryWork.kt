@@ -10,6 +10,7 @@ import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import java.util.ArrayDeque
+import java.util.UUID
 import kotlin.math.floor
 import kotlin.math.pow
 
@@ -44,7 +45,7 @@ object LibraryWork {
             }
     }
 
-    fun call(site: SiteCoreBlockEntity, level: ServerLevel): Pair<Boolean, String> {
+    fun call(site: SiteCoreBlockEntity, level: ServerLevel, requester: UUID? = null): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
         if (existingLibrarian(level, site.team) != null) {
             return false to "本队已有存活的图书管理员，正等待其回来认领"
@@ -61,7 +62,8 @@ object LibraryWork {
                     !villager.isLibrarian() &&
                     villager.summonedTeam.isNotEmpty() &&
                     villager.summonedTeam == site.team &&
-                    !villager.mind.called()
+                    !villager.mind.called() &&
+                    !MineralReactorCapture.isBusy(villager)
             }
             .toList()
         val chosen = villagers.minWithOrNull(
@@ -70,11 +72,13 @@ object LibraryWork {
                 .thenBy { it.health }
                 .thenBy { it.id },
         ) ?: return false to "没有可召集的友方唤灵·村民或农民"
-        chosen.mind.acceptCall(site.blockPos)
+        chosen.callRequester = requester
+        chosen.mind.acceptCall(site.blockPos, requester)
+        val dist = origin.distanceTo(chosen.position()).toInt()
         val text = if (chosen.unemployed()) {
-            "已召集附近的唤灵·村民前往大图书馆"
+            "已召集附近的唤灵·村民前往大图书馆（距此约 $dist 格）"
         } else {
-            "已召集附近的唤灵·农民前往大图书馆转职为图书管理员"
+            "已召集附近的唤灵·农民前往大图书馆转职为图书管理员（距此约 $dist 格）"
         }
         return true to text
     }

@@ -20,12 +20,11 @@ import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.block.*
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
+import java.util.UUID
 import kotlin.math.ceil
 
 object FarmlandWork {
@@ -86,29 +85,35 @@ object FarmlandWork {
         site.setChanged()
     }
 
-    fun call(site: SiteCoreBlockEntity, level: ServerLevel): Boolean {
-        if (!Match.isFight()) return false
+    fun call(site: SiteCoreBlockEntity, level: ServerLevel, requester: UUID? = null): Pair<Boolean, String> {
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
         val origin = Vec3.atCenterOf(site.blockPos)
-        val villagers = SummonedUnits.all().filter { unit ->
-            val mob = unit.living()
-            mob.level() === level &&
-                unit is SummonedVillager &&
-                unit.unemployed() &&
-                unit.summonedTeam.isNotEmpty() &&
-                unit.summonedTeam == site.team &&
-                !unit.mind.called()
-        }
+        val villagers = SummonedUnits.all().asSequence()
+            .mapNotNull { it as? SummonedVillager }
+            .filter { villager ->
+                villager.isAlive &&
+                    villager.level() === level &&
+                    villager.unemployed() &&
+                    villager.summonedTeam.isNotEmpty() &&
+                    villager.summonedTeam == site.team &&
+                    !villager.mind.called() &&
+                    !MineralReactorCapture.isBusy(villager)
+            }
+            .toList()
         val chosen = villagers.minWithOrNull(
-            compareBy<SummonedUnit> { Relay.bucket(origin.distanceTo(it.living().position())) }
-                .thenBy { it.living().health }
-                .thenBy { it.living().id },
-        ) ?: return false
-        chosen.mind.acceptCall(site.blockPos)
-        return true
+            compareBy<SummonedVillager> { Relay.bucket(origin.distanceTo(it.position())) }
+                .thenBy { it.health }
+                .thenBy { it.id },
+        ) ?: return false to "没有可召集的空闲唤灵·村民（可右键任意农民直接指派到此农田）"
+        chosen.callRequester = requester
+        chosen.assignedFarm = site.blockPos.immutable()
+        chosen.mind.acceptCall(site.blockPos, requester)
+        val dist = origin.distanceTo(chosen.position()).toInt()
+        return true to "已召集最近的唤灵·村民前往农田（距此约 $dist 格）"
     }
 
     fun nearestIdle(level: ServerLevel, team: String, origin: Vec3, seeker: SummonedVillager): SiteCoreBlockEntity? {
-        if (team.isEmpty()) return null
+        if (team.isEmpty() || MineralReactorCapture.isBusy(seeker)) return null
         return SiteCores.all()
             .filter { core ->
                 liveFarmland(core, level, team) &&
@@ -151,6 +156,43 @@ object FarmlandWork {
         val crop = cropOf(level, pos)?.takeIf { it.mature } ?: return null
         return WheatPlot(core, pos, crop.state, crop.block)
     }
+
+    fun nearestWheatInSite(
+        level: ServerLevel,
+        core: SiteCoreBlockEntity,
+        origin: Vec3,
+        accept: (BlockPos) -> Boolean = { true },
+    ): WheatPlot? {
+        var best: WheatPlot? = null
+        var bestDist = Double.POSITIVE_INFINITY
+        for (pos in core.partPositions) {
+            if (!accept(pos)) continue
+            val crop = cropOf(level, pos) ?: continue
+            if (!crop.mature) continue
+            val dist = origin.distanceTo(Vec3.atCenterOf(pos))
+            if (dist < bestDist) {
+                bestDist = dist
+                best = WheatPlot(core, pos, crop.state, crop.block)
+            }
+        }
+        return best
+    }
+
+    fun countMatureWheat(level: ServerLevel, core: SiteCoreBlockEntity): Int =
+        core.partPositions.count { pos -> cropOf(level, pos)?.mature == true }
+
+    fun farmerCount(level: ServerLevel, core: SiteCoreBlockEntity): Int =
+        SummonedUnits.all().count { unit ->
+            val villager = unit as? SummonedVillager ?: return@count false
+            villager.isAlive &&
+                villager.level() === level &&
+                villager.summonedTeam == core.team &&
+                (
+                    (villager.isFarmer() && !villager.mind.following() &&
+                        (villager.assignedFarm == core.blockPos || workSite(villager, level) == core.blockPos)) ||
+                        villager.mind.callDestination() == core.blockPos
+                    )
+        }
 
     fun nearestWheat(
         level: ServerLevel,
@@ -264,7 +306,7 @@ object FarmlandWork {
         return SummonedUnits.all().mapNotNull { unit ->
             val villager = unit as? SummonedVillager ?: return@mapNotNull null
             if (!villager.isAlive || villager.level() !== level) return@mapNotNull null
-            if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called()) return@mapNotNull null
+            if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called() || MineralReactorCapture.isBusy(villager)) return@mapNotNull null
             if (villager.workSiteDeferred(site.blockPos)) return@mapNotNull null
             villager
         }.minWithOrNull(
@@ -282,7 +324,7 @@ object FarmlandWork {
                 villager.level() === level &&
                 villager.summonedTeam == site.team &&
                 !villager.mind.following() &&
-                workSite(villager, level) == site.blockPos
+                (villager.assignedFarm == site.blockPos || workSite(villager, level) == site.blockPos)
         }
 
     private fun workSite(villager: SummonedVillager, level: ServerLevel): BlockPos? {

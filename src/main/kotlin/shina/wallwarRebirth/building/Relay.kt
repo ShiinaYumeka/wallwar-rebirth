@@ -2,13 +2,15 @@ package shina.wallwarRebirth.building
 
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.monster.Monsters
 import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.monster.SummonedUnits
+import shina.wallwarRebirth.rules.MatchRules
+import java.util.UUID
 
 object Relay {
+    private const val ALREADY_HERE_RANGE = 5.0
+
     fun teamBase(level: ServerLevel, team: String): SiteCoreBlockEntity? {
         if (team.isEmpty()) return null
         return SiteCores.all().firstOrNull {
@@ -20,24 +22,40 @@ object Relay {
         }
     }
 
-    fun summon(site: SiteCoreBlockEntity, level: ServerLevel): Boolean {
-        if (!Match.isFighting(level)) return false
+    fun summon(
+        site: SiteCoreBlockEntity,
+        level: ServerLevel,
+        requester: UUID? = null,
+        all: Boolean = false,
+    ): Pair<Boolean, String> {
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
         val origin = Vec3.atCenterOf(site.blockPos)
         val miners = SummonedUnits.all().filter { unit ->
             val mob = unit.living()
-            mob.level() === level &&
+            mob.isAlive &&
+                mob.level() === level &&
                 unit.summonedTeam.isNotEmpty() &&
                 unit.summonedTeam == site.team &&
                 Monsters.byId(unit.kindId)?.miner == true &&
                 !unit.mind.called()
         }
-        val chosen = miners.minWithOrNull(
+        if (miners.isEmpty()) return false to "没有可召集的空闲矿工僵尸"
+        val away = miners.filter { origin.distanceTo(it.living().position()) > ALREADY_HERE_RANGE }
+        val pool = away.ifEmpty { miners }
+        if (all) {
+            for (unit in pool) {
+                unit.mind.acceptCall(site.blockPos, requester)
+            }
+            return true to "已召集 ${pool.size} 只矿工僵尸前往此传输装置"
+        }
+        val chosen = pool.minWithOrNull(
             compareBy<SummonedUnit> { bucket(origin.distanceTo(it.living().position())) }
                 .thenBy { it.living().health }
                 .thenBy { it.living().id },
-        ) ?: return false
-        chosen.mind.acceptCall(site.blockPos)
-        return true
+        ) ?: return false to "没有可召集的空闲矿工僵尸"
+        chosen.mind.acceptCall(site.blockPos, requester)
+        val dist = origin.distanceTo(chosen.living().position()).toInt()
+        return true to "已召集 1 只矿工僵尸前往此传输装置（距此约 $dist 格）"
     }
 
     fun bucket(distance: Double): Long = (distance / MatchRules.CANNON_TIE_DISTANCE).toLong()

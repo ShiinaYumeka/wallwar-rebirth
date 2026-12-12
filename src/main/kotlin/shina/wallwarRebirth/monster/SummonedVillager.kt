@@ -22,18 +22,30 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.Level
+import shina.wallwarRebirth.building.AgricultureWork
+import shina.wallwarRebirth.building.FarmlandWork
+import shina.wallwarRebirth.building.LibraryWork
+import shina.wallwarRebirth.building.MineralReactorCapture
+import shina.wallwarRebirth.building.VillagerCommandGui
+import shina.wallwarRebirth.item.CommandItem
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.monster.navigation.LongRangeTravel
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import xyz.nucleoid.packettweaker.PacketContext
+import java.util.UUID
 
 class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : Villager(type, level), PolymerEntity, SummonedUnit {
     override var kindId: String = Monsters.VILLAGER.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
     internal val workMovement = SummonMovement(this)
+    internal val longTravel = LongRangeTravel(this, workMovement)
+    internal val escape = SummonedEscape.Memory()
     internal var workCrop: BlockPos? = null
+    var assignedFarm: BlockPos? = null
+    var callRequester: UUID? = null
     private val deferredWorkSites = HashMap<BlockPos, Int>()
     var workAge: Int = 0
     var librarianNotes: Int = 0
@@ -109,6 +121,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
 
     fun becomeLibrarian(library: BlockPos) {
         librarianLibrary = library.immutable()
+        assignedFarm = null
         val world = level() as? ServerLevel ?: return
         if (!mainHandItem.isEmpty && mainHandItem.`is`(ItemTags.HOES)) {
             Containers.dropItemStack(world, library.x + 0.5, library.y + 1.0, library.z + 0.5, mainHandItem.copy())
@@ -169,21 +182,70 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         return amount - accepted + leftover.count
     }
 
+    fun takeBackHoe(player: ServerPlayer): Boolean {
+        if (!isFarmer() || mainHandItem.isEmpty || !mainHandItem.`is`(ItemTags.HOES)) return false
+        val held = mainHandItem.copy()
+        setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY)
+        setDropChance(EquipmentSlot.MAINHAND, 0f)
+        if (!player.inventory.add(held)) player.drop(held, false)
+        playSound(SoundEvents.VILLAGER_YES, 1f, 1f)
+        return true
+    }
+
+    fun cancelAllTasks(player: ServerPlayer? = null) {
+        MineralReactorCapture.cancelFor(this)
+        mind.finishCall()
+        assignedFarm = null
+        callRequester = null
+        workCrop = null
+        longTravel.reset()
+        navigation.stop()
+        if (mind.following() && player != null) {
+            mind.applyCommand(player, follow = false)
+        }
+    }
+
+    fun statusSummary(level: ServerLevel): String {
+        if (MineralReactorCapture.isBusy(this)) return "前往占领矿物反应堆中"
+        if (mind.following()) return "跟随玩家中"
+        val dest = mind.callDestination()
+        if (dest != null) {
+            return when {
+                LibraryWork.live(level, dest, summonedTeam) != null -> "赶往大图书馆中"
+                FarmlandWork.live(level, dest, summonedTeam) != null -> "赶往农田中"
+                else -> "赶路中"
+            }
+        }
+        if (isLibrarian()) return librarianState
+        if (isFarmer()) {
+            val bound = assignedFarm?.let { FarmlandWork.live(level, it, summonedTeam) }
+            return if (bound != null) "在指定农田耕作中" else "自由耕作中"
+        }
+        return "空闲待命"
+    }
+
     override fun mobInteract(player: Player, hand: InteractionHand): InteractionResult {
-        if (player !is ServerPlayer || player.isSpectator || !isAlive || !isFarmer() || !Match.isFight() ||
-            summonedTeam.isEmpty() || player.team?.name != summonedTeam
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS
+        val world = level() as? ServerLevel ?: return InteractionResult.PASS
+        if (player !is ServerPlayer || player.isSpectator || !isAlive ||
+            summonedTeam.isEmpty() || player.team?.name != summonedTeam ||
+            !AgricultureWork.active(world, blockPosition())
         ) return InteractionResult.PASS
         val incoming = player.getItemInHand(hand)
-        if (!incoming.`is`(ItemTags.HOES)) return InteractionResult.PASS
-        val previous = mainHandItem
-        setItemSlot(EquipmentSlot.MAINHAND, incoming.copyWithCount(1))
-        setGuaranteedDrop(EquipmentSlot.MAINHAND)
-        incoming.consume(1, player)
-        if (!previous.isEmpty) {
-            player.inventory.add(previous)
-            if (!previous.isEmpty) player.drop(previous, false)
+        if (CommandItem.isCommand(incoming)) return InteractionResult.PASS
+        if (isFarmer() && incoming.`is`(ItemTags.HOES)) {
+            val previous = mainHandItem
+            setItemSlot(EquipmentSlot.MAINHAND, incoming.copyWithCount(1))
+            setGuaranteedDrop(EquipmentSlot.MAINHAND)
+            incoming.consume(1, player)
+            if (!previous.isEmpty) {
+                player.inventory.add(previous)
+                if (!previous.isEmpty) player.drop(previous, false)
+            }
+            playSound(SoundEvents.VILLAGER_YES, 1f, 1f)
+            return InteractionResult.SUCCESS_SERVER
         }
-        playSound(SoundEvents.VILLAGER_YES, 1f, 1f)
+        VillagerCommandGui(player, this).open()
         return InteractionResult.SUCCESS_SERVER
     }
 
@@ -212,6 +274,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {
         super.addAdditionalSaveData(output)
         output.putInt("WorkAge", workAge)
+        assignedFarm?.let { output.store("AssignedFarm", BlockPos.CODEC, it) }
         if (librarianNotes > 0) output.putInt("LibrarianNotes", librarianNotes)
         librarianLibrary?.let { output.store("LibrarianLibrary", BlockPos.CODEC, it) }
         if (librarianWritingPhase) output.putBoolean("LibrarianWriting", true)
@@ -225,6 +288,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
         workAge = input.getIntOr("WorkAge", 0)
+        assignedFarm = input.read("AssignedFarm", BlockPos.CODEC).orElse(null)
         librarianNotes = input.getIntOr("LibrarianNotes", 0).coerceIn(0, MatchRules.LIBRARY_MAX_NOTES)
         librarianLibrary = input.read("LibrarianLibrary", BlockPos.CODEC).orElse(null)
         librarianWritingPhase = input.getBooleanOr("LibrarianWriting", false)

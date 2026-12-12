@@ -14,6 +14,7 @@ import shina.wallwarRebirth.building.BuildingCombat
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
+import shina.wallwarRebirth.monster.navigation.LongRangeTravel
 import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
@@ -32,6 +33,7 @@ internal class SummonedRetreat(
     private enum class Route { COVER, ORBIT, OPEN_GROUND }
 
     private val movement = SummonMovement(mob)
+    private val longTravel = LongRangeTravel(mob, movement)
     private val deferredShelters = HashMap<BlockPos, Int>()
     var pursuer: LivingEntity? = null
         private set
@@ -47,12 +49,23 @@ internal class SummonedRetreat(
     private val escapingArrow: Boolean get() = arrowFrom != null && mob.tickCount < arrowEscapeUntil
     val active: Boolean get() = pursuer != null || escapingArrow
 
-    fun hurtBy(player: ServerPlayer) {
-        if (!isWithinPursuitRange(player)) return
-        val current = pursuer
-        if (current == null || !isWithinPursuitRange(current) || mob.distanceToSqr(player) < mob.distanceToSqr(current)) {
-            track(player)
+    fun hurtBy(attacker: LivingEntity) {
+        if (!isEnemy(attacker)) return
+        if (!isWithinPursuitRange(attacker)) {
+            evadeDanger(attacker.position())
+            return
         }
+        val current = pursuer
+        if (current == null || !isWithinPursuitRange(current) || mob.distanceToSqr(attacker) < mob.distanceToSqr(current)) {
+            track(attacker)
+        }
+    }
+
+    fun evadeDanger(dangerPos: Vec3, durationTicks: Int = DANGER_ESCAPE_TICKS) {
+        if (!escapingArrow) mob.navigation.stop()
+        arrowFrom = dangerPos
+        arrowEscapeUntil = maxOf(arrowEscapeUntil, mob.tickCount + durationTicks)
+        restartPath()
     }
 
     fun evadeArrow(away: Vec3) {
@@ -87,12 +100,8 @@ internal class SummonedRetreat(
         val valid = current?.takeIf(::isWithinPursuitRange)
         val closeFocus = mob is SummonedWitch && current == null && mob.target?.let(::isWithinNoticeRange) == true
         if (scanDue || current !== valid || closeFocus) {
-            val nearby = if (mob is SummonedMiner) {
-                level.players().asSequence().filter(::isWithinNoticeRange)
-            } else {
-                level.getEntitiesOfClass(LivingEntity::class.java, mob.boundingBox.inflate(noticeRange), ::isWithinNoticeRange)
-                    .asSequence()
-            }
+            val nearby = level.getEntitiesOfClass(LivingEntity::class.java, mob.boundingBox.inflate(noticeRange), ::isWithinNoticeRange)
+                .asSequence()
             val threat = nearby.minByOrNull(mob::distanceToSqr)
             track(if (valid == null || (threat != null && mob.distanceToSqr(threat) < mob.distanceToSqr(valid))) threat else valid)
         }
@@ -134,12 +143,32 @@ internal class SummonedRetreat(
         if (now >= searchShelterAt) {
             searchShelterAt = now + SHELTER_SEARCH_TICKS
             deferredShelters.values.removeIf { now >= it }
-            shelter = SiteCores.inLevel(level).asSequence()
+            val candidates = SiteCores.inLevel(level).asSequence()
                 .filter(::isShelter)
                 .filter { it.blockPos !in deferredShelters }
+                .toList()
+            val nearDefense = candidates.asSequence()
+                .filter { Buildings.isCombatDefense(it.buildingId) }
                 .filter { mob.distanceToSqr(Vec3.atCenterOf(it.blockPos)) <= SHELTER_SEARCH_RANGE * SHELTER_SEARCH_RANGE }
-                .minWithOrNull(compareBy<SiteCoreBlockEntity> { shelterPriority(it) }
+                .minWithOrNull(compareBy<SiteCoreBlockEntity> { shelterPriority(it, threat) }
                     .thenBy { mob.distanceToSqr(Vec3.atCenterOf(it.blockPos)) })
+            val fallbackHome = if (mob is SummonedMiner) {
+                candidates.asSequence()
+                    .filter { it.buildingId == Buildings.BASE.id || it.buildingId == Buildings.RELAY.id }
+                    .minWithOrNull(compareBy<SiteCoreBlockEntity> { shelterPriority(it, threat) }
+                        .thenBy { mob.distanceToSqr(Vec3.atCenterOf(it.blockPos)) })
+            } else {
+                null
+            }
+            shelter = if (mob is SummonedMiner && unit.mind.callDestination() != null) {
+                val calledRelay = candidates.firstOrNull {
+                    it.blockPos == unit.mind.callDestination() &&
+                        Vec3.atCenterOf(it.blockPos).horizontalDistanceToSqr(threat) >= mob.position().horizontalDistanceToSqr(threat)
+                }
+                calledRelay ?: nearDefense ?: fallbackHome
+            } else {
+                nearDefense ?: fallbackHome
+            }
             if (shelter != null) {
                 selectShelter(shelter.blockPos)
                 useShelter(level, shelter, threat)
@@ -159,8 +188,16 @@ internal class SummonedRetreat(
     private fun isEnemy(target: LivingEntity): Boolean {
         if (target === mob || target.level() !== mob.level() || !target.isAlive || target.isRemoved) return false
         if (mob is SummonedMiner) {
-            return target is ServerPlayer && Targeting.canTargetPlayer(target) &&
-                Targeting.hostile(unit.summonedTeam, target.team?.name.orEmpty())
+            return when (target) {
+                is ServerPlayer -> Targeting.canTargetPlayer(target) &&
+                    Targeting.hostile(unit.summonedTeam, target.team?.name.orEmpty())
+                is SummonedUnit -> {
+                    if (!Targeting.canSeek(target) || !Targeting.hostile(unit.summonedTeam, target.summonedTeam)) return false
+                    val def = Monsters.byId(target.kindId)
+                    def != null && !def.civilian && !def.miner
+                }
+                else -> false
+            }
         }
         if (!Targeting.canSeek(target)) return false
         val team = when (target) {
@@ -178,30 +215,56 @@ internal class SummonedRetreat(
         isEnemy(target) && mob.distanceToSqr(target) <= pursuitRange * pursuitRange
 
     fun restartPath() {
-        movement.stop()
+        longTravel.reset()
     }
 
-    private fun isShelter(site: SiteCoreBlockEntity): Boolean =
-        site.health > 0 && unit.summonedTeam.isNotEmpty() &&
-            site.team == unit.summonedTeam && Buildings.isCombatDefense(site.buildingId)
+    private fun isShelter(site: SiteCoreBlockEntity): Boolean {
+        if (site.health <= 0 || site.isRemoved || unit.summonedTeam.isEmpty() || site.team != unit.summonedTeam) return false
+        if (Buildings.isCombatDefense(site.buildingId)) return true
+        return mob is SummonedMiner && (site.buildingId == Buildings.BASE.id || site.buildingId == Buildings.RELAY.id)
+    }
 
-    private fun shelterPriority(site: SiteCoreBlockEntity): Int = when (site.buildingId) {
-        Buildings.TESLA.id -> 0
-        Buildings.QUAKE.id -> 1
-        Buildings.TOWER.id -> 2
-        else -> 3
+    private fun shelterPriority(site: SiteCoreBlockEntity, threat: Vec3): Int {
+        if (mob is SummonedMiner && unit.mind.callDestination() == site.blockPos) return 0
+        val awayPenalty = if (Vec3.atCenterOf(site.blockPos).horizontalDistanceToSqr(threat) < mob.position().horizontalDistanceToSqr(threat)) 10 else 0
+        val base = when (site.buildingId) {
+            Buildings.TESLA.id -> 1
+            Buildings.QUAKE.id -> 2
+            Buildings.TOWER.id -> 3
+            Buildings.CANNON.id -> 4
+            Buildings.RELAY.id -> 5
+            Buildings.BASE.id -> 6
+            else -> 7
+        }
+        return base + awayPenalty
     }
 
     private fun useShelter(level: ServerLevel, site: SiteCoreBlockEntity, threat: Vec3) {
         val core = site.blockPos
         val center = Vec3.atCenterOf(core)
-        val range = BuildingCombat.attackRange(site)
+        val range = if (Buildings.isCombatDefense(site.buildingId)) BuildingCombat.attackRange(site) else 10.0
         val position = mob.position()
         if (inRange(position, center, range)) {
-            orbitShelter(level, core, center, range, threat)
+            if (Buildings.isCombatDefense(site.buildingId)) {
+                orbitShelter(level, core, center, range, threat)
+            } else {
+                // Near base or relay: stay safely behind it relative to threat.
+                orbitShelter(level, core, center, range, threat)
+            }
             return
         }
         orbitGoal = null
+        if (position.distanceToSqr(center) > 26.0 * 26.0) {
+            longTravel.travelTo(
+                action = Route.COVER to core,
+                level = level,
+                goal = core,
+                reach = range.coerceAtMost(8.0),
+                speed = speed(),
+                urgent = true,
+            ) { inRange(mob.position(), center, range) }
+            return
+        }
         movement.move(Route.COVER to core, center, speed(), urgent = true, accept = movement::useful, validate = { path ->
             protectsFrom(Vec3.atBottomCenterOf(path.target), center, range, threat) && avoidsThreat(path, threat)
         }) {
@@ -334,6 +397,7 @@ internal class SummonedRetreat(
         const val MIN_ORBIT_STEP = 2.0
         const val MAX_FLEE_OPTIONS = 3
         const val ARROW_ESCAPE_TICKS = 2 * MatchRules.TICKS_PER_SECOND
+        const val DANGER_ESCAPE_TICKS = 4 * MatchRules.TICKS_PER_SECOND
         const val FLEE_STEP = 12
         const val FLEE_HEIGHT = 5
         const val FLEE_SPEED = 1.35

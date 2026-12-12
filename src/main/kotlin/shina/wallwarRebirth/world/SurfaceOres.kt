@@ -43,7 +43,12 @@ object SurfaceOres {
     fun isMineableOre(level: ServerLevel, pos: BlockPos): Boolean =
         isOre(level.getBlockState(pos).block) && !shina.wallwarRebirth.building.SiteCores.ownsBlock(level, pos)
 
-    fun nearestPile(level: ServerLevel, from: Vec3, ignore: Set<Long> = emptySet()): List<BlockPos> {
+    fun nearestPile(
+        level: ServerLevel,
+        from: Vec3,
+        ignore: Set<Long> = emptySet(),
+        accept: (BlockPos) -> Boolean = { true },
+    ): List<BlockPos> {
         val ores = ArrayList<BlockPos>()
         val tutorialBounds = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
             shina.wallwarRebirth.tutorial.TutorialManager.slotBoundsFor(from)
@@ -73,7 +78,7 @@ object SurfaceOres {
                 val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
                 for (y in top - 2..top + 1) {
                     val pos = BlockPos(x, y, z)
-                    if (pos.asLong() !in ignore && isMineableOre(level, pos)) ores.add(pos)
+                    if (pos.asLong() !in ignore && isMineableOre(level, pos) && accept(pos)) ores.add(pos)
                 }
             }
         }
