@@ -1,7 +1,6 @@
 package shina.wallwarRebirth.monster.ai
 
 import net.minecraft.core.BlockPos
-import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.ai.util.DefaultRandomPos
@@ -79,7 +78,6 @@ object VillagerAi {
         val site = FarmlandWork.live(level, destination, mob.summonedTeam)
         if (site == null) {
             mob.mind.finishCall()
-            mob.callRequester = null
             mob.longTravel.reset()
             mob.navigation.stop()
             return
@@ -89,17 +87,15 @@ object VillagerAi {
             mob.longTravel.reset()
             mob.navigation.stop()
             mob.mind.finishCall()
-            mob.callRequester = null
             if (mob.unemployed()) mob.becomeFarmer()
             mob.assignedFarm = site.blockPos.immutable()
+            mob.workCrop = null
             return
         }
         val action = Work.CALL to destination
         if (mob.longTravel.isStalled(action, CALL_MAX_STALLS)) {
-            notifyCallFailed(mob, level, "道路受阻，唤灵·村民未能抵达目标农田")
+            mob.mind.failCall(level, "道路受阻，唤灵·村民未能抵达目标农田")
             mob.deferWorkSite(destination)
-            mob.mind.finishCall()
-            mob.callRequester = null
             mob.longTravel.reset()
             mob.navigation.stop()
             return
@@ -113,11 +109,6 @@ object VillagerAi {
             urgent = true,
             partialFloor = true,
         ) { mob.mind.distanceToCenter(site.blockPos) <= MatchRules.FARMLAND_CALL_RANGE + 0.75 }
-    }
-
-    internal fun notifyCallFailed(mob: SummonedVillager, level: ServerLevel, text: String) {
-        val id = mob.callRequester ?: return
-        level.server.playerList.getPlayer(id)?.sendSystemMessage(Component.literal(text))
     }
 
     private fun tickFarmer(mob: SummonedVillager, level: ServerLevel) {

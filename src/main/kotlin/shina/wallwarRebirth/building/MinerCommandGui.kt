@@ -30,14 +30,51 @@ class MinerCommandGui(
     private val viewer: ServerPlayer,
     private val miner: SummonedMiner,
 ) : SimpleGui(MenuType.GENERIC_9x4, viewer, false) {
+    private data class HeaderKey(
+        val health: Int,
+        val maxHealth: Int,
+        val cargo: Int,
+        val status: String,
+        val anchorPos: BlockPos?,
+        val anchorId: String?,
+        val following: Boolean,
+        val enchants: String,
+    )
+
+    private data class AnchorKey(
+        val pos: BlockPos,
+        val buildingId: String,
+        val health: Int,
+        val maxHealth: Int,
+        val dist: Int,
+        val assigned: Boolean,
+        val ores: Int,
+        val oresComplete: Boolean,
+        val workers: Int,
+    )
+
     private val blank = GuiElement(ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip(), GuiElementInterface.EMPTY_CALLBACK)
-    private val oreCountCache = HashMap<BlockPos, Int>()
-    private var tickAge = 0
+    private var lastHeaderKey: HeaderKey? = null
+    private var lastAnchorKeys: List<AnchorKey> = emptyList()
+    private var showingEmptyHint = false
+    private var lastOreVersion = -1
 
     init {
         title = Component.literal("指挥矿工僵尸")
-        (miner.level() as? ServerLevel)?.let { refreshOreCounts(it) }
-        paint()
+        for (slot in 0 until size) setSlot(slot, blank)
+        setSlot(CANCEL_SLOT, GuiElement(cancelIcon()) { _, click, _, _ ->
+            if (!click.isLeft || click.shift) return@GuiElement
+            miner.mind.assignMinerAnchor(null)
+            if (miner.mind.following()) miner.mind.applyCommand(viewer, follow = false)
+            viewer.sendSystemMessage(Component.literal("已取消该矿工的工作区指派，恢复自由采矿"))
+            viewer.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.8f, 1f)
+            sync()
+        })
+        setSlot(CLOSE_SLOT, GuiElement(closeIcon()) { _, click, _, _ ->
+            if (click.isLeft && !click.shift) close()
+        })
+        (miner.level() as? ServerLevel)?.let { SurfaceOres.stepSharedOreCache(it, miner.blockPosition()) }
+        sync()
     }
 
     override fun onTick() {
@@ -50,92 +87,134 @@ class MinerCommandGui(
             close()
             return
         }
-        tickAge++
-        if (tickAge % ORE_REFRESH_TICKS == 0) refreshOreCounts(level)
-        paint()
+        SurfaceOres.stepSharedOreCache(level, miner.blockPosition())
+        sync()
     }
 
-    private fun refreshOreCounts(level: ServerLevel) {
-        oreCountCache.clear()
-        for (site in collectAnchors(level).take(WORK_SLOTS)) {
-            oreCountCache[site.blockPos] = SurfaceOres.countOresNear(level, site.blockPos, ORE_SCAN_RADIUS)
-        }
-    }
-
-    private fun paint() {
+    private fun sync() {
         val level = miner.level() as? ServerLevel ?: return
-        for (slot in 0 until size) setSlot(slot, blank)
-
-        setSlot(INFO_SLOT, GuiElement(statusIcon(level), GuiElementInterface.EMPTY_CALLBACK))
-        setSlot(CANCEL_SLOT, GuiElement(cancelIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
-            miner.mind.assignMinerAnchor(null)
-            if (miner.mind.following()) miner.mind.applyCommand(viewer, follow = false)
-            viewer.sendSystemMessage(Component.literal("已取消该矿工的工作区指派，恢复自由采矿"))
-            viewer.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.8f, 1f)
-            paint()
-        })
-        setSlot(FOLLOW_SLOT, GuiElement(followIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
-            val nowFollowing = !miner.mind.following()
-            miner.mind.applyCommand(viewer, follow = nowFollowing)
-            viewer.sendSystemMessage(Component.literal(if (nowFollowing) "该矿工开始跟随你" else "该矿工已解除跟随"))
-            viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
-            paint()
-        })
-        setSlot(DELIVER_SLOT, GuiElement(deliverIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
-            if (miner.mind.following()) miner.mind.applyCommand(viewer, follow = false)
-            miner.mind.finishCall()
-            if (miner.mind.requestMinerDeliverNow()) {
-                viewer.sendSystemMessage(Component.literal("已令该矿工立刻返程交矿（当前携带 ${miner.mind.carriedOre()} 块矿）"))
-                viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
-                close()
-            } else {
-                viewer.sendSystemMessage(Component.literal("矿工携带矿石不足 ${MatchRules.MINER_ORES_PER_CYCLE} 块，暂无法结算"))
-                viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
-            }
-        })
-        setSlot(CLOSE_SLOT, GuiElement(closeIcon()) { _, click, _, _ ->
-            if (click.isLeft && !click.shift) close()
-        })
-
-        val anchors = collectAnchors(level)
-        if (anchors.isEmpty()) {
-            setSlot(EMPTY_HINT_SLOT, GuiElement(emptyHintIcon(), GuiElementInterface.EMPTY_CALLBACK))
-            return
-        }
-        for ((index, site) in anchors.take(WORK_SLOTS).withIndex()) {
-            setSlot(WORK_ORIGIN + index, anchorButton(level, site))
-        }
+        syncHeader(level)
+        syncAnchors(level)
     }
 
-    private fun statusIcon(level: ServerLevel): ItemStack {
-        val builder = ItemStackBuilder.of(Items.IRON_PICKAXE)
-            .setName(line("矿工僵尸状态", ChatFormatting.YELLOW))
-            .appendLore(line("生命：${ceil(miner.health).toInt()}/${ceil(miner.maxHealth).toInt()}"))
-            .appendLore(line("携带矿石：${miner.mind.carriedOre()}/${MatchRules.MINER_CARGO}", ChatFormatting.GOLD))
-            .appendLore(line("状态：${miner.mind.minerStatusSummary(level)}", ChatFormatting.AQUA))
+    private fun syncHeader(level: ServerLevel) {
         val anchor = miner.mind.assignedMinerAnchor()?.let { pos ->
             SiteCores.find(level, pos)?.takeIf { !it.isRemoved && it.health > 0 && it.team == miner.summonedTeam }
         }
-        val anchorText = when (anchor?.buildingId) {
-            Buildings.BASE.id -> "己方基地 (${anchor.blockPos.x}, ${anchor.blockPos.y}, ${anchor.blockPos.z})"
-            Buildings.RELAY.id -> "传输装置 (${anchor.blockPos.x}, ${anchor.blockPos.y}, ${anchor.blockPos.z})"
+        val key = HeaderKey(
+            health = ceil(miner.health).toInt(),
+            maxHealth = ceil(miner.maxHealth).toInt(),
+            cargo = miner.mind.carriedOre(),
+            status = miner.mind.minerStatusSummary(level),
+            anchorPos = anchor?.blockPos,
+            anchorId = anchor?.buildingId,
+            following = miner.mind.following(),
+            enchants = pickaxeEnchantSummary(),
+        )
+        if (key == lastHeaderKey) return
+        val prev = lastHeaderKey
+        lastHeaderKey = key
+        setSlot(INFO_SLOT, GuiElement(statusIcon(key), GuiElementInterface.EMPTY_CALLBACK))
+        if (prev == null || prev.following != key.following) {
+            setSlot(FOLLOW_SLOT, GuiElement(followIcon(key.following)) { _, click, _, _ ->
+                if (!click.isLeft || click.shift) return@GuiElement
+                val nowFollowing = !miner.mind.following()
+                miner.mind.applyCommand(viewer, follow = nowFollowing)
+                viewer.sendSystemMessage(Component.literal(if (nowFollowing) "该矿工开始跟随你" else "该矿工已解除跟随"))
+                viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
+                sync()
+            })
+        }
+        if (prev == null || prev.cargo != key.cargo) {
+            setSlot(DELIVER_SLOT, GuiElement(deliverIcon(key.cargo)) { _, click, _, _ ->
+                if (!click.isLeft || click.shift) return@GuiElement
+                if (miner.mind.following()) miner.mind.applyCommand(viewer, follow = false)
+                miner.mind.finishCall()
+                if (miner.mind.requestMinerDeliverNow()) {
+                    viewer.sendSystemMessage(Component.literal("已令该矿工立刻返程交矿（当前携带 ${miner.mind.carriedOre()} 块矿）"))
+                    viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
+                    close()
+                } else {
+                    viewer.sendSystemMessage(Component.literal("矿工携带矿石不足 ${MatchRules.MINER_ORES_PER_CYCLE} 块，暂无法结算"))
+                    viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
+                }
+            })
+        }
+    }
+
+    private fun syncAnchors(level: ServerLevel) {
+        val anchors = collectAnchors(level).take(WORK_SLOTS)
+        if (anchors.isEmpty()) {
+            if (!showingEmptyHint || lastAnchorKeys.isNotEmpty()) {
+                for (i in lastAnchorKeys.indices) setSlot(WORK_ORIGIN + i, blank)
+                lastAnchorKeys = emptyList()
+                setSlot(EMPTY_HINT_SLOT, GuiElement(emptyHintIcon(), GuiElementInterface.EMPTY_CALLBACK))
+                showingEmptyHint = true
+            }
+            return
+        }
+        if (showingEmptyHint) {
+            setSlot(EMPTY_HINT_SLOT, blank)
+            showingEmptyHint = false
+        }
+        val oreVersion = SurfaceOres.cacheVersion(level, miner.blockPosition())
+        val oreChanged = oreVersion != lastOreVersion
+        lastOreVersion = oreVersion
+
+        val keys = anchors.map { site ->
+            val def = if (site.buildingId == Buildings.BASE.id) Buildings.BASE else Buildings.RELAY
+            val (ores, complete) = SurfaceOres.cachedOresNear(level, site.blockPos, ORE_SCAN_RADIUS)
+            AnchorKey(
+                pos = site.blockPos,
+                buildingId = site.buildingId,
+                health = site.health,
+                maxHealth = site.maxHealth(def),
+                dist = miner.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt(),
+                assigned = miner.mind.assignedMinerAnchor() == site.blockPos || miner.mind.callDestination() == site.blockPos,
+                ores = ores,
+                oresComplete = complete,
+                workers = assignedCount(level, site.blockPos),
+            )
+        }
+        if (!oreChanged && keys == lastAnchorKeys) return
+        for (index in keys.indices) {
+            if (index >= lastAnchorKeys.size || keys[index] != lastAnchorKeys[index]) {
+                setSlot(WORK_ORIGIN + index, anchorButton(level, anchors[index], keys[index]))
+            }
+        }
+        for (index in keys.size until lastAnchorKeys.size) {
+            setSlot(WORK_ORIGIN + index, blank)
+        }
+        lastAnchorKeys = keys
+    }
+
+    private fun pickaxeEnchantSummary(): String {
+        val enchants = miner.mainHandItem.get(DataComponents.ENCHANTMENTS) ?: return ""
+        if (enchants.isEmpty) return ""
+        val registry = miner.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+        val eff = registry.get(Enchantments.EFFICIENCY).orElse(null)?.let { enchants.getLevel(it) } ?: 0
+        val fort = registry.get(Enchantments.FORTUNE).orElse(null)?.let { enchants.getLevel(it) } ?: 0
+        return buildList {
+            if (eff > 0) add("效率 $eff")
+            if (fort > 0) add("时运 $fort")
+        }.joinToString("、")
+    }
+
+    private fun statusIcon(key: HeaderKey): ItemStack {
+        val builder = ItemStackBuilder.of(Items.IRON_PICKAXE)
+            .setName(line("矿工僵尸状态", ChatFormatting.YELLOW))
+            .appendLore(line("生命：${key.health}/${key.maxHealth}"))
+            .appendLore(line("携带矿石：${key.cargo}/${MatchRules.MINER_CARGO}", ChatFormatting.GOLD))
+            .appendLore(line("状态：${key.status}", ChatFormatting.AQUA))
+        val pos = key.anchorPos
+        val anchorText = when {
+            pos != null && key.anchorId == Buildings.BASE.id -> "己方基地 (${pos.x}, ${pos.y}, ${pos.z})"
+            pos != null && key.anchorId == Buildings.RELAY.id -> "传输装置 (${pos.x}, ${pos.y}, ${pos.z})"
             else -> "自由采矿（未绑定工作区）"
         }
         builder.appendLore(line("工作区：$anchorText"))
-        val pickaxe = miner.mainHandItem
-        val enchants = pickaxe.get(DataComponents.ENCHANTMENTS)
-        if (enchants != null && !enchants.isEmpty) {
-            val registry = miner.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
-            val eff = registry.get(Enchantments.EFFICIENCY).orElse(null)?.let { enchants.getLevel(it) } ?: 0
-            val fort = registry.get(Enchantments.FORTUNE).orElse(null)?.let { enchants.getLevel(it) } ?: 0
-            val tags = buildList {
-                if (eff > 0) add("效率 $eff")
-                if (fort > 0) add("时运 $fort")
-            }
-            if (tags.isNotEmpty()) builder.appendLore(line("铁镐附魔：${tags.joinToString("、")}", ChatFormatting.LIGHT_PURPLE))
+        if (key.enchants.isNotEmpty()) {
+            builder.appendLore(line("铁镐附魔：${key.enchants}", ChatFormatting.LIGHT_PURPLE))
         }
         return builder.build()
     }
@@ -146,16 +225,12 @@ class MinerCommandGui(
         .appendLore(line("恢复全图自动寻找最近的安全矿脉"))
         .build()
 
-    private fun followIcon(): ItemStack {
-        val following = miner.mind.following()
-        return ItemStackBuilder.of(Items.LEAD)
-            .setName(line(if (following) "正在跟随你（点击解除）" else "点击跟随我", if (following) ChatFormatting.GREEN else ChatFormatting.GOLD))
-            .appendLore(line(if (following) "解除后将恢复挖矿作业" else "让该矿工暂时跟在你身边移动"))
-            .build()
-    }
+    private fun followIcon(following: Boolean): ItemStack = ItemStackBuilder.of(Items.LEAD)
+        .setName(line(if (following) "正在跟随你（点击解除）" else "点击跟随我", if (following) ChatFormatting.GREEN else ChatFormatting.GOLD))
+        .appendLore(line(if (following) "解除后将恢复挖矿作业" else "让该矿工暂时跟在你身边移动"))
+        .build()
 
-    private fun deliverIcon(): ItemStack {
-        val cargo = miner.mind.carriedOre()
+    private fun deliverIcon(cargo: Int): ItemStack {
         val ready = cargo >= MatchRules.MINER_ORES_PER_CYCLE
         return ItemStackBuilder.of(Items.CHEST)
             .setName(line("立刻返程交矿", if (ready) ChatFormatting.GREEN else ChatFormatting.GRAY))
@@ -205,42 +280,48 @@ class MinerCommandGui(
                 (unit.mind.assignedMinerAnchor() == pos || unit.mind.callDestination() == pos)
         }
 
-    private fun anchorButton(level: ServerLevel, site: SiteCoreBlockEntity): GuiElement {
-        val isBase = site.buildingId == Buildings.BASE.id
-        val def = if (isBase) Buildings.BASE else Buildings.RELAY
+    private fun anchorButton(level: ServerLevel, site: SiteCoreBlockEntity, key: AnchorKey): GuiElement {
+        val isBase = key.buildingId == Buildings.BASE.id
         val icon = if (isBase) Items.BEACON else Items.HOPPER
         val label = if (isBase) "己方基地" else "传输装置"
-        val dist = miner.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
-        val posText = "(${site.blockPos.x}, ${site.blockPos.y}, ${site.blockPos.z})"
-        val assigned = miner.mind.assignedMinerAnchor() == site.blockPos || miner.mind.callDestination() == site.blockPos
-        val ores = oreCountCache.getOrPut(site.blockPos) { SurfaceOres.countOresNear(level, site.blockPos, ORE_SCAN_RADIUS) }
-        val workers = assignedCount(level, site.blockPos)
+        val posText = "(${key.pos.x}, ${key.pos.y}, ${key.pos.z})"
         val oreColor = when {
-            ores >= 24 -> ChatFormatting.GREEN
-            ores > 0 -> ChatFormatting.YELLOW
+            !key.oresComplete -> ChatFormatting.GRAY
+            key.ores >= 24 -> ChatFormatting.GREEN
+            key.ores > 0 -> ChatFormatting.YELLOW
             else -> ChatFormatting.RED
+        }
+        val oreText = if (key.oresComplete) {
+            "周围 ${ORE_SCAN_RADIUS} 格内表面矿石：${key.ores} 块"
+        } else {
+            "周围 ${ORE_SCAN_RADIUS} 格内表面矿石：统计中（已发现 ${key.ores} 块）"
         }
         val builder = ItemStackBuilder.of(icon)
             .setName(
                 line(
-                    "$label · 距矿工 $dist 格${if (assigned) " [当前作业区]" else ""}",
+                    "$label · 距矿工 ${key.dist} 格${if (key.assigned) " [当前作业区]" else ""}",
                     when {
-                        assigned -> ChatFormatting.GREEN
+                        key.assigned -> ChatFormatting.GREEN
                         isBase -> ChatFormatting.AQUA
                         else -> ChatFormatting.GOLD
                     },
                 ),
             )
-            .appendLore(line("位置：$posText · 生命 ${site.health}/${site.maxHealth(def)}"))
-            .appendLore(line("周围 ${ORE_SCAN_RADIUS} 格内表面矿石：$ores 块", oreColor))
-            .appendLore(line("已指派到此处的矿工：$workers 只"))
+            .appendLore(line("位置：$posText · 生命 ${key.health}/${key.maxHealth}"))
+            .appendLore(line(oreText, oreColor))
+            .appendLore(line("已指派到此处的矿工：${key.workers} 只"))
             .appendLore(line("左键指派该矿工前往此处交矿并在附近挖矿", ChatFormatting.YELLOW))
         return GuiElement(builder.build()) { _, click, _, _ ->
             if (!click.isLeft || click.shift) return@GuiElement
-            miner.mind.assignMinerAnchor(site.blockPos, viewer.uuid)
-            viewer.sendSystemMessage(Component.literal("已指派该矿工前往$label（距此约 $dist 格）附近采矿"))
-            viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
-            close()
+            val (ok, message) = Relay.assignMiner(site, level, miner, viewer.uuid)
+            viewer.sendSystemMessage(Component.literal(message))
+            viewer.playNotifySound(
+                if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO,
+                SoundSource.PLAYERS,
+                1f,
+                1f,
+            )
+            if (ok) close()
         }
     }
 
@@ -257,6 +338,5 @@ class MinerCommandGui(
         const val WORK_SLOTS = 27
         const val EMPTY_HINT_SLOT = 22
         const val ORE_SCAN_RADIUS = 40
-        const val ORE_REFRESH_TICKS = 20
     }
 }

@@ -58,5 +58,23 @@ object Relay {
         return true to "已召集 1 只矿工僵尸前往此传输装置（距此约 $dist 格）"
     }
 
+    fun assignMiner(
+        site: SiteCoreBlockEntity,
+        level: ServerLevel,
+        miner: shina.wallwarRebirth.monster.SummonedMiner,
+        requester: UUID? = null,
+    ): Pair<Boolean, String> {
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
+        if (site.isRemoved || site.health <= 0 || site.team != miner.summonedTeam ||
+            (site.buildingId != Buildings.BASE.id && site.buildingId != Buildings.RELAY.id)
+        ) {
+            return false to "目标建筑已失效"
+        }
+        val label = if (site.buildingId == Buildings.BASE.id) "己方基地" else "传输装置"
+        miner.mind.assignMinerAnchor(site.blockPos, requester)
+        val dist = miner.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
+        return true to "已指派该矿工前往$label（距此约 $dist 格）附近采矿"
+    }
+
     fun bucket(distance: Double): Long = (distance / MatchRules.CANNON_TIE_DISTANCE).toLong()
 }

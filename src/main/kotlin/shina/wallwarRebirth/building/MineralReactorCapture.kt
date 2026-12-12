@@ -88,7 +88,7 @@ object MineralReactorCapture {
         jobs.remove(villager.uuid)
         villager.mind.finishCall()
         villager.assignedFarm = null
-        villager.callRequester = player.uuid
+        villager.workCrop = null
         if (villager.mind.following()) villager.mind.applyCommand(player, follow = false)
         villager.longTravel.reset()
         val treasureCapture = Classes.hasProfession(player, Classes.TREASURE)

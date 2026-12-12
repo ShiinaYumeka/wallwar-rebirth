@@ -4,6 +4,7 @@ import eu.pb4.sgui.api.elements.GuiElement
 import eu.pb4.sgui.api.elements.GuiElementInterface
 import eu.pb4.sgui.api.gui.SimpleGui
 import net.minecraft.ChatFormatting
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
@@ -25,11 +26,51 @@ class VillagerCommandGui(
     private val viewer: ServerPlayer,
     private val villager: SummonedVillager,
 ) : SimpleGui(MenuType.GENERIC_9x4, viewer, false) {
+    private data class HeaderKey(
+        val profession: String,
+        val health: Int,
+        val maxHealth: Int,
+        val status: String,
+        val wheat: Int,
+        val notes: Int,
+        val shelves: Int,
+        val following: Boolean,
+        val hoeName: String?,
+    )
+
+    private data class SiteKey(
+        val pos: BlockPos,
+        val buildingId: String,
+        val level: Int,
+        val health: Int,
+        val maxHealth: Int,
+        val dist: Int,
+        val flagA: Boolean,
+        val flagB: Boolean,
+        val metricA: Int,
+        val metricB: Int,
+        val extraText: String,
+    )
+
     private val blank = GuiElement(ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip(), GuiElementInterface.EMPTY_CALLBACK)
+    private var lastHeaderKey: HeaderKey? = null
+    private var lastSiteKeys: List<SiteKey> = emptyList()
+    private var showingEmptyHint = false
 
     init {
         title = Component.literal("指挥村民 · ${professionLabel()}")
-        paint()
+        for (slot in 0 until size) setSlot(slot, blank)
+        setSlot(CANCEL_SLOT, GuiElement(cancelIcon()) { _, click, _, _ ->
+            if (!click.isLeft || click.shift) return@GuiElement
+            villager.cancelAllTasks(viewer)
+            viewer.sendSystemMessage(Component.literal("已取消该村民当前指派，恢复自由活动"))
+            viewer.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.8f, 1f)
+            sync()
+        })
+        setSlot(CLOSE_SLOT, GuiElement(closeIcon()) { _, click, _, _ ->
+            if (click.isLeft && !click.shift) close()
+        })
+        sync()
     }
 
     override fun onTick() {
@@ -42,56 +83,142 @@ class VillagerCommandGui(
             close()
             return
         }
-        title = Component.literal("指挥村民 · ${professionLabel()}")
-        paint()
+        sync()
     }
 
-    private fun paint() {
+    private fun sync() {
         val level = villager.level() as? ServerLevel ?: return
-        for (slot in 0 until size) setSlot(slot, blank)
+        syncHeader(level)
+        syncSites(level)
+    }
 
-        setSlot(INFO_SLOT, GuiElement(statusIcon(level), GuiElementInterface.EMPTY_CALLBACK))
-        setSlot(CANCEL_SLOT, GuiElement(cancelIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
-            villager.cancelAllTasks(viewer)
-            viewer.sendSystemMessage(Component.literal("已取消该村民当前指派，恢复自由活动"))
-            viewer.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.8f, 1f)
-            paint()
-        })
-        setSlot(FOLLOW_SLOT, GuiElement(followIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
-            val nowFollowing = !villager.mind.following()
-            if (nowFollowing) {
-                MineralReactorCapture.cancelFor(villager)
-                villager.mind.finishCall()
-                villager.callRequester = null
-                villager.longTravel.reset()
-            }
-            villager.mind.applyCommand(viewer, follow = nowFollowing)
-            viewer.sendSystemMessage(Component.literal(if (nowFollowing) "该村民开始跟随你" else "该村民已解除跟随"))
-            viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
-            paint()
-        })
-        if (villager.isFarmer() && !villager.mainHandItem.isEmpty && villager.mainHandItem.`is`(ItemTags.HOES)) {
-            setSlot(HOE_SLOT, GuiElement(takeHoeIcon()) { _, click, _, _ ->
+    private fun syncHeader(level: ServerLevel) {
+        val profession = professionLabel()
+        val hoeName = if (villager.isFarmer() && !villager.mainHandItem.isEmpty && villager.mainHandItem.`is`(ItemTags.HOES)) {
+            villager.mainHandItem.hoverName.string
+        } else {
+            null
+        }
+        val key = HeaderKey(
+            profession = profession,
+            health = ceil(villager.health).toInt(),
+            maxHealth = ceil(villager.maxHealth).toInt(),
+            status = villager.statusSummary(level),
+            wheat = if (villager.isFarmer()) villager.wheatCount() else 0,
+            notes = if (villager.isLibrarian()) villager.librarianNotes else 0,
+            shelves = if (villager.isLibrarian()) villager.librarianShelvesCarried else 0,
+            following = villager.mind.following(),
+            hoeName = hoeName,
+        )
+        if (key == lastHeaderKey) return
+        val prev = lastHeaderKey
+        lastHeaderKey = key
+        if (prev != null && prev.profession != key.profession) {
+            title = Component.literal("指挥村民 · ${key.profession}")
+        }
+        setSlot(INFO_SLOT, GuiElement(statusIcon(key), GuiElementInterface.EMPTY_CALLBACK))
+        if (prev == null || prev.following != key.following) {
+            setSlot(FOLLOW_SLOT, GuiElement(followIcon(key.following)) { _, click, _, _ ->
                 if (!click.isLeft || click.shift) return@GuiElement
-                if (villager.takeBackHoe(viewer)) {
-                    viewer.sendSystemMessage(Component.literal("已从农民手中取回锄头"))
-                    paint()
+                val nowFollowing = !villager.mind.following()
+                if (nowFollowing) {
+                    MineralReactorCapture.cancelFor(villager)
+                    villager.mind.finishCall()
+                    villager.longTravel.reset()
                 }
+                villager.mind.applyCommand(viewer, follow = nowFollowing)
+                viewer.sendSystemMessage(Component.literal(if (nowFollowing) "该村民开始跟随你" else "该村民已解除跟随"))
+                viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
+                sync()
             })
         }
-        setSlot(CLOSE_SLOT, GuiElement(closeIcon()) { _, click, _, _ ->
-            if (click.isLeft && !click.shift) close()
-        })
+        if (prev == null || prev.hoeName != key.hoeName) {
+            if (key.hoeName != null) {
+                setSlot(HOE_SLOT, GuiElement(takeHoeIcon()) { _, click, _, _ ->
+                    if (!click.isLeft || click.shift) return@GuiElement
+                    if (villager.takeBackHoe(viewer)) {
+                        viewer.sendSystemMessage(Component.literal("已从农民手中取回锄头"))
+                        sync()
+                    }
+                })
+            } else {
+                setSlot(HOE_SLOT, blank)
+            }
+        }
+    }
 
-        val sites = collectWorkSites(level)
+    private fun syncSites(level: ServerLevel) {
+        val sites = collectWorkSites(level).take(WORK_SLOTS)
         if (sites.isEmpty()) {
-            setSlot(EMPTY_HINT_SLOT, GuiElement(emptyHintIcon(), GuiElementInterface.EMPTY_CALLBACK))
+            if (!showingEmptyHint || lastSiteKeys.isNotEmpty()) {
+                for (i in lastSiteKeys.indices) setSlot(WORK_ORIGIN + i, blank)
+                lastSiteKeys = emptyList()
+                setSlot(EMPTY_HINT_SLOT, GuiElement(emptyHintIcon(), GuiElementInterface.EMPTY_CALLBACK))
+                showingEmptyHint = true
+            }
             return
         }
-        for ((index, entry) in sites.take(WORK_SLOTS).withIndex()) {
-            setSlot(WORK_ORIGIN + index, siteButton(level, entry))
+        if (showingEmptyHint) {
+            setSlot(EMPTY_HINT_SLOT, blank)
+            showingEmptyHint = false
+        }
+        val existingLibrarian = LibraryWork.existingLibrarian(level, villager.summonedTeam)
+        val keys = sites.map { site -> buildSiteKey(level, site, existingLibrarian) }
+        if (keys == lastSiteKeys) return
+        for (index in keys.indices) {
+            if (index >= lastSiteKeys.size || keys[index] != lastSiteKeys[index]) {
+                setSlot(WORK_ORIGIN + index, siteButton(level, sites[index], keys[index]))
+            }
+        }
+        for (index in keys.size until lastSiteKeys.size) {
+            setSlot(WORK_ORIGIN + index, blank)
+        }
+        lastSiteKeys = keys
+    }
+
+    private fun buildSiteKey(level: ServerLevel, site: SiteCoreBlockEntity, existingLibrarian: SummonedVillager?): SiteKey {
+        val dist = villager.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
+        return when (site.buildingId) {
+            Buildings.LIBRARY.id -> SiteKey(
+                pos = site.blockPos,
+                buildingId = site.buildingId,
+                level = site.buildingLevel,
+                health = site.health,
+                maxHealth = site.maxHealth(Buildings.LIBRARY),
+                dist = dist,
+                flagA = existingLibrarian != null && existingLibrarian !== villager,
+                flagB = villager.mind.callDestination() == site.blockPos,
+                metricA = if (site.librarySupplyShelves) 1 else 0,
+                metricB = 0,
+                extraText = professionLabel(),
+            )
+            Buildings.FARMLAND.id -> SiteKey(
+                pos = site.blockPos,
+                buildingId = site.buildingId,
+                level = site.buildingLevel,
+                health = site.health,
+                maxHealth = site.maxHealth(Buildings.FARMLAND),
+                dist = dist,
+                flagA = villager.isLibrarian(),
+                flagB = villager.assignedFarm == site.blockPos || villager.mind.callDestination() == site.blockPos,
+                metricA = FarmlandWork.countMatureWheat(level, site),
+                metricB = FarmlandWork.farmerCount(level, site),
+                extraText = professionLabel(),
+            )
+            Buildings.MINERAL_REACTOR.id -> SiteKey(
+                pos = site.blockPos,
+                buildingId = site.buildingId,
+                level = site.buildingLevel,
+                health = site.health,
+                maxHealth = site.maxHealth(Buildings.MINERAL_REACTOR),
+                dist = dist,
+                flagA = !villager.unemployed(),
+                flagB = false,
+                metricA = 0,
+                metricB = 0,
+                extraText = if (site.team.isEmpty()) "中立" else "敌方占领",
+            )
+            else -> SiteKey(site.blockPos, site.buildingId, site.buildingLevel, site.health, 0, dist, false, false, 0, 0, "")
         }
     }
 
@@ -101,28 +228,23 @@ class VillagerCommandGui(
         else -> "无职业村民"
     }
 
-    private fun statusIcon(level: ServerLevel): ItemStack {
+    private fun statusIcon(key: HeaderKey): ItemStack {
         val icon = when {
             villager.isLibrarian() -> Items.LECTERN
             villager.isFarmer() -> Items.COMPOSTER
             else -> Items.EMERALD
         }
         val builder = ItemStackBuilder.of(icon)
-            .setName(line("当前身份：${professionLabel()}", ChatFormatting.YELLOW))
-            .appendLore(line("生命：${ceil(villager.health).toInt()}/${ceil(villager.maxHealth).toInt()}"))
-            .appendLore(line("状态：${villager.statusSummary(level)}", ChatFormatting.AQUA))
+            .setName(line("当前身份：${key.profession}", ChatFormatting.YELLOW))
+            .appendLore(line("生命：${key.health}/${key.maxHealth}"))
+            .appendLore(line("状态：${key.status}", ChatFormatting.AQUA))
         if (villager.isFarmer()) {
-            builder.appendLore(line("携带小麦：${villager.wheatCount()}/${MatchRules.FARMER_WHEAT_CAP}"))
-            val hoeName = if (!villager.mainHandItem.isEmpty && villager.mainHandItem.`is`(ItemTags.HOES)) {
-                villager.mainHandItem.hoverName.string
-            } else {
-                "无（持锄右键农民可交付）"
-            }
-            builder.appendLore(line("手持工具：$hoeName"))
+            builder.appendLore(line("携带小麦：${key.wheat}/${MatchRules.FARMER_WHEAT_CAP}"))
+            builder.appendLore(line("手持工具：${key.hoeName ?: "无（持锄右键农民可交付）"}"))
         } else if (villager.isLibrarian()) {
-            builder.appendLore(line("记录点：${villager.librarianNotes}/${MatchRules.LIBRARY_MAX_NOTES}"))
-            if (villager.librarianShelvesCarried > 0) {
-                builder.appendLore(line("正携带书架：${villager.librarianShelvesCarried} 个", ChatFormatting.LIGHT_PURPLE))
+            builder.appendLore(line("记录点：${key.notes}/${MatchRules.LIBRARY_MAX_NOTES}"))
+            if (key.shelves > 0) {
+                builder.appendLore(line("正携带书架：${key.shelves} 个", ChatFormatting.LIGHT_PURPLE))
             }
         }
         return builder.build()
@@ -133,13 +255,10 @@ class VillagerCommandGui(
         .appendLore(line("清除当前的召集、指定农田、占领或跟随状态"))
         .build()
 
-    private fun followIcon(): ItemStack {
-        val following = villager.mind.following()
-        return ItemStackBuilder.of(Items.LEAD)
-            .setName(line(if (following) "正在跟随你（点击解除）" else "点击跟随我", if (following) ChatFormatting.GREEN else ChatFormatting.GOLD))
-            .appendLore(line(if (following) "解除后将恢复自由活动或工作" else "让该村民暂时跟在你身边移动"))
-            .build()
-    }
+    private fun followIcon(following: Boolean): ItemStack = ItemStackBuilder.of(Items.LEAD)
+        .setName(line(if (following) "正在跟随你（点击解除）" else "点击跟随我", if (following) ChatFormatting.GREEN else ChatFormatting.GOLD))
+        .appendLore(line(if (following) "解除后将恢复自由活动或工作" else "让该村民暂时跟在你身边移动"))
+        .build()
 
     private fun takeHoeIcon(): ItemStack = ItemStackBuilder.of(villager.mainHandItem.copy())
         .setName(line("取回锄头：${villager.mainHandItem.hoverName.string}", ChatFormatting.AQUA))
@@ -179,30 +298,28 @@ class VillagerCommandGui(
         }
     }
 
-    private fun siteButton(level: ServerLevel, site: SiteCoreBlockEntity): GuiElement {
-        val dist = villager.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
-        val posText = "(${site.blockPos.x}, ${site.blockPos.y}, ${site.blockPos.z})"
-        return when (site.buildingId) {
-            Buildings.LIBRARY.id -> libraryButton(level, site, dist, posText)
-            Buildings.FARMLAND.id -> farmlandButton(level, site, dist, posText)
-            Buildings.MINERAL_REACTOR.id -> reactorButton(site, dist, posText)
+    private fun siteButton(level: ServerLevel, site: SiteCoreBlockEntity, key: SiteKey): GuiElement {
+        val posText = "(${key.pos.x}, ${key.pos.y}, ${key.pos.z})"
+        return when (key.buildingId) {
+            Buildings.LIBRARY.id -> libraryButton(level, site, key, posText)
+            Buildings.FARMLAND.id -> farmlandButton(level, site, key, posText)
+            Buildings.MINERAL_REACTOR.id -> reactorButton(site, key, posText)
             else -> blank
         }
     }
 
-    private fun libraryButton(level: ServerLevel, site: SiteCoreBlockEntity, dist: Int, posText: String): GuiElement {
-        val existing = LibraryWork.existingLibrarian(level, villager.summonedTeam)
-        val blocked = existing != null && existing !== villager
-        val targeted = villager.mind.callDestination() == site.blockPos
+    private fun libraryButton(level: ServerLevel, site: SiteCoreBlockEntity, key: SiteKey, posText: String): GuiElement {
+        val blocked = key.flagA
+        val targeted = key.flagB
         val builder = ItemStackBuilder.of(Items.LECTERN)
             .setName(
                 line(
-                    "大图书馆 · 距村民 $dist 格${if (targeted) " [前往中]" else ""}",
+                    "大图书馆 · 距村民 ${key.dist} 格${if (targeted) " [前往中]" else ""}",
                     if (blocked) ChatFormatting.GRAY else ChatFormatting.LIGHT_PURPLE,
                 ),
             )
-            .appendLore(line("位置：$posText · 生命 ${site.health}/${site.maxHealth(Buildings.LIBRARY)}"))
-            .appendLore(line("模式：${if (site.librarySupplyShelves) "供给附魔台书架" else "产书入库（默认）"}"))
+            .appendLore(line("位置：$posText · 生命 ${key.health}/${key.maxHealth}"))
+            .appendLore(line("模式：${if (key.metricA == 1) "供给附魔台书架" else "产书入库（默认）"}"))
         if (blocked) {
             builder.appendLore(line("本队已有其他存活的图书管理员，无法重复转职", ChatFormatting.RED))
         } else if (villager.isLibrarian()) {
@@ -214,30 +331,20 @@ class VillagerCommandGui(
         }
         return GuiElement(builder.build()) { _, click, _, _ ->
             if (!click.isLeft || click.shift) return@GuiElement
-            val nowExisting = LibraryWork.existingLibrarian(level, villager.summonedTeam)
-            if (nowExisting != null && nowExisting !== villager) {
-                viewer.sendSystemMessage(Component.literal("本队已有其他存活的图书管理员"))
-                viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
-                return@GuiElement
-            }
-            MineralReactorCapture.cancelFor(villager)
-            villager.callRequester = viewer.uuid
-            villager.mind.acceptCall(site.blockPos, viewer.uuid)
-            viewer.sendSystemMessage(Component.literal("已指派该村民前往大图书馆（距此约 $dist 格）"))
-            viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
-            close()
+            val (ok, message) = LibraryWork.assignVillager(site, level, villager, viewer.uuid)
+            viewer.sendSystemMessage(Component.literal(message))
+            viewer.playNotifySound(if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
+            if (ok) close()
         }
     }
 
-    private fun farmlandButton(level: ServerLevel, site: SiteCoreBlockEntity, dist: Int, posText: String): GuiElement {
-        val blocked = villager.isLibrarian()
-        val assigned = villager.assignedFarm == site.blockPos || villager.mind.callDestination() == site.blockPos
-        val mature = FarmlandWork.countMatureWheat(level, site)
-        val farmers = FarmlandWork.farmerCount(level, site)
+    private fun farmlandButton(level: ServerLevel, site: SiteCoreBlockEntity, key: SiteKey, posText: String): GuiElement {
+        val blocked = key.flagA
+        val assigned = key.flagB
         val builder = ItemStackBuilder.of(Items.COMPOSTER)
             .setName(
                 line(
-                    "农田（${levelMark(site.buildingLevel)}级）· 距村民 $dist 格${if (assigned) " [已指定]" else ""}",
+                    "农田（${levelMark(key.level)}级）· 距村民 ${key.dist} 格${if (assigned) " [已指定]" else ""}",
                     when {
                         blocked -> ChatFormatting.GRAY
                         assigned -> ChatFormatting.GREEN
@@ -245,8 +352,8 @@ class VillagerCommandGui(
                     },
                 ),
             )
-            .appendLore(line("位置：$posText · 生命 ${site.health}/${site.maxHealth(Buildings.FARMLAND)}"))
-            .appendLore(line("成熟小麦：$mature 株 · 驻守农民：$farmers 名"))
+            .appendLore(line("位置：$posText · 生命 ${key.health}/${key.maxHealth}"))
+            .appendLore(line("成熟小麦：${key.metricA} 株 · 驻守农民：${key.metricB} 名"))
         if (blocked) {
             builder.appendLore(line("图书管理员无法改派农田（避免损失记录点）", ChatFormatting.RED))
         } else if (villager.isFarmer()) {
@@ -256,32 +363,23 @@ class VillagerCommandGui(
         }
         return GuiElement(builder.build()) { _, click, _, _ ->
             if (!click.isLeft || click.shift) return@GuiElement
-            if (villager.isLibrarian()) {
-                viewer.sendSystemMessage(Component.literal("图书管理员无法改派农田"))
-                viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
-                return@GuiElement
-            }
-            MineralReactorCapture.cancelFor(villager)
-            villager.callRequester = viewer.uuid
-            villager.assignedFarm = site.blockPos.immutable()
-            villager.mind.acceptCall(site.blockPos, viewer.uuid)
-            viewer.sendSystemMessage(Component.literal("已指派该村民前往目标农田（距此约 $dist 格）"))
-            viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
-            close()
+            val (ok, message) = FarmlandWork.assignVillager(site, level, villager, viewer.uuid)
+            viewer.sendSystemMessage(Component.literal(message))
+            viewer.playNotifySound(if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
+            if (ok) close()
         }
     }
 
-    private fun reactorButton(site: SiteCoreBlockEntity, dist: Int, posText: String): GuiElement {
-        val ownerText = if (site.team.isEmpty()) "中立" else "敌方占领"
-        val blocked = !villager.unemployed()
+    private fun reactorButton(site: SiteCoreBlockEntity, key: SiteKey, posText: String): GuiElement {
+        val blocked = key.flagA
         val builder = ItemStackBuilder.of(Items.FURNACE)
             .setName(
                 line(
-                    "矿物反应堆（$ownerText）· 距村民 $dist 格",
+                    "矿物反应堆（${key.extraText}）· 距村民 ${key.dist} 格",
                     if (blocked) ChatFormatting.GRAY else ChatFormatting.AQUA,
                 ),
             )
-            .appendLore(line("位置：$posText · 生命 ${site.health}/${site.maxHealth(Buildings.MINERAL_REACTOR)}"))
+            .appendLore(line("位置：$posText · 生命 ${key.health}/${key.maxHealth}"))
         if (blocked) {
             builder.appendLore(line("仅无职业唤灵·村民可占领矿物反应堆", ChatFormatting.RED))
         } else {
@@ -291,12 +389,7 @@ class VillagerCommandGui(
             if (!click.isLeft || click.shift) return@GuiElement
             val (ok, message) = MineralReactorCapture.tryAssign(site, viewer, villager)
             viewer.sendSystemMessage(Component.literal(message))
-            viewer.playNotifySound(
-                if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO,
-                SoundSource.PLAYERS,
-                1f,
-                1f,
-            )
+            viewer.playNotifySound(if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
             if (ok) close()
         }
     }

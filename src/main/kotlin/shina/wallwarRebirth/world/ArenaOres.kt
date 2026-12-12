@@ -53,7 +53,10 @@ internal object ArenaOres {
         blueRouteStart: BlockPos,
         corners: List<Corner>,
         reactors: List<BlockPos>,
-    ): Boolean = Plan(level, size, seed, redBase, blueBase, redRouteStart, blueRouteStart).generate(corners, reactors)
+    ): Boolean {
+        SurfaceOres.clearCache(level)
+        return Plan(level, size, seed, redBase, blueBase, redRouteStart, blueRouteStart).generate(corners, reactors)
+    }
 
     private fun radius(blocks: Int): Int = ceil(sqrt(blocks / (2.0 * Math.PI))).toInt()
 

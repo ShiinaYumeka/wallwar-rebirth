@@ -105,11 +105,26 @@ object FarmlandWork {
                 .thenBy { it.health }
                 .thenBy { it.id },
         ) ?: return false to "没有可召集的空闲唤灵·村民（可右键任意农民直接指派到此农田）"
-        chosen.callRequester = requester
-        chosen.assignedFarm = site.blockPos.immutable()
+        chosen.workCrop = null
         chosen.mind.acceptCall(site.blockPos, requester)
         val dist = origin.distanceTo(chosen.position()).toInt()
         return true to "已召集最近的唤灵·村民前往农田（距此约 $dist 格）"
+    }
+
+    fun assignVillager(
+        site: SiteCoreBlockEntity,
+        level: ServerLevel,
+        villager: SummonedVillager,
+        requester: UUID? = null,
+    ): Pair<Boolean, String> {
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
+        if (!liveFarmland(site, level, villager.summonedTeam)) return false to "目标农田已失效"
+        if (villager.isLibrarian()) return false to "图书管理员无法改派农田"
+        MineralReactorCapture.cancelFor(villager)
+        villager.workCrop = null
+        villager.mind.acceptCall(site.blockPos, requester)
+        val dist = villager.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
+        return true to "已指派该村民前往目标农田（距此约 $dist 格）"
     }
 
     fun nearestIdle(level: ServerLevel, team: String, origin: Vec3, seeker: SummonedVillager): SiteCoreBlockEntity? {

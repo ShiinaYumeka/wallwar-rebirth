@@ -123,9 +123,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         callRequesterId = null
     }
 
-    fun notifyCallFailed(level: ServerLevel, text: String) {
-        val id = callRequesterId ?: return
-        level.server.playerList.getPlayer(id)?.sendSystemMessage(net.minecraft.network.chat.Component.literal(text))
+    fun failCall(level: ServerLevel, text: String) {
+        val id = callRequesterId
+        finishCall()
+        if (id != null) {
+            level.server.playerList.getPlayer(id)?.sendSystemMessage(net.minecraft.network.chat.Component.literal(text))
+        }
     }
 
     fun distanceToCenter(pos: BlockPos): Double = distanceToCore(pos)

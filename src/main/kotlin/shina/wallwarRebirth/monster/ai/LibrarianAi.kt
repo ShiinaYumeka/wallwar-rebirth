@@ -48,7 +48,6 @@ object LibrarianAi {
         val existing = LibraryWork.existingLibrarian(level, mob.summonedTeam)
         if (existing != null && existing !== mob) {
             mob.mind.finishCall()
-            mob.callRequester = null
             mob.longTravel.reset()
             mob.navigation.stop()
             return
@@ -58,7 +57,6 @@ object LibrarianAi {
             mob.longTravel.reset()
             mob.navigation.stop()
             mob.mind.finishCall()
-            mob.callRequester = null
             if (!mob.isLibrarian()) mob.becomeLibrarian(library.blockPos)
             else {
                 mob.librarianLibrary = library.blockPos.immutable()
@@ -68,10 +66,8 @@ object LibrarianAi {
         }
         val action = Work.PATROL to library.blockPos
         if (mob.longTravel.isStalled(action, CALL_MAX_STALLS)) {
-            VillagerAi.notifyCallFailed(mob, level, "道路受阻，村民未能抵达大图书馆")
+            mob.mind.failCall(level, "道路受阻，村民未能抵达大图书馆")
             mob.deferWorkSite(library.blockPos)
-            mob.mind.finishCall()
-            mob.callRequester = null
             mob.longTravel.reset()
             mob.navigation.stop()
             return

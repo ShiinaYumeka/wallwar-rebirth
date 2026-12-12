@@ -72,7 +72,6 @@ object LibraryWork {
                 .thenBy { it.health }
                 .thenBy { it.id },
         ) ?: return false to "没有可召集的友方唤灵·村民或农民"
-        chosen.callRequester = requester
         chosen.mind.acceptCall(site.blockPos, requester)
         val dist = origin.distanceTo(chosen.position()).toInt()
         val text = if (chosen.unemployed()) {
@@ -81,6 +80,25 @@ object LibraryWork {
             "已召集附近的唤灵·农民前往大图书馆转职为图书管理员（距此约 $dist 格）"
         }
         return true to text
+    }
+
+    fun assignVillager(
+        site: SiteCoreBlockEntity,
+        level: ServerLevel,
+        villager: SummonedVillager,
+        requester: UUID? = null,
+    ): Pair<Boolean, String> {
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
+        if (!liveLibrary(site, level, villager.summonedTeam)) return false to "目标大图书馆已失效"
+        val existing = existingLibrarian(level, villager.summonedTeam)
+        if (existing != null && existing !== villager) {
+            return false to "本队已有其他存活的图书管理员"
+        }
+        MineralReactorCapture.cancelFor(villager)
+        villager.workCrop = null
+        villager.mind.acceptCall(site.blockPos, requester)
+        val dist = villager.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
+        return true to "已指派该村民前往大图书馆（距此约 $dist 格）"
     }
 
     fun connectedBuildings(level: ServerLevel, origin: SiteCoreBlockEntity, team: String): List<SiteCoreBlockEntity> {
@@ -143,10 +161,9 @@ object LibraryWork {
         var remaining = amount
         while (remaining > 0) {
             val batch = minOf(remaining, Items.BOOK.defaultMaxStackSize)
-            val stack = ItemStack(Items.BOOK, batch)
-            TeamWarehouses.acceptAll(site.team, stack)
-            if (!stack.isEmpty) {
-                val leftover = site.storage.addItem(stack)
+            val overflow = TeamWarehouses.deposit(site.team, ItemStack(Items.BOOK, batch))
+            if (!overflow.isEmpty) {
+                val leftover = site.storage.addItem(overflow)
                 if (!leftover.isEmpty) {
                     site.libraryBooks += leftover.count
                 }

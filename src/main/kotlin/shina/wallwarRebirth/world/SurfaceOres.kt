@@ -16,8 +16,26 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.Heightmap
+import java.util.WeakHashMap
 
 object SurfaceOres {
+    private const val CACHE_COLUMNS_PER_TICK = 512
+    private const val CACHE_REFRESH_TICKS = 200L
+
+    private data class Bounds(val minX: Int, val maxX: Int, val minZ: Int, val maxZ: Int)
+
+    private class RegionOreCache(val bounds: Bounds) {
+        val snapshot: MutableSet<BlockPos> = LinkedHashSet()
+        val scanning: MutableSet<BlockPos> = LinkedHashSet()
+        var cursorX: Int = bounds.minX
+        var cursorZ: Int = bounds.minZ
+        var hasSnapshot: Boolean = false
+        var sweepFinishedAt: Long = -CACHE_REFRESH_TICKS
+        var lastSteppedTick: Long = -1L
+        var version: Int = 0
+    }
+
+    private val caches = WeakHashMap<ServerLevel, HashMap<Bounds, RegionOreCache>>()
     fun harvest(world: Level, player: ServerPlayer, pos: BlockPos, state: BlockState): Boolean {
         if (world !is ServerLevel || !Match.isArena(world)) return true
         if (!handles(state.block)) return true
@@ -27,6 +45,7 @@ object SurfaceOres {
         player.awardStat(Stats.BLOCK_MINED.get(state.block))
         player.causeFoodExhaustion(0.005f)
         world.destroyBlock(pos, false, player)
+        noteOreRemoved(world, pos)
         val member = Match.member(player.uuid)
         val extra = member != null && Classes.isMiner(member.classLocked, member.classId)
         for (stack in drops) {
@@ -105,46 +124,96 @@ object SurfaceOres {
         return pile
     }
 
-    fun countOresNear(level: ServerLevel, center: BlockPos, radius: Int): Int {
+    fun stepSharedOreCache(level: ServerLevel, origin: BlockPos) {
+        val cache = cacheFor(level, origin)
+        val now = level.gameTime
+        if (cache.lastSteppedTick == now) return
+        if (cache.cursorX > cache.bounds.maxX) {
+            if (cache.hasSnapshot && now - cache.sweepFinishedAt < CACHE_REFRESH_TICKS) return
+            cache.cursorX = cache.bounds.minX
+            cache.cursorZ = cache.bounds.minZ
+            cache.scanning.clear()
+        }
+        cache.lastSteppedTick = now
+        var processed = 0
+        while (cache.cursorX <= cache.bounds.maxX && processed < CACHE_COLUMNS_PER_TICK) {
+            val x = cache.cursorX
+            val z = cache.cursorZ
+            val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
+            for (y in top - 2..top + 1) {
+                val pos = BlockPos(x, y, z)
+                if (isMineableOre(level, pos)) {
+                    cache.scanning.add(pos)
+                    if (!cache.hasSnapshot) cache.snapshot.add(pos)
+                }
+            }
+            processed++
+            cache.cursorZ++
+            if (cache.cursorZ > cache.bounds.maxZ) {
+                cache.cursorZ = cache.bounds.minZ
+                cache.cursorX++
+            }
+        }
+        if (cache.cursorX > cache.bounds.maxX) {
+            cache.snapshot.clear()
+            cache.snapshot.addAll(cache.scanning)
+            cache.scanning.clear()
+            cache.hasSnapshot = true
+            cache.sweepFinishedAt = now
+            cache.version++
+        } else if (!cache.hasSnapshot) {
+            cache.version++
+        }
+    }
+
+    fun clearCache(level: ServerLevel? = null) {
+        if (level == null) caches.clear() else caches.remove(level)
+    }
+
+    fun noteOreRemoved(level: ServerLevel, pos: BlockPos) {
+        val levelCaches = caches[level] ?: return
+        for (cache in levelCaches.values) {
+            val removedSnap = cache.snapshot.remove(pos)
+            val removedScan = cache.scanning.remove(pos)
+            if (removedSnap || removedScan) cache.version++
+        }
+    }
+
+    fun cacheVersion(level: ServerLevel, origin: BlockPos): Int =
+        cacheFor(level, origin).version
+
+    fun cachedOresNear(level: ServerLevel, center: BlockPos, radius: Int): Pair<Int, Boolean> {
+        val cache = cacheFor(level, center)
+        val radiusSq = radius * radius
+        var count = 0
+        for (pos in cache.snapshot) {
+            val dx = pos.x - center.x
+            val dz = pos.z - center.z
+            if (dx * dx + dz * dz <= radiusSq) count++
+        }
+        return count to cache.hasSnapshot
+    }
+
+    private fun cacheFor(level: ServerLevel, origin: BlockPos): RegionOreCache {
+        val bounds = boundsFor(level, Vec3.atCenterOf(origin))
+        val levelCaches = caches.getOrPut(level) { HashMap() }
+        return levelCaches.getOrPut(bounds) { RegionOreCache(bounds) }
+    }
+
+    private fun boundsFor(level: ServerLevel, from: Vec3): Bounds {
         val tutorialBounds = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
-            shina.wallwarRebirth.tutorial.TutorialManager.slotBoundsFor(Vec3.atCenterOf(center))
+            shina.wallwarRebirth.tutorial.TutorialManager.slotBoundsFor(from)
         } else {
             null
         }
-        val boundMinX: Int
-        val boundMaxX: Int
-        val boundMinZ: Int
-        val boundMaxZ: Int
-        if (tutorialBounds != null) {
-            boundMinX = tutorialBounds.minX + 1
-            boundMaxX = tutorialBounds.maxX - 1
-            boundMinZ = tutorialBounds.minZ + 1
-            boundMaxZ = tutorialBounds.maxZ - 1
+        return if (tutorialBounds != null) {
+            Bounds(tutorialBounds.minX + 1, tutorialBounds.maxX - 1, tutorialBounds.minZ + 1, tutorialBounds.maxZ - 1)
         } else {
             val size = Match.mapSize
-            boundMinX = -size / 2 + 1
-            boundMaxX = -size / 2 + size - 2
-            boundMinZ = boundMinX
-            boundMaxZ = boundMaxX
+            val min = -size / 2 + 1
+            val max = -size / 2 + size - 2
+            Bounds(min, max, min, max)
         }
-        val minX = maxOf(boundMinX, center.x - radius)
-        val maxX = minOf(boundMaxX, center.x + radius)
-        val minZ = maxOf(boundMinZ, center.z - radius)
-        val maxZ = minOf(boundMaxZ, center.z + radius)
-        val radiusSq = radius * radius
-        var count = 0
-        for (x in minX..maxX) {
-            val dx = x - center.x
-            for (z in minZ..maxZ) {
-                val dz = z - center.z
-                if (dx * dx + dz * dz > radiusSq) continue
-                val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
-                for (y in top - 2..top + 1) {
-                    if (isMineableOre(level, BlockPos(x, y, z))) count++
-                }
-            }
-        }
-        return count
     }
 
     fun isOre(block: Block): Boolean = handles(block)

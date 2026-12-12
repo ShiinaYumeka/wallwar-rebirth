@@ -34,7 +34,6 @@ import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import xyz.nucleoid.packettweaker.PacketContext
-import java.util.UUID
 
 class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : Villager(type, level), PolymerEntity, SummonedUnit {
     override var kindId: String = Monsters.VILLAGER.id
@@ -45,7 +44,6 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     internal val escape = SummonedEscape.Memory()
     internal var workCrop: BlockPos? = null
     var assignedFarm: BlockPos? = null
-    var callRequester: UUID? = null
     private val deferredWorkSites = HashMap<BlockPos, Int>()
     var workAge: Int = 0
     var librarianNotes: Int = 0
@@ -132,9 +130,9 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
             val stack = inventory.getItem(slot)
             if (stack.isEmpty || !stack.`is`(Items.WHEAT)) continue
             inventory.setItem(slot, ItemStack.EMPTY)
-            TeamWarehouses.acceptAll(summonedTeam, stack)
-            if (!stack.isEmpty) {
-                Containers.dropItemStack(world, library.x + 0.5, library.y + 1.0, library.z + 0.5, stack)
+            val overflow = TeamWarehouses.deposit(summonedTeam, stack)
+            if (!overflow.isEmpty) {
+                Containers.dropItemStack(world, library.x + 0.5, library.y + 1.0, library.z + 0.5, overflow)
             }
         }
         workCrop = null
@@ -196,7 +194,6 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         MineralReactorCapture.cancelFor(this)
         mind.finishCall()
         assignedFarm = null
-        callRequester = null
         workCrop = null
         longTravel.reset()
         navigation.stop()

@@ -147,11 +147,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
                 longTravel.reset()
             }
         }
-        if (minerPile.isEmpty()) {
-            if ((mob.tickCount + mob.id) % MatchRules.TICKS_PER_SECOND != 0) {
-                longTravel.reset()
-                return
-            }
+        if (minerPile.isEmpty() && (mob.tickCount + mob.id) % MatchRules.TICKS_PER_SECOND == 0) {
             val found = if (anchorSite != null) {
                 val anchorCenter = Vec3.atCenterOf(anchorSite.blockPos)
                 val local = SurfaceOres.nearestPile(level, anchorCenter, deferredOres.keys) { pos ->
@@ -160,8 +156,8 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
                 if (local.isNotEmpty()) {
                     local
                 } else {
-                    // Local area depleted: deposit carried ore first if any, else expand outward from anchor.
                     if (minerCargo >= MatchRules.MINER_ORES_PER_CYCLE) {
+                        forceDeliver = true
                         deliver(level)
                         return
                     }
@@ -176,7 +172,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         if (miningOre != target) minerTicks = 0
         miningOre = target
         if (target == null) {
-            // No safe ore available right now: deposit any carried ores or hold safely near friendly relay/base.
+            // No safe ore available right now: keep advancing delivery or safe-anchor return every tick.
             if (minerCargo >= MatchRules.MINER_ORES_PER_CYCLE) {
                 deliver(level)
             } else {
@@ -192,6 +188,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
             minerTicks++
             if (minerTicks < mineTicksForPickaxe()) return
             if (level.destroyBlock(pos, false)) {
+                SurfaceOres.noteOreRemoved(level, pos)
                 val fortune = pickaxeEnchantmentLevel(Enchantments.FORTUNE)
                 val bonus = if (fortune > 0 && mob.random.nextDouble() < fortune * 0.25) 1 else 0
                 minerCargo = (minerCargo + 1 + bonus).coerceAtMost(MatchRules.MINER_CARGO)
@@ -210,14 +207,14 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
                 longTravel.reset()
                 return
             }
-            approach(level, target, pos, urgent = false)
+            approach(level, target, pos, urgent = false, reach = MatchRules.MINER_INTERACT_RANGE)
         }
     }
 
     /** Returns true once the call can be cleared. */
     fun advanceCall(level: ServerLevel, pos: BlockPos): Boolean {
         val site = liveSite(level, pos, null)
-        if (site != null && distanceToCore(pos) <= MatchRules.MINER_INTERACT_RANGE + 0.5) {
+        if (site != null && distanceToCore(pos) <= DEPOSIT_INTERACT_RANGE) {
             arriveAtDeposit(level)
             return true
         }
@@ -227,12 +224,12 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         }
         if (longTravel.isStalled(pos, CALL_MAX_STALLS)) {
             val label = if (site.buildingId == Buildings.BASE.id) "己方基地" else "传输装置"
-            unit.mind.notifyCallFailed(level, "道路受阻，矿工僵尸未能抵达$label")
+            unit.mind.failCall(level, "道路受阻，矿工僵尸未能抵达$label")
             deferDeposit(pos)
             longTravel.reset()
             return true
         }
-        approach(level, pos, pos, urgent = true)
+        approach(level, pos, pos, urgent = true, reach = DEPOSIT_INTERACT_RANGE)
         return false
     }
 
@@ -242,7 +239,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
             longTravel.reset()
             return
         }
-        approach(level, "wait" to anchor.blockPos, anchor.blockPos, urgent = false)
+        approach(level, "wait" to anchor.blockPos, anchor.blockPos, urgent = false, reach = SAFE_WAIT_RADIUS)
     }
 
     private fun deliver(level: ServerLevel) {
@@ -258,16 +255,15 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
             longTravel.reset()
             return
         }
-        if (distanceToCore(dest.blockPos) <= MatchRules.MINER_INTERACT_RANGE + 0.5) {
+        if (distanceToCore(dest.blockPos) <= DEPOSIT_INTERACT_RANGE) {
             arriveAtDeposit(level)
             return
         }
         minerTicks = 0
-        approach(level, dest.blockPos, dest.blockPos, urgent = true)
+        approach(level, dest.blockPos, dest.blockPos, urgent = true, reach = DEPOSIT_INTERACT_RANGE)
     }
 
-    private fun approach(level: ServerLevel, action: Any, pos: BlockPos, urgent: Boolean) {
-        val reach = MatchRules.MINER_INTERACT_RANGE
+    private fun approach(level: ServerLevel, action: Any, pos: BlockPos, urgent: Boolean, reach: Double) {
         longTravel.travelTo(
             action = action,
             level = level,
@@ -276,7 +272,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
             speed = 1.0,
             urgent = urgent,
             partialFloor = false,
-        ) { distanceToCore(pos) <= reach + 0.5 }
+        ) { distanceToCore(pos) <= reach }
     }
 
     private fun isSafeOre(level: ServerLevel, pos: BlockPos): Boolean {
@@ -411,6 +407,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         const val TOWER_SAFE_MARGIN = 4.0
         const val ENEMY_SAFE_RADIUS = 14.0
         const val SAFE_WAIT_RADIUS = 6.0
+        const val DEPOSIT_INTERACT_RANGE = MatchRules.MINER_INTERACT_RANGE + 0.5
         const val ANCHOR_WORK_RADIUS_SQR = 40.0 * 40.0
     }
 }
