@@ -2,9 +2,9 @@ package shina.wallwarRebirth.building
 
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.rules.MatchRules
@@ -39,7 +39,7 @@ object LibraryWork {
                 it.isAlive &&
                     it.level() === level &&
                     it.summonedTeam == team &&
-                    it.unemployed() &&
+                    !it.isLibrarian() &&
                     it.mind.callDestination() == libraryPos
             }
     }
@@ -53,22 +53,30 @@ object LibraryWork {
             return false to "已有唤灵·村民正在赶往大图书馆"
         }
         val origin = Vec3.atCenterOf(site.blockPos)
-        val villagers = SummonedUnits.all().filter { unit ->
-            val mob = unit.living()
-            mob.level() === level &&
-                unit is SummonedVillager &&
-                unit.unemployed() &&
-                unit.summonedTeam.isNotEmpty() &&
-                unit.summonedTeam == site.team &&
-                !unit.mind.called()
-        }
+        val villagers = SummonedUnits.all().asSequence()
+            .mapNotNull { it as? SummonedVillager }
+            .filter { villager ->
+                villager.level() === level &&
+                    villager.isAlive &&
+                    !villager.isLibrarian() &&
+                    villager.summonedTeam.isNotEmpty() &&
+                    villager.summonedTeam == site.team &&
+                    !villager.mind.called()
+            }
+            .toList()
         val chosen = villagers.minWithOrNull(
-            compareBy<SummonedUnit> { Relay.bucket(origin.distanceTo(it.living().position())) }
-                .thenBy { it.living().health }
-                .thenBy { it.living().id },
-        ) ?: return false to "没有可召集的空闲唤灵·村民"
+            compareBy<SummonedVillager> { !it.unemployed() }
+                .thenBy { Relay.bucket(origin.distanceTo(it.position())) }
+                .thenBy { it.health }
+                .thenBy { it.id },
+        ) ?: return false to "没有可召集的友方唤灵·村民或农民"
         chosen.mind.acceptCall(site.blockPos)
-        return true to "已召集附近的唤灵·村民前往大图书馆"
+        val text = if (chosen.unemployed()) {
+            "已召集附近的唤灵·村民前往大图书馆"
+        } else {
+            "已召集附近的唤灵·农民前往大图书馆转职为图书管理员"
+        }
+        return true to text
     }
 
     fun connectedBuildings(level: ServerLevel, origin: SiteCoreBlockEntity, team: String): List<SiteCoreBlockEntity> {
@@ -124,6 +132,25 @@ object LibraryWork {
             if (!stack.isEmpty && stack.`is`(Items.BOOK)) total += stack.count
         }
         return total
+    }
+
+    fun deliverBooks(site: SiteCoreBlockEntity, amount: Int) {
+        if (amount <= 0) return
+        var remaining = amount
+        while (remaining > 0) {
+            val batch = minOf(remaining, Items.BOOK.defaultMaxStackSize)
+            val stack = ItemStack(Items.BOOK, batch)
+            TeamWarehouses.acceptAll(site.team, stack)
+            if (!stack.isEmpty) {
+                val leftover = site.storage.addItem(stack)
+                if (!leftover.isEmpty) {
+                    site.libraryBooks += leftover.count
+                }
+            }
+            remaining -= batch
+        }
+        site.storage.setChanged()
+        site.setChanged()
     }
 
     fun availableShelves(site: SiteCoreBlockEntity): Int =

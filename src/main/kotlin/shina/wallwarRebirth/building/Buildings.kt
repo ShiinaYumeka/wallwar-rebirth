@@ -1,6 +1,5 @@
 package shina.wallwarRebirth.building
 
-import net.minecraft.tags.ItemTags
 import net.minecraft.world.item.Items
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.rules.MatchRules
@@ -225,8 +224,8 @@ object Buildings {
         maxLevel = MatchRules.FARMLAND_GROWTH_SECONDS.size,
         structure = { level -> WallwarMod.idOf("building/farmland/level_$level") },
         upgrades = listOf(
-            UpgradeCost(2, listOf(ItemAmount(Items.OAK_LOG, MatchRules.FARMLAND_UPGRADE_TWO_LOGS, "原木", ItemTags.LOGS))),
-            UpgradeCost(3, listOf(ItemAmount(Items.OAK_LOG, MatchRules.FARMLAND_UPGRADE_THREE_LOGS, "原木", ItemTags.LOGS))),
+            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_TWO_WHEAT, "小麦"))),
+            UpgradeCost(3, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_THREE_WHEAT, "小麦"))),
         ),
         production = emptyList(),
         healthByLevel = List(MatchRules.FARMLAND_GROWTH_SECONDS.size) { MatchRules.FARMLAND_HEALTH },
@@ -391,12 +390,12 @@ object Buildings {
         maxLevel = 3,
         structure = { level -> WallwarMod.idOf("building/pillager/level_$level") },
         upgrades = listOf(
-            UpgradeCost(2, listOf(ItemAmount(Items.IRON_INGOT, MatchRules.PILLAGER_TOWER_UPGRADE_2_IRON, "铁锭"))),
+            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.PILLAGER_TOWER_UPGRADE_2_WHEAT, "小麦"))),
             UpgradeCost(
                 3,
                 listOf(
-                    ItemAmount(Items.IRON_INGOT, MatchRules.PILLAGER_TOWER_UPGRADE_3_IRON, "铁锭"),
-                    ItemAmount(Items.DIAMOND, MatchRules.PILLAGER_TOWER_UPGRADE_3_DIAMOND, "钻石"),
+                    ItemAmount(Items.WHEAT, MatchRules.PILLAGER_TOWER_UPGRADE_3_WHEAT, "小麦"),
+                    ItemAmount(Items.BOOK, MatchRules.PILLAGER_TOWER_UPGRADE_3_BOOK, "书"),
                 ),
             ),
         ),
@@ -446,9 +445,9 @@ object Buildings {
         production = emptyList(),
         healthByLevel = listOf(MatchRules.LIBRARY_HEALTH),
         icon = Items.LECTERN,
-        summary = "召集图书管理员巡逻写书并搬运书架升级附魔台",
+        summary = "召集村民成为图书管理员，写书入库或供给附魔台书架",
         details = listOf(
-            LevelNote(1, "每队限 1 座，不能升级\n批量写书，每本耗小麦 ×1、记录点 ×3\n每 3 本制成 1 个书架，每趟最多搬 4 个"),
+            LevelNote(1, "每队限 1 座，不能升级\n批量写书，每本耗小麦 ×1、记录点 ×3\n默认产书直接入库；可在面板切换为供给附魔台书架"),
         ),
         footprint = Footprint.RECT_11_9,
         acceptsModules = false,
@@ -490,23 +489,25 @@ object Buildings {
         structure = { WallwarMod.idOf("building/granary/level_1") },
         upgrades = emptyList(),
         production = emptyList(),
-        healthByLevel = listOf(30),
+        healthByLevel = listOf(MatchRules.GRANARY_HEALTH),
         icon = Items.BARREL,
-        summary = "按团队仓库的存粮治疗友方唤灵，并生产全麦面包",
-        details = listOf(LevelNote(1, "每 3 秒治疗一次，同一目标不叠加\n每 30 / 20 / 15 秒消耗 3 小麦产出面包")),
-        purchaseCosts = listOf(ItemAmount(Items.WHEAT, 32, "小麦")),
+        summary = "依托农田规模生产食物，治疗友方唤灵并可取出全麦面包",
+        details = listOf(LevelNote(1, "每 10 秒按我方农田总等级产出食物（上限 120）\n存粮越多档位越高，产粮更快、治疗越强（每 3 秒耗 1/2/3 食物）\n面板可用 6 份食物取出 1 个全麦面包")),
+        purchaseCosts = listOf(ItemAmount(Items.WHEAT, MatchRules.GRANARY_PRICE_WHEAT, "小麦")),
     )
 
-    private val scarecrowCost = listOf(ItemAmount(Items.WHEAT, 16, "小麦"))
     val SCARECROW = BuildingDefinition(
         id = "scarecrow",
         displayName = "稻草人",
         category = BuildingCategory.NORMAL,
         maxLevel = 3,
         structure = { WallwarMod.idOf("building/scarecrow/level_$it") },
-        upgrades = listOf(UpgradeCost(2, scarecrowCost), UpgradeCost(3, scarecrowCost)),
+        upgrades = listOf(
+            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.SCARECROW_UPGRADE_2_WHEAT, "小麦"))),
+            UpgradeCost(3, listOf(ItemAmount(Items.WHEAT, MatchRules.SCARECROW_UPGRADE_3_WHEAT, "小麦"))),
+        ),
         production = emptyList(),
-        healthByLevel = listOf(30, 60, 90),
+        healthByLevel = MatchRules.SCARECROW_HEALTH,
         icon = Items.HAY_BLOCK,
         summary = "吸引范围内敌方唤灵优先攻击这里",
         details = listOf(LevelNote(1, "嘲讽半径 10 / 14 / 18 格")),
@@ -514,7 +515,7 @@ object Buildings {
         acceptsModules = true,
         acceptsDiffusion = true,
         defensive = true,
-        purchaseCosts = scarecrowCost,
+        purchaseCosts = listOf(ItemAmount(Items.WHEAT, MatchRules.SCARECROW_PRICE_WHEAT, "小麦")),
     )
 
     val BREWING_SHED = BuildingDefinition(
@@ -523,18 +524,21 @@ object Buildings {
         category = BuildingCategory.NORMAL,
         maxLevel = 3,
         structure = { WallwarMod.idOf("building/brewing_shed/level_$it") },
-        upgrades = listOf(UpgradeCost(2, brewingCost(2, 32)), UpgradeCost(3, brewingCost(4, 48))),
+        upgrades = listOf(
+            UpgradeCost(2, brewingCost(MatchRules.BREWING_SHED_UPGRADE_2_BOOK, MatchRules.BREWING_SHED_UPGRADE_2_WHEAT)),
+            UpgradeCost(3, brewingCost(MatchRules.BREWING_SHED_UPGRADE_3_BOOK, MatchRules.BREWING_SHED_UPGRADE_3_WHEAT)),
+        ),
         production = emptyList(),
-        healthByLevel = listOf(40, 40, 40),
+        healthByLevel = List(3) { MatchRules.BREWING_SHED_HEALTH },
         icon = Items.BREWING_STAND,
         summary = "消耗小麦炼制喷溅药水，并解锁唤灵·女巫",
         details = listOf(LevelNote(1, "每队限 1 座，需已放置的大图书馆才能购买\n消耗小麦排队炼药，完成后自动入库\n增益只对友方生效，减益只对敌方生效")),
         teamUnique = true,
-        purchaseCosts = brewingCost(4, 48),
+        purchaseCosts = brewingCost(MatchRules.BREWING_SHED_PRICE_BOOK, MatchRules.BREWING_SHED_PRICE_WHEAT),
     )
 
-    private fun brewingCost(diamonds: Int, wheat: Int) =
-        listOf(ItemAmount(Items.DIAMOND, diamonds, "钻石"), ItemAmount(Items.WHEAT, wheat, "小麦"))
+    private fun brewingCost(books: Int, wheat: Int) =
+        listOf(ItemAmount(Items.BOOK, books, "书"), ItemAmount(Items.WHEAT, wheat, "小麦"))
 
     private val all = listOf(BASE, WALL, TOWER, TESLA, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, LIBRARY, ENCHANTING_TABLE, GRANARY, SCARECROW, BREWING_SHED, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
 

@@ -190,10 +190,12 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     crystalFurnaceTicks = from.crystalFurnaceTicks
     crystalFurnaceIron = from.crystalFurnaceIron
     crystalFurnaceCopper = from.crystalFurnaceCopper
-    granaryBreadTicks = from.granaryBreadTicks
+    granaryFood = from.granaryFood
+    granaryFoodTicks = from.granaryFoodTicks
     brewing.copyFrom(from.brewing)
     libraryBooks = from.libraryBooks
     libraryShelves = from.libraryShelves
+    librarySupplyShelves = from.librarySupplyShelves
     enchantBookshelves = from.enchantBookshelves
     enchantAutoOn = from.enchantAutoOn
     enchantScanAge = from.enchantScanAge

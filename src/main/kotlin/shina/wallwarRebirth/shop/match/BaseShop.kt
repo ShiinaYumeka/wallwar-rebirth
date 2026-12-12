@@ -240,6 +240,7 @@ object BaseShop {
                 Items.DIAMOND -> "diamond"
                 Items.LAPIS_LAZULI -> "lapis"
                 Items.WHEAT -> "wheat"
+                Items.BOOK -> "book"
                 Items.OAK_LOG -> "logs"
                 else -> error("Unsupported building currency: ${cost.item}")
             }

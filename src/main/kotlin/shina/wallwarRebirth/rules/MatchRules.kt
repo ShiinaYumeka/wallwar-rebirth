@@ -175,9 +175,9 @@ object MatchRules {
 
     val PILLAGER_TOWER_HEALTH = listOf(30, 30, 30)
     const val PILLAGER_TOWER_PRICE_IRON = 24
-    const val PILLAGER_TOWER_UPGRADE_2_IRON = 32
-    const val PILLAGER_TOWER_UPGRADE_3_IRON = 48
-    const val PILLAGER_TOWER_UPGRADE_3_DIAMOND = 4
+    const val PILLAGER_TOWER_UPGRADE_2_WHEAT = 32
+    const val PILLAGER_TOWER_UPGRADE_3_WHEAT = 48
+    const val PILLAGER_TOWER_UPGRADE_3_BOOK = 6
 
     val CANNON_HEALTH = listOf(10, 10, 10)
     const val CANNON_RANGE = 32.0
@@ -199,11 +199,11 @@ object MatchRules {
     const val RELAY_PRICE_COPPER = 24
     const val RELAY_INTERACT_RANGE = 2.5
     const val FARMLAND_HEALTH = 20
-    const val FARMLAND_PRICE_IRON = 48
-    const val FARMLAND_PRICE_COPPER = 48
+    const val FARMLAND_PRICE_IRON = 32
+    const val FARMLAND_PRICE_COPPER = 32
     val FARMLAND_GROWTH_SECONDS = listOf(20, 15, 10)
-    const val FARMLAND_UPGRADE_TWO_LOGS = 4
-    const val FARMLAND_UPGRADE_THREE_LOGS = 8
+    const val FARMLAND_UPGRADE_TWO_WHEAT = 16
+    const val FARMLAND_UPGRADE_THREE_WHEAT = 32
     const val FARMLAND_PLACEMENT_SPACING = 30.0
     const val FARMER_FARMLAND_PLACEMENT_SPACING = 20.0
     const val FARMER_HARVEST_TICKS = 3 * TICKS_PER_SECOND
@@ -211,7 +211,7 @@ object MatchRules {
     const val FARMLAND_PRESENCE = 8.0
     const val FARMLAND_CALL_RANGE = RELAY_INTERACT_RANGE
 
-    const val LIBRARY_HEALTH = 30
+    const val LIBRARY_HEALTH = 40
     const val LIBRARY_PRICE_WHEAT = 32
     const val LIBRARY_MAX_NOTES = 60
     const val LIBRARY_BOOK_WHEAT = 1
@@ -223,6 +223,26 @@ object MatchRules {
     const val LIBRARY_WRITE_MIN_TICKS = 4 * TICKS_PER_SECOND
     const val LIBRARY_RECORD_TICKS = 2 * TICKS_PER_SECOND
     const val LIBRARY_CALL_RANGE = RELAY_INTERACT_RANGE
+
+    const val GRANARY_HEALTH = 40
+    const val GRANARY_PRICE_WHEAT = 32
+    const val GRANARY_MAX_FOOD = 120
+    const val GRANARY_FOOD_PRODUCE_TICKS = 10 * TICKS_PER_SECOND
+    const val GRANARY_FARM_LEVEL_CAP = 9
+    const val GRANARY_BREAD_FOOD_COST = 6
+
+    val SCARECROW_HEALTH = listOf(30, 55, 80)
+    const val SCARECROW_PRICE_WHEAT = 16
+    const val SCARECROW_UPGRADE_2_WHEAT = 24
+    const val SCARECROW_UPGRADE_3_WHEAT = 32
+
+    const val BREWING_SHED_HEALTH = 40
+    const val BREWING_SHED_PRICE_BOOK = 4
+    const val BREWING_SHED_PRICE_WHEAT = 32
+    const val BREWING_SHED_UPGRADE_2_BOOK = 4
+    const val BREWING_SHED_UPGRADE_2_WHEAT = 32
+    const val BREWING_SHED_UPGRADE_3_BOOK = 6
+    const val BREWING_SHED_UPGRADE_3_WHEAT = 48
 
     const val ENCHANTING_TABLE_HEALTH = 40
     const val ENCHANTING_TABLE_PRICE_DIAMOND = 4
@@ -386,6 +406,9 @@ object MatchRules {
     const val WITCH_RETREAT_LOSE_RANGE = 10.0
     const val WITCH_RETREAT_MAX_TICKS = 4 * TICKS_PER_SECOND
     const val WITCH_POTION_COOLDOWN_TICKS = 2 * TICKS_PER_SECOND
+    const val WITCH_COST_REDSTONE = 2
+    const val WITCH_COST_WHEAT = 16
+    const val WITCH_COST_BOOK = 1
     const val VINDICATOR_HEALTH = 48.0
     const val VINDICATOR_ATTACK = 13.0
     const val VINDICATOR_COST_REDSTONE = 1
@@ -393,8 +416,9 @@ object MatchRules {
     const val VINDICATOR_PRODUCTION_TICKS = 20 * TICKS_PER_SECOND
     const val EVOKER_HEALTH = 48.0
     const val EVOKER_ATTACK = 6.0
-    const val EVOKER_COST_REDSTONE = 9
-    const val EVOKER_COST_WHEAT = 48
+    const val EVOKER_COST_REDSTONE = 3
+    const val EVOKER_COST_WHEAT = 32
+    const val EVOKER_COST_BOOK = 2
     const val EVOKER_PRODUCTION_TICKS = 60 * TICKS_PER_SECOND
     const val EVOKER_CHASE_RADIUS = 32.0
     const val EVOKER_BUILDING_RANGE = 24.0
@@ -412,14 +436,15 @@ object MatchRules {
     const val ILLUSIONER_HEALTH = 64.0
     const val ILLUSIONER_ATTACK = 4.0
     const val ILLUSIONER_WALK_SPEED = 0.6
-    const val ILLUSIONER_COST_REDSTONE = 4
-    const val ILLUSIONER_COST_WHEAT = 32
+    const val ILLUSIONER_COST_REDSTONE = 2
+    const val ILLUSIONER_COST_WHEAT = 24
+    const val ILLUSIONER_COST_BOOK = 1
     const val ILLUSIONER_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
     const val RAVAGER_HEALTH = 200.0
     const val RAVAGER_ATTACK = 8.0
     const val RAVAGER_BUILDING_DAMAGE = 3
-    const val RAVAGER_COST_REDSTONE = 3
-    const val RAVAGER_COST_WHEAT = 32
+    const val RAVAGER_COST_REDSTONE = 2
+    const val RAVAGER_COST_WHEAT = 24
     const val RAVAGER_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
 
     const val SWORD_MATERIAL = 2

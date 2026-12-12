@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.tags.ItemTags
+import net.minecraft.world.Containers
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
@@ -24,6 +25,7 @@ import net.minecraft.world.level.Level
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.shop.match.TeamWarehouses
 import xyz.nucleoid.packettweaker.PacketContext
 
 class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : Villager(type, level), PolymerEntity, SummonedUnit {
@@ -108,6 +110,22 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     fun becomeLibrarian(library: BlockPos) {
         librarianLibrary = library.immutable()
         val world = level() as? ServerLevel ?: return
+        if (!mainHandItem.isEmpty && mainHandItem.`is`(ItemTags.HOES)) {
+            Containers.dropItemStack(world, library.x + 0.5, library.y + 1.0, library.z + 0.5, mainHandItem.copy())
+            setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY)
+            setDropChance(EquipmentSlot.MAINHAND, 0f)
+        }
+        for (slot in 0 until inventory.containerSize) {
+            val stack = inventory.getItem(slot)
+            if (stack.isEmpty || !stack.`is`(Items.WHEAT)) continue
+            inventory.setItem(slot, ItemStack.EMPTY)
+            TeamWarehouses.acceptAll(summonedTeam, stack)
+            if (!stack.isEmpty) {
+                Containers.dropItemStack(world, library.x + 0.5, library.y + 1.0, library.z + 0.5, stack)
+            }
+        }
+        workCrop = null
+        workAge = 0
         setVillagerData(villagerData.withProfession(world.registryAccess(), VillagerProfession.LIBRARIAN))
         applyProfessionName(world, "唤灵·图书管理员")
         librarianState = "巡逻记录中"

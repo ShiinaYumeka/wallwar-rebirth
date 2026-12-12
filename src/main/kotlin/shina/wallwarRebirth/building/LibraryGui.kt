@@ -57,6 +57,19 @@ class LibraryGui(
             if (site.demolish(viewer)) close()
         })
         setSlot(STATUS_SLOT, GuiElement(statusIcon(), GuiElementInterface.EMPTY_CALLBACK))
+        setSlot(MODE_SLOT, GuiElement(modeIcon()) { _, click, _, _ ->
+            if (!click.isLeft || click.shift) return@GuiElement
+            site.librarySupplyShelves = !site.librarySupplyShelves
+            if (!site.librarySupplyShelves && site.libraryBooks > 0) {
+                val flush = site.libraryBooks
+                site.libraryBooks = 0
+                LibraryWork.deliverBooks(site, flush)
+            } else {
+                site.setChanged()
+            }
+            viewer.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.8f, 1f)
+            paintButtons()
+        })
         setSlot(CALL_SLOT, GuiElement(callIcon()) { _, click, _, _ ->
             if (!click.isLeft || click.shift) return@GuiElement
             val world = site.level as? ServerLevel ?: return@GuiElement
@@ -109,10 +122,32 @@ class LibraryGui(
                 builder.appendLore(line("正携带 ${librarian.librarianShelvesCarried} 个书架", ChatFormatting.LIGHT_PURPLE))
             }
         }
+        builder.appendLore(
+            line(
+                "输出模式：${if (site.librarySupplyShelves) "供给附魔台书架" else "产书入库（默认）"}",
+                if (site.librarySupplyShelves) ChatFormatting.LIGHT_PURPLE else ChatFormatting.AQUA,
+            ),
+        )
         builder.appendLore(line("馆藏书籍：${site.libraryBooks} 本"))
         builder.appendLore(line("暂存书架：${site.libraryShelves}/${MatchRules.LIBRARY_MAX_STORED_SHELVES}"))
         builder.appendLore(line("回收槽书籍：${LibraryWork.countRecoveredBooks(site)} 本"))
         builder.appendLore(line("可用小麦：${LibraryWork.countWheat(site)} 个"))
+        return builder.build()
+    }
+
+    private fun modeIcon(): ItemStack {
+        val shelves = site.librarySupplyShelves
+        val builder = ItemStackBuilder.of(if (shelves) Items.BOOKSHELF else Items.BOOK)
+            .setName(line(if (shelves) "当前模式：供给附魔台书架" else "当前模式：产书入库（默认）", if (shelves) ChatFormatting.LIGHT_PURPLE else ChatFormatting.AQUA))
+        if (shelves) {
+            builder.appendLore(line("写出的书每 3 本制成 1 个书架，由管理员运往附魔台"))
+            builder.appendLore(line("若无未满级附魔台，写出的书仍直接进入团队仓库"))
+            builder.appendLore(line("左键切换为【产书入库】", ChatFormatting.YELLOW))
+        } else {
+            builder.appendLore(line("写出的书直接进入团队仓库，供农业线升级与造兵"))
+            builder.appendLore(line("不会向附魔台搬运书架（纯农业流推荐）"))
+            builder.appendLore(line("左键切换为【供给附魔台书架】", ChatFormatting.YELLOW))
+        }
         return builder.build()
     }
 
@@ -125,8 +160,8 @@ class LibraryGui(
             builder.appendLore(line("本队已有存活的图书管理员", ChatFormatting.YELLOW))
             builder.appendLore(line("该管理员会自动返回本馆工作"))
         } else {
-            builder.appendLore(line("召集全图最近的无职业唤灵·村民"))
-            builder.appendLore(line("进驻后成为图书管理员"))
+            builder.appendLore(line("优先召集最近的空闲唤灵·村民"))
+            builder.appendLore(line("若无空闲村民，则召集最近农民转职（安全归还锄头）"))
         }
         return builder.build()
     }
@@ -134,7 +169,7 @@ class LibraryGui(
     private fun storageHintIcon(): ItemStack = ItemStackBuilder.of(Items.BOOK)
         .setName(line("藏书回收槽与小麦槽", ChatFormatting.YELLOW))
         .appendLore(line("下方可放入附魔台掉落的普通书或小麦"))
-        .appendLore(line("馆藏书和回收书可合制书架，每 3 本制成 1 个"))
+        .appendLore(line("开启【供给附魔台书架】时，每 3 本书制成 1 个书架"))
         .appendLore(line("写书优先消耗此处小麦，不足再扣团队仓库"))
         .build()
 
@@ -151,6 +186,7 @@ class LibraryGui(
         const val INFO_SLOT = 4
         const val DEMOLISH_SLOT = 8
         const val STATUS_SLOT = 11
+        const val MODE_SLOT = 13
         const val CALL_SLOT = 15
         const val STORAGE_HINT_SLOT = 22
         const val STORAGE_ORIGIN = 27

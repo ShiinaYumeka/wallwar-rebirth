@@ -26,7 +26,7 @@ object BarracksSlots {
             stack.`is`(Items.LAPIS_LAZULI) ||
             stack.`is`(Items.DIAMOND) ||
             stack.`is`(ItemTags.LOGS) ||
-            (wheat && stack.`is`(Items.WHEAT))
+            (wheat && (stack.`is`(Items.WHEAT) || stack.`is`(Items.BOOK)))
 
 }
 

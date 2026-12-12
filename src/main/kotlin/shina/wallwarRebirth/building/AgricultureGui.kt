@@ -11,7 +11,7 @@ import net.minecraft.world.inventory.MenuType
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import shina.wallwarRebirth.gui.ItemStackBuilder
-import shina.wallwarRebirth.shop.match.TeamWarehouses
+import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.util.hideTooltip
 
 internal class AgricultureGui(
@@ -34,8 +34,6 @@ internal class AgricultureGui(
             for ((offset, slot) in AgricultureWork.brewOutputs.withIndex()) {
                 setSlotRedirect(36 + offset, FilterSlot(site.storage, slot) { false })
             }
-        } else {
-            setSlotRedirect(22, FilterSlot(site.storage, GranaryWork.OUTPUT) { false })
         }
         paint()
     }
@@ -78,19 +76,49 @@ internal class AgricultureGui(
             }
             show(31, progress.build())
         } else {
-            val wheat = TeamWarehouses.count(site.team, Items.WHEAT)
-            val tier = GranaryWork.tier(wheat)
-            info.appendLore(line("存粮 $wheat · ${tier.ordinal + 1} 档"))
-                .appendLore(line("${tier.radius.toInt()} 格内回复 ${tier.heal.toInt()} 点生命"))
-                .appendLore(line("每次治疗消耗 ${tier.cost} 小麦"))
-                .appendLore(line("面包生产剩余 ${remaining(tier.breadTicks - site.granaryBreadTicks)} 秒"))
-                .appendLore(line("消耗 3 小麦，满槽或缺粮时暂停"))
+            val level = site.level as? ServerLevel
+            val food = site.granaryFood
+            val tier = GranaryWork.tier(food)
+            val farms = level?.let { GranaryWork.farmLevelSum(it, site.team) } ?: 0
+            val perCycle = GranaryWork.foodPerCycle(farms, tier)
+            val rateText = if (tier.rate == tier.rate.toInt().toDouble()) tier.rate.toInt().toString() else tier.rate.toString()
+            info.appendLore(line("食物储量 $food/${MatchRules.GRANARY_MAX_FOOD} · ${tier.ordinal + 1} 档", ChatFormatting.GOLD))
+                .appendLore(line("我方农田总等级 $farms（上限 ${MatchRules.GRANARY_FARM_LEVEL_CAP}）"))
+                .appendLore(line("每 10 秒产 $perCycle 份食物（倍率 ×$rateText）"))
+                .appendLore(
+                    line(
+                        if (food >= MatchRules.GRANARY_MAX_FOOD) "食物储量已满"
+                        else "下次产粮剩余 ${remaining(MatchRules.GRANARY_FOOD_PRODUCE_TICKS - site.granaryFoodTicks)} 秒",
+                    ),
+                )
+                .appendLore(line("半径 ${tier.radius.toInt()} 格每 3 秒回 ${tier.heal.toInt()} 血（耗 ${tier.cost} 食物）"))
+            setSlot(22, granaryBreadButton(level))
         }
         show(4, info.build())
         val remove = ItemStackBuilder.of(Items.TNT).setName(line("拆除建筑", ChatFormatting.RED)).build()
         setSlot(8, GuiElement(remove) { _, click, _, _ ->
             if (click.isLeft && !click.shift && site.demolish(viewer)) close()
         })
+    }
+
+    private fun granaryBreadButton(level: ServerLevel?): GuiElement {
+        val available = site.granaryFood / MatchRules.GRANARY_BREAD_FOOD_COST
+        val baseIcon = level?.let { GranaryWork.breadPreview(it) } ?: ItemStack(Items.BREAD)
+        val icon = ItemStackBuilder.of(baseIcon)
+            .setName(line("取出全麦面包", if (available > 0) ChatFormatting.GOLD else ChatFormatting.GRAY))
+            .appendLore(line("消耗 ${MatchRules.GRANARY_BREAD_FOOD_COST} 份食物换取 1 个全麦面包"))
+            .appendLore(line("当前可取出：$available 个", if (available > 0) ChatFormatting.GREEN else ChatFormatting.RED))
+            .appendLore(line("左键取 1 个，Shift + 左键最多取 5 个", ChatFormatting.YELLOW))
+            .build()
+        return GuiElement(icon) { _, click, _, _ ->
+            val world = site.level as? ServerLevel ?: return@GuiElement
+            if (!click.isLeft || !site.isAlly(viewer) || viewer.level() !== world ||
+                site.health <= 0 || world.getBlockEntity(site.blockPos) !== site
+            ) return@GuiElement
+            val (ok, message) = GranaryWork.takeBread(site, world, viewer, if (click.shift) 5 else 1)
+            viewer.displayClientMessage(line(message, if (ok) ChatFormatting.GREEN else ChatFormatting.RED), true)
+            paint()
+        }
     }
 
     private fun recipeButton(recipe: BrewRecipe): GuiElement {

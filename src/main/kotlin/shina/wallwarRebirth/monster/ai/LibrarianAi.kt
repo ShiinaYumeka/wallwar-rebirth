@@ -86,12 +86,13 @@ object LibrarianAi {
         }
         val unfullTable = EnchantingTableWork.unfullTeamTable(level, team)
 
+        val supplyShelves = library?.librarySupplyShelves == true
         if (mob.librarianShelvesCarried > 0) {
-            tickCarryShelves(mob, level, library, unfullTable)
+            tickCarryShelves(mob, level, library, if (library == null || supplyShelves) unfullTable else null)
             return
         }
 
-        if (library != null && unfullTable != null && mob.librarianBatchBooks == 0 && LibraryWork.availableShelves(library) > 0) {
+        if (library != null && supplyShelves && unfullTable != null && mob.librarianBatchBooks == 0 && LibraryWork.availableShelves(library) > 0) {
             tickPickupShelves(mob, level, library, unfullTable)
             return
         }
@@ -215,10 +216,15 @@ object LibrarianAi {
         }
         mob.resetLibrarianBatch()
         mob.librarianNotes -= books * MatchRules.LIBRARY_BOOK_NOTES
-        library.libraryBooks += books
+        val wantShelves = library.librarySupplyShelves && EnchantingTableWork.unfullTeamTable(level, library.team) != null
+        if (wantShelves) {
+            library.libraryBooks += books
+            library.setChanged()
+        } else {
+            LibraryWork.deliverBooks(library, books)
+        }
         mob.swing(InteractionHand.MAIN_HAND)
         level.playSound(null, library.blockPos, SoundEvents.VILLAGER_WORK_LIBRARIAN, SoundSource.BLOCKS, 0.85f, 1.0f)
-        library.setChanged()
         if (mob.librarianNotes < MatchRules.LIBRARY_BOOK_NOTES) {
             mob.librarianWritingPhase = false
             mob.librarianVisited.clear()

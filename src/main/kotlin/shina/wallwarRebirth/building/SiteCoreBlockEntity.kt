@@ -89,10 +89,12 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var crystalFurnaceTicks: Int = 0
     var crystalFurnaceIron: Int = 0
     var crystalFurnaceCopper: Int = 0
-    var granaryBreadTicks: Int = 0
+    var granaryFood: Int = 0
+    var granaryFoodTicks: Int = 0
     internal val brewing = BrewingState()
     var libraryBooks: Int = 0
     var libraryShelves: Int = 0
+    var librarySupplyShelves: Boolean = false
     var enchantBookshelves: Int = 0
     var enchantAutoOn: Boolean = true
     var enchantScanAge: Int = 0
@@ -227,10 +229,12 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         barracksEggs.clearContent()
         mineralAges.clear()
         CrystalFurnaceWork.reset(this)
-        granaryBreadTicks = 0
+        granaryFood = 0
+        granaryFoodTicks = 0
         brewing.clear()
         libraryBooks = 0
         libraryShelves = 0
+        librarySupplyShelves = false
         enchantBookshelves = 0
         enchantAutoOn = true
         enchantScanAge = 0

@@ -75,12 +75,9 @@ internal object AgricultureWork {
     }
 
     fun destroy(site: SiteCoreBlockEntity, level: ServerLevel) {
-        when (site.buildingId) {
-            Buildings.GRANARY.id -> drop(site, level, site.storage.removeItemNoUpdate(GranaryWork.OUTPUT))
-            Buildings.BREWING_SHED.id -> {
-                cancelBrewing(site, level)
-                drop(site, level, site.storage.removeItemNoUpdate(BREW_INPUT))
-            }
+        if (site.buildingId == Buildings.BREWING_SHED.id) {
+            cancelBrewing(site, level)
+            drop(site, level, site.storage.removeItemNoUpdate(BREW_INPUT))
         }
     }
 
