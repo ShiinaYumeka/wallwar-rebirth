@@ -86,6 +86,34 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     fun carriedOre(): Int = mining.carriedOre()
 
+    fun assignedMinerAnchor(): BlockPos? = mining.assignedAnchor()
+
+    fun assignMinerAnchor(pos: BlockPos?, requester: UUID? = null) {
+        mining.assignAnchor(pos)
+        if (pos != null) {
+            acceptCall(pos, requester)
+        } else {
+            finishCall()
+        }
+    }
+
+    fun requestMinerDeliverNow(): Boolean = mining.requestDeliverNow()
+
+    fun minerStatusSummary(level: ServerLevel): String {
+        if (minerRetreat?.active == true) return "撤离避险中"
+        if (following()) return "跟随玩家中"
+        val dest = summonPos
+        if (dest != null) {
+            val site = level.getBlockEntity(dest) as? SiteCoreBlockEntity
+            return when (site?.buildingId) {
+                Buildings.BASE.id -> "赶往己方基地中"
+                Buildings.RELAY.id -> "赶往传输装置中"
+                else -> "赶往目标点中"
+            }
+        }
+        return mining.statusText(level)
+    }
+
     fun called(): Boolean = summonPos != null
 
     fun callDestination(): BlockPos? = summonPos
@@ -138,9 +166,14 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     fun rebindBuilding(from: BlockPos, site: SiteCoreBlockEntity) {
         if (homePos == from) homePos = site.blockPos.immutable()
         if (site.team != unit.summonedTeam) return
-        if (stats.miner && site.buildingId == Buildings.RELAY.id && summonPos == from) {
-            summonPos = site.blockPos.immutable()
-            mining.redirect()
+        if (stats.miner && (site.buildingId == Buildings.RELAY.id || site.buildingId == Buildings.BASE.id)) {
+            if (summonPos == from) {
+                summonPos = site.blockPos.immutable()
+                mining.redirect()
+            }
+            if (mining.assignedAnchor() == from) {
+                mining.assignAnchor(site.blockPos)
+            }
         }
         val villager = mob as? SummonedVillager
         if (villager != null) {

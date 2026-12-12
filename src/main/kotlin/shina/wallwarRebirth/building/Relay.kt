@@ -44,7 +44,7 @@ object Relay {
         val pool = away.ifEmpty { miners }
         if (all) {
             for (unit in pool) {
-                unit.mind.acceptCall(site.blockPos, requester)
+                unit.mind.assignMinerAnchor(site.blockPos, requester)
             }
             return true to "已召集 ${pool.size} 只矿工僵尸前往此传输装置"
         }
@@ -53,7 +53,7 @@ object Relay {
                 .thenBy { it.living().health }
                 .thenBy { it.living().id },
         ) ?: return false to "没有可召集的空闲矿工僵尸"
-        chosen.mind.acceptCall(site.blockPos, requester)
+        chosen.mind.assignMinerAnchor(site.blockPos, requester)
         val dist = origin.distanceTo(chosen.living().position()).toInt()
         return true to "已召集 1 只矿工僵尸前往此传输装置（距此约 $dist 格）"
     }

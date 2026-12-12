@@ -105,6 +105,48 @@ object SurfaceOres {
         return pile
     }
 
+    fun countOresNear(level: ServerLevel, center: BlockPos, radius: Int): Int {
+        val tutorialBounds = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+            shina.wallwarRebirth.tutorial.TutorialManager.slotBoundsFor(Vec3.atCenterOf(center))
+        } else {
+            null
+        }
+        val boundMinX: Int
+        val boundMaxX: Int
+        val boundMinZ: Int
+        val boundMaxZ: Int
+        if (tutorialBounds != null) {
+            boundMinX = tutorialBounds.minX + 1
+            boundMaxX = tutorialBounds.maxX - 1
+            boundMinZ = tutorialBounds.minZ + 1
+            boundMaxZ = tutorialBounds.maxZ - 1
+        } else {
+            val size = Match.mapSize
+            boundMinX = -size / 2 + 1
+            boundMaxX = -size / 2 + size - 2
+            boundMinZ = boundMinX
+            boundMaxZ = boundMaxX
+        }
+        val minX = maxOf(boundMinX, center.x - radius)
+        val maxX = minOf(boundMaxX, center.x + radius)
+        val minZ = maxOf(boundMinZ, center.z - radius)
+        val maxZ = minOf(boundMaxZ, center.z + radius)
+        val radiusSq = radius * radius
+        var count = 0
+        for (x in minX..maxX) {
+            val dx = x - center.x
+            for (z in minZ..maxZ) {
+                val dz = z - center.z
+                if (dx * dx + dz * dz > radiusSq) continue
+                val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
+                for (y in top - 2..top + 1) {
+                    if (isMineableOre(level, BlockPos(x, y, z))) count++
+                }
+            }
+        }
+        return count
+    }
+
     fun isOre(block: Block): Boolean = handles(block)
 
     private fun handles(block: Block): Boolean = when (block) {

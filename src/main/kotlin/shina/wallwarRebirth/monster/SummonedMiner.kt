@@ -3,15 +3,21 @@ package shina.wallwarRebirth.monster
 import eu.pb4.polymer.core.api.entity.PolymerEntity
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.ai.goal.FloatGoal
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal
 import net.minecraft.world.entity.monster.zombie.Zombie
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.Level
+import shina.wallwarRebirth.building.AgricultureWork
+import shina.wallwarRebirth.building.MinerCommandGui
+import shina.wallwarRebirth.item.CommandItem
 import shina.wallwarRebirth.match.Match
 import xyz.nucleoid.packettweaker.PacketContext
 
@@ -47,6 +53,18 @@ class SummonedMiner(type: EntityType<out SummonedMiner>, level: Level) : Zombie(
     override fun remove(reason: RemovalReason) {
         SummonedUnits.remove(this)
         super.remove(reason)
+    }
+
+    override fun mobInteract(player: Player, hand: InteractionHand): InteractionResult {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS
+        val world = level() as? ServerLevel ?: return InteractionResult.PASS
+        if (player !is ServerPlayer || player.isSpectator || !isAlive ||
+            summonedTeam.isEmpty() || player.team?.name != summonedTeam ||
+            !AgricultureWork.active(world, blockPosition())
+        ) return InteractionResult.PASS
+        if (CommandItem.isCommand(player.getItemInHand(hand))) return InteractionResult.PASS
+        MinerCommandGui(player, this).open()
+        return InteractionResult.SUCCESS_SERVER
     }
 
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean {
