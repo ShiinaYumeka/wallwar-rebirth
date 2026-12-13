@@ -12,6 +12,7 @@ import shina.wallwarRebirth.shop.match.TeamWarehouses
 import java.util.ArrayDeque
 import java.util.UUID
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.pow
 
 object LibraryWork {
@@ -127,7 +128,17 @@ object LibraryWork {
         return visited.filter { it.buildingId != Buildings.LIBRARY.id }
     }
 
-    fun recordValue(site: SiteCoreBlockEntity): Int {
+    fun distanceMultiplier(from: BlockPos, to: BlockPos): Double {
+        val dist = hypot((to.x - from.x).toDouble(), (to.z - from.z).toDouble())
+        return when {
+            dist < 10.0 -> 0.5
+            dist < 16.0 -> 1.0
+            dist < 24.0 -> 1.5
+            else -> 2.0
+        }
+    }
+
+    fun recordValue(site: SiteCoreBlockEntity, from: BlockPos? = null): Int {
         val tier = costTier(site.buildingId)
         val levelMult = when {
             site.buildingLevel >= 3 -> 2.0
@@ -138,7 +149,9 @@ object LibraryWork {
         if (!site.reinforce.isEmpty) modules++
         if (!site.reinforceTwo.isEmpty) modules++
         if (!site.diffuse.isEmpty) modules++
-        return (floor(tier * levelMult).toInt() + modules * 2).coerceAtLeast(1)
+        val base = (floor(tier * levelMult).toInt() + modules * 2).coerceAtLeast(1)
+        val distMult = if (from != null) distanceMultiplier(from, site.blockPos) else 1.0
+        return floor(base * distMult).toInt().coerceAtLeast(1)
     }
 
     fun writeTicks(notes: Int): Int {

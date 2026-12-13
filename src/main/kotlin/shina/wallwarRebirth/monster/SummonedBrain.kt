@@ -190,6 +190,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             if (site.buildingId == Buildings.LIBRARY.id && villager.librarianLibrary == from) {
                 villager.librarianLibrary = site.blockPos.immutable()
             }
+            if (villager.librarianLastRecordPos == from) {
+                villager.librarianLastRecordPos = site.blockPos.immutable()
+            }
+            villager.librarianCooldowns.remove(from)?.let { until ->
+                villager.librarianCooldowns[site.blockPos.immutable()] = until
+            }
         }
     }
 

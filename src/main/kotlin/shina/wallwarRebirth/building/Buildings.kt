@@ -447,7 +447,7 @@ object Buildings {
         icon = Items.LECTERN,
         summary = "召集村民成为图书管理员，写书入库或供给附魔台书架",
         details = listOf(
-            LevelNote(1, "每队限 1 座，不能升级\n批量写书，每本耗小麦 ×1、记录点 ×3\n默认产书直接入库；可在面板切换为供给附魔台书架"),
+            LevelNote(1, "每队限 1 座，不能升级\n批量写书，每本耗小麦 ×4、记录点 ×6\n巡逻按直线路程给倍率，单座建筑冷却 90 秒\n默认产书直接入库；可切换为每 2 本制 1 个书架供给附魔台"),
         ),
         footprint = Footprint.RECT_11_9,
         acceptsModules = false,

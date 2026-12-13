@@ -258,6 +258,7 @@ object LibrarianAi {
         if (mob.librarianNotes < MatchRules.LIBRARY_BOOK_NOTES) {
             mob.librarianWritingPhase = false
             mob.librarianVisited.clear()
+            mob.librarianLastRecordPos = null
             mob.librarianPatrolTarget = null
         }
     }
@@ -272,6 +273,7 @@ object LibrarianAi {
         if (mob.librarianNotes >= MatchRules.LIBRARY_MAX_NOTES) {
             if (library != null) {
                 mob.librarianWritingPhase = true
+                mob.librarianLastRecordPos = null
                 mob.librarianPatrolTarget = null
                 mob.librarianRecordTicks = 0
                 tickWrite(mob, level, library)
@@ -281,13 +283,17 @@ object LibrarianAi {
             }
             return
         }
+        val now = level.gameTime
         val connected = LibraryWork.connectedBuildings(level, anchor, mob.summonedTeam)
         val candidates = connected.filter {
-            it.blockPos !in mob.librarianVisited && !mob.workSiteDeferred(it.blockPos)
+            it.blockPos !in mob.librarianVisited &&
+                !mob.isRecordCoolingDown(it.blockPos, now) &&
+                !mob.workSiteDeferred(it.blockPos)
         }
         if (candidates.isEmpty()) {
             if (library != null && mob.librarianNotes >= MatchRules.LIBRARY_BOOK_NOTES) {
                 mob.librarianWritingPhase = true
+                mob.librarianLastRecordPos = null
                 mob.librarianPatrolTarget = null
                 mob.librarianRecordTicks = 0
                 tickWrite(mob, level, library)
@@ -295,10 +301,15 @@ object LibrarianAi {
             }
             if (mob.librarianVisited.isNotEmpty()) {
                 mob.librarianVisited.clear()
+                mob.librarianLastRecordPos = null
                 mob.librarianPatrolTarget = null
                 return
             }
-            mob.librarianState = if (library == null) "等待大图书馆" else "待命"
+            mob.librarianState = when {
+                library == null -> "等待大图书馆"
+                connected.any { mob.isRecordCoolingDown(it.blockPos, now) } -> "等待建筑记录冷却"
+                else -> "待命"
+            }
             stayNearAnchor(mob, level, anchor)
             return
         }
@@ -323,14 +334,18 @@ object LibrarianAi {
                 level.sendParticles(ParticleTypes.HAPPY_VILLAGER, mob.x, mob.y + 1.5, mob.z, 3, 0.3, 0.3, 0.3, 0.05)
             }
             if (mob.librarianRecordTicks >= MatchRules.LIBRARY_RECORD_TICKS) {
-                val gained = LibraryWork.recordValue(target)
+                val originPos = mob.librarianLastRecordPos ?: anchor.blockPos
+                val gained = LibraryWork.recordValue(target, originPos)
                 mob.librarianNotes = (mob.librarianNotes + gained).coerceAtMost(MatchRules.LIBRARY_MAX_NOTES)
                 mob.librarianVisited.add(target.blockPos.immutable())
+                mob.markRecordCooldown(target.blockPos, now)
+                mob.librarianLastRecordPos = target.blockPos.immutable()
                 mob.librarianPatrolTarget = null
                 mob.librarianRecordTicks = 0
                 level.playSound(null, mob.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 0.9f, 1.0f)
                 if (mob.librarianNotes >= MatchRules.LIBRARY_MAX_NOTES && library != null) {
                     mob.librarianWritingPhase = true
+                    mob.librarianLastRecordPos = null
                 }
             }
             return

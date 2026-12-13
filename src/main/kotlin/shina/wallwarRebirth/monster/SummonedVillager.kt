@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.monster
 
+import com.mojang.serialization.Codec
 import com.mojang.serialization.Dynamic
 import eu.pb4.polymer.core.api.entity.PolymerEntity
 import net.minecraft.core.BlockPos
@@ -50,12 +51,14 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     var librarianShelvesCarried: Int = 0
     var librarianState: String = "待命"
     internal var librarianLibrary: BlockPos? = null
+    internal var librarianLastRecordPos: BlockPos? = null
     internal var librarianWritingPhase: Boolean = false
     internal var librarianPatrolTarget: BlockPos? = null
     internal var librarianRecordTicks: Int = 0
     internal var librarianWriteTicks: Int = 0
     internal var librarianBatchBooks: Int = 0
     internal val librarianVisited: MutableSet<BlockPos> = HashSet()
+    internal val librarianCooldowns: MutableMap<BlockPos, Long> = HashMap()
 
     init {
         setPersistenceRequired()
@@ -141,9 +144,25 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         applyProfessionName(world, "唤灵·图书管理员")
         librarianState = "巡逻记录中"
         librarianVisited.clear()
+        librarianCooldowns.clear()
+        librarianLastRecordPos = null
         librarianPatrolTarget = null
         librarianRecordTicks = 0
         resetLibrarianBatch()
+    }
+
+    internal fun isRecordCoolingDown(pos: BlockPos, now: Long): Boolean {
+        val until = librarianCooldowns[pos] ?: return false
+        if (now >= until) {
+            librarianCooldowns.remove(pos)
+            return false
+        }
+        return true
+    }
+
+    internal fun markRecordCooldown(pos: BlockPos, now: Long) {
+        librarianCooldowns.entries.removeIf { now >= it.value }
+        librarianCooldowns[pos.immutable()] = now + MatchRules.LIBRARY_RECORD_COOLDOWN_TICKS
     }
 
     internal fun resetLibrarianBatch() {
@@ -274,10 +293,21 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         assignedFarm?.let { output.store("AssignedFarm", BlockPos.CODEC, it) }
         if (librarianNotes > 0) output.putInt("LibrarianNotes", librarianNotes)
         librarianLibrary?.let { output.store("LibrarianLibrary", BlockPos.CODEC, it) }
+        librarianLastRecordPos?.let { output.store("LibrarianLastRecord", BlockPos.CODEC, it) }
         if (librarianWritingPhase) output.putBoolean("LibrarianWriting", true)
         if (librarianBatchBooks > 0) output.putInt("LibrarianBatchBooks", librarianBatchBooks)
         if (librarianWriteTicks > 0) output.putInt("LibrarianWriteTicks", librarianWriteTicks)
         if (librarianVisited.isNotEmpty()) output.store("LibrarianVisited", BlockPos.CODEC.listOf(), librarianVisited.toList())
+        val now = level().gameTime
+        val activeCooldowns = librarianCooldowns.entries
+            .mapNotNull { (pos, until) ->
+                val remaining = (until - now).toInt()
+                if (remaining > 0) pos.asLong().toString() to remaining else null
+            }
+            .toMap()
+        if (activeCooldowns.isNotEmpty()) {
+            output.store("LibrarianCooldowns", Codec.unboundedMap(Codec.STRING, Codec.INT), activeCooldowns)
+        }
         if (librarianShelvesCarried > 0) output.putInt("LibrarianShelvesCarried", librarianShelvesCarried)
         mind.save(output)
     }
@@ -288,12 +318,21 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         assignedFarm = input.read("AssignedFarm", BlockPos.CODEC).orElse(null)
         librarianNotes = input.getIntOr("LibrarianNotes", 0).coerceIn(0, MatchRules.LIBRARY_MAX_NOTES)
         librarianLibrary = input.read("LibrarianLibrary", BlockPos.CODEC).orElse(null)
+        librarianLastRecordPos = input.read("LibrarianLastRecord", BlockPos.CODEC).orElse(null)
         librarianWritingPhase = input.getBooleanOr("LibrarianWriting", false)
         librarianBatchBooks = input.getIntOr("LibrarianBatchBooks", 0)
             .coerceIn(0, librarianNotes / MatchRules.LIBRARY_BOOK_NOTES)
         librarianWriteTicks = if (librarianBatchBooks > 0) input.getIntOr("LibrarianWriteTicks", 0) else 0
         librarianVisited.clear()
         librarianVisited.addAll(input.read("LibrarianVisited", BlockPos.CODEC.listOf()).orElse(emptyList()))
+        librarianCooldowns.clear()
+        val now = level().gameTime
+        val storedCooldowns = input.read("LibrarianCooldowns", Codec.unboundedMap(Codec.STRING, Codec.INT)).orElse(emptyMap())
+        for ((key, remaining) in storedCooldowns) {
+            if (remaining <= 0) continue
+            val packed = key.toLongOrNull() ?: continue
+            librarianCooldowns[BlockPos.of(packed)] = now + remaining
+        }
         val legacyShelves = if (input.getBooleanOr("LibrarianCarryingShelf", false)) 1 else 0
         librarianShelvesCarried = input.getIntOr("LibrarianShelvesCarried", legacyShelves)
             .coerceIn(0, MatchRules.LIBRARIAN_SHELF_CAPACITY)

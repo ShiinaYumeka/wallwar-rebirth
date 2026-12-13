@@ -140,7 +140,7 @@ class LibraryGui(
         val builder = ItemStackBuilder.of(if (shelves) Items.BOOKSHELF else Items.BOOK)
             .setName(line(if (shelves) "当前模式：供给附魔台书架" else "当前模式：产书入库（默认）", if (shelves) ChatFormatting.LIGHT_PURPLE else ChatFormatting.AQUA))
         if (shelves) {
-            builder.appendLore(line("写出的书每 3 本制成 1 个书架，由管理员运往附魔台"))
+            builder.appendLore(line("写出的书每 2 本制成 1 个书架，由管理员运往附魔台"))
             builder.appendLore(line("若无未满级附魔台，写出的书仍直接进入团队仓库"))
             builder.appendLore(line("左键切换为【产书入库】", ChatFormatting.YELLOW))
         } else {
@@ -169,7 +169,7 @@ class LibraryGui(
     private fun storageHintIcon(): ItemStack = ItemStackBuilder.of(Items.BOOK)
         .setName(line("藏书回收槽与小麦槽", ChatFormatting.YELLOW))
         .appendLore(line("下方可放入附魔台掉落的普通书或小麦"))
-        .appendLore(line("开启【供给附魔台书架】时，每 3 本书制成 1 个书架"))
+        .appendLore(line("开启【供给附魔台书架】时，每 2 本书制成 1 个书架"))
         .appendLore(line("写书优先消耗此处小麦，不足再扣团队仓库"))
         .build()
 
