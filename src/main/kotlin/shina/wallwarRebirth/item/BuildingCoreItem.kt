@@ -152,6 +152,12 @@ class BuildingCoreItem(
             player.reportBuilding(error ?: "这个位置不能放置")
             return InteractionResult.FAIL
         }
+        if (!BuildingPlacement.spawnAfterPlace(world, placed)) {
+            placed.destroy()
+            world.setBlock(feet, replaced, Block.UPDATE_CLIENTS or Block.UPDATE_SUPPRESS_DROPS)
+            player.reportBuilding("附近没有可供工人落脚的位置，请换个地点")
+            return InteractionResult.FAIL
+        }
         if (commandPost) CommandPosts.install(placed, player)
         if (Classes.hasProfession(player, Classes.LORD)) placed.applyLordFortification()
         if (towerState != null) CarpenterTowers.restore(placed, towerState)
@@ -164,7 +170,6 @@ class BuildingCoreItem(
         }
         context.itemInHand.shrink(1)
         if (carpenterUpgrade) MatchPersistence.save(world.server)
-        BuildingPlacement.spawnAfterPlace(world, placed)
         Ports.gameplayEvents.onBuildingPlaced(player, placed)
         player.sendSystemMessage(Component.literal("已放置${definition.displayName}"))
         return InteractionResult.SUCCESS

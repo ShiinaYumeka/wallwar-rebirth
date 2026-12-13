@@ -29,6 +29,9 @@ object Relay {
         all: Boolean = false,
     ): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
+        if (site.level !== level || site.isRemoved || site.health <= 0 || site.buildingId != Buildings.RELAY.id) {
+            return false to "目标传输装置已失效"
+        }
         val origin = Vec3.atCenterOf(site.blockPos)
         val miners = SummonedUnits.all().filter { unit ->
             val mob = unit.living()
@@ -40,14 +43,15 @@ object Relay {
                 !unit.mind.called()
         }
         if (miners.isEmpty()) return false to "没有可召集的空闲矿工僵尸"
-        val away = miners.filter { origin.distanceTo(it.living().position()) > ALREADY_HERE_RANGE }
-        val pool = away.ifEmpty { miners }
         if (all) {
-            for (unit in pool) {
+            var farthest = 0.0
+            for (unit in miners) {
+                farthest = maxOf(farthest, origin.distanceTo(unit.living().position()))
                 unit.mind.assignMinerAnchor(site.blockPos, requester)
             }
-            return true to "已召集 ${pool.size} 只矿工僵尸前往此传输装置"
+            return true to "已召集 ${miners.size} 只矿工僵尸前往此传输装置（最远约 ${farthest.toInt()} 格）"
         }
+        val pool = miners.filter { origin.distanceTo(it.living().position()) > ALREADY_HERE_RANGE }.ifEmpty { miners }
         val chosen = pool.minWithOrNull(
             compareBy<SummonedUnit> { bucket(origin.distanceTo(it.living().position())) }
                 .thenBy { it.living().health }
@@ -65,7 +69,8 @@ object Relay {
         requester: UUID? = null,
     ): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
-        if (site.isRemoved || site.health <= 0 || site.team != miner.summonedTeam ||
+        if (!miner.isAlive || miner.level() !== level) return false to "该矿工当前不可用"
+        if (site.level !== level || site.isRemoved || site.health <= 0 || site.team != miner.summonedTeam ||
             (site.buildingId != Buildings.BASE.id && site.buildingId != Buildings.RELAY.id)
         ) {
             return false to "目标建筑已失效"

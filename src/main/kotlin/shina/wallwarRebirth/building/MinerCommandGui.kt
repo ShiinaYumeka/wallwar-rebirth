@@ -128,9 +128,9 @@ class MinerCommandGui(
         if (prev == null || prev.cargo != key.cargo) {
             setSlot(DELIVER_SLOT, GuiElement(deliverIcon(key.cargo)) { _, click, _, _ ->
                 if (!click.isLeft || click.shift) return@GuiElement
-                if (miner.mind.following()) miner.mind.applyCommand(viewer, follow = false)
-                miner.mind.finishCall()
                 if (miner.mind.requestMinerDeliverNow()) {
+                    if (miner.mind.following()) miner.mind.applyCommand(viewer, follow = false)
+                    miner.mind.finishCall()
                     viewer.sendSystemMessage(Component.literal("已令该矿工立刻返程交矿（当前携带 ${miner.mind.carriedOre()} 块矿）"))
                     viewer.playNotifySound(SoundEvents.VILLAGER_YES, SoundSource.PLAYERS, 1f, 1f)
                     close()

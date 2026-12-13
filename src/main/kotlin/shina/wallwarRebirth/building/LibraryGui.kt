@@ -40,10 +40,7 @@ class LibraryGui(
 
     override fun onTick() {
         super.onTick()
-        val world = site.level
-        if (world == null || world.getBlockEntity(site.blockPos) !== site || site.health <= 0 ||
-            (site.team.isNotEmpty() && !site.isAlly(viewer))
-        ) {
+        if (!site.canManage(viewer)) {
             close()
             return
         }
@@ -53,12 +50,12 @@ class LibraryGui(
     private fun paintButtons() {
         setSlot(INFO_SLOT, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
         setSlot(DEMOLISH_SLOT, GuiElement(demolishIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
+            if (!click.isLeft || click.shift || !site.canManage(viewer)) return@GuiElement
             if (site.demolish(viewer)) close()
         })
         setSlot(STATUS_SLOT, GuiElement(statusIcon(), GuiElementInterface.EMPTY_CALLBACK))
         setSlot(MODE_SLOT, GuiElement(modeIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
+            if (!click.isLeft || click.shift || !site.canManage(viewer)) return@GuiElement
             site.librarySupplyShelves = !site.librarySupplyShelves
             if (!site.librarySupplyShelves && site.libraryBooks > 0) {
                 val flush = site.libraryBooks
@@ -71,7 +68,7 @@ class LibraryGui(
             paintButtons()
         })
         setSlot(CALL_SLOT, GuiElement(callIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
+            if (!click.isLeft || click.shift || !site.canManage(viewer)) return@GuiElement
             val world = site.level as? ServerLevel ?: return@GuiElement
             val (ok, message) = LibraryWork.call(site, world, viewer.uuid)
             viewer.sendSystemMessage(Component.literal(message))

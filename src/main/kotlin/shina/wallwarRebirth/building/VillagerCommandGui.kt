@@ -286,7 +286,7 @@ class VillagerCommandGui(
             when {
                 site.buildingId == Buildings.LIBRARY.id && site.team == team -> libraries.add(site)
                 site.buildingId == Buildings.FARMLAND.id && site.team == team -> farmlands.add(site)
-                site.buildingId == Buildings.MINERAL_REACTOR.id && site.team != team -> reactors.add(site)
+                site.buildingId == Buildings.MINERAL_REACTOR.id && MineralReactorCapture.canOccupy(site, viewer) -> reactors.add(site)
             }
         }
         farmlands.sortBy { origin.distanceToSqr(Vec3.atCenterOf(it.blockPos)) }

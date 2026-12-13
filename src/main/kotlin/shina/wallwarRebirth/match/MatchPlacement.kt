@@ -1,19 +1,32 @@
 package shina.wallwarRebirth.match
-import shina.wallwarRebirth.rules.MatchRules
 
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.Level
 import shina.wallwarRebirth.building.BuildingDefinition
 import shina.wallwarRebirth.building.BuildingFootprints
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.contract.WallwarTeams
+import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.tutorial.TutorialManager
 import kotlin.math.abs
 import kotlin.math.max
 
 object MatchPlacement {
+    /** 教学场地共享维度，工人落脚点和指派目标必须属于本队的场地。 */
+    internal fun insideTeamMap(level: Level, team: String, pos: BlockPos): Boolean {
+        if (TutorialManager.isTutorialWorld(level)) {
+            return TutorialManager.sessionByTeam(team)?.bounds?.contains(pos) == true
+        }
+        if (!Match.isArena(level)) return true
+        val min = -Match.mapSize / 2
+        val max = min + Match.mapSize
+        return pos.x in min until max && pos.z in min until max
+    }
+
     fun rejection(
         level: ServerLevel,
         origin: BlockPos,
@@ -24,7 +37,7 @@ object MatchPlacement {
         farmSpacing: Double = MatchRules.FARMLAND_PLACEMENT_SPACING,
     ): String? {
         if (!Match.isArena(level)) return null
-        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+        if (TutorialManager.isTutorialWorld(level)) {
             return tutorialRejection(level, origin, definition, facing, team)
         }
         if (Match.phase != Match.Phase.LOBBY && !Match.isFight()) return "现在不能放置"
@@ -97,7 +110,7 @@ object MatchPlacement {
         facing: Direction,
         team: String,
     ): String? {
-        val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionByTeam(team) ?: return "没有队伍"
+        val session = TutorialManager.sessionByTeam(team) ?: return "没有队伍"
         if (!session.isFighting()) return "现在不能放置"
         val cells = BuildingFootprints.cells(definition, origin, facing)
         val clearance = MatchRules.BUILDING_BORDER_CLEARANCE
@@ -118,8 +131,8 @@ object MatchPlacement {
 
     fun ownHalf(level: ServerLevel, pos: BlockPos, team: String): Boolean {
         if (!Match.isArena(level)) return true
-        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
-            val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionByTeam(team) ?: return false
+        if (TutorialManager.isTutorialWorld(level)) {
+            val session = TutorialManager.sessionByTeam(team) ?: return false
             val own = if (team == session.redTeam) session.redBasePos else session.blueBasePos
             val enemy = if (team == session.redTeam) session.blueBasePos else session.redBasePos
             return Match.horizontal(pos, own) < Match.horizontal(pos, enemy)

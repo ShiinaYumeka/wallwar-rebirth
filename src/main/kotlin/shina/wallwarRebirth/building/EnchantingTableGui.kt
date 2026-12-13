@@ -39,10 +39,7 @@ class EnchantingTableGui(
 
     override fun onTick() {
         super.onTick()
-        val world = site.level
-        if (world == null || world.getBlockEntity(site.blockPos) !== site || site.health <= 0 ||
-            (site.team.isNotEmpty() && !site.isAlly(viewer))
-        ) {
+        if (!site.canManage(viewer)) {
             close()
             return
         }
@@ -53,18 +50,18 @@ class EnchantingTableGui(
         setSlot(PROGRESS_SLOT, GuiElement(progressIcon(), GuiElementInterface.EMPTY_CALLBACK))
         setSlot(INFO_SLOT, GuiElement(infoIcon(), GuiElementInterface.EMPTY_CALLBACK))
         setSlot(DEMOLISH_SLOT, GuiElement(demolishIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
+            if (!click.isLeft || click.shift || !site.canManage(viewer)) return@GuiElement
             if (site.demolish(viewer)) close()
         })
         setSlot(AUTO_SLOT, GuiElement(autoSwitchIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
+            if (!click.isLeft || click.shift || !site.canManage(viewer)) return@GuiElement
             site.enchantAutoOn = !site.enchantAutoOn
             site.setChanged()
             viewer.playNotifySound(SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.7f, if (site.enchantAutoOn) 1.2f else 0.8f)
             paintButtons()
         })
         setSlot(PLAYER_ENCHANT_SLOT, GuiElement(playerEnchantIcon()) { _, click, _, _ ->
-            if (!click.isLeft || click.shift) return@GuiElement
+            if (!click.isLeft || click.shift || !site.canManage(viewer)) return@GuiElement
             val (ok, message) = EnchantingTableWork.enchantPlayer(site, viewer)
             viewer.sendSystemMessage(Component.literal(message).withStyle(if (ok) ChatFormatting.LIGHT_PURPLE else ChatFormatting.RED))
             if (!ok) viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)

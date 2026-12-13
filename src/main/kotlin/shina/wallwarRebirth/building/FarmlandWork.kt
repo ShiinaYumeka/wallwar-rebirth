@@ -87,6 +87,7 @@ object FarmlandWork {
 
     fun call(site: SiteCoreBlockEntity, level: ServerLevel, requester: UUID? = null): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
+        if (!liveFarmland(site, level, site.team)) return false to "目标农田已失效"
         val origin = Vec3.atCenterOf(site.blockPos)
         val villagers = SummonedUnits.all().asSequence()
             .mapNotNull { it as? SummonedVillager }
@@ -118,6 +119,7 @@ object FarmlandWork {
         requester: UUID? = null,
     ): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
+        if (!villager.isAlive || villager.level() !== level) return false to "该村民当前不可用"
         if (!liveFarmland(site, level, villager.summonedTeam)) return false to "目标农田已失效"
         if (villager.isLibrarian()) return false to "图书管理员无法改派农田"
         MineralReactorCapture.cancelFor(villager)
@@ -359,8 +361,9 @@ object FarmlandWork {
         for (slot in 0 until inventory.containerSize) {
             val stack = inventory.getItem(slot)
             if (stack.isEmpty || !stack.`is`(Items.WHEAT)) continue
-            TeamWarehouses.acceptAll(site.team, stack)
-            inventory.setItem(slot, ItemStack.EMPTY)
+            val remaining = TeamWarehouses.deposit(site.team, stack)
+            inventory.setItem(slot, remaining)
+            if (!remaining.isEmpty) return false
         }
         return true
     }

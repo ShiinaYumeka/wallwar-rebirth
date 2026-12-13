@@ -48,6 +48,7 @@ object LibraryWork {
 
     fun call(site: SiteCoreBlockEntity, level: ServerLevel, requester: UUID? = null): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
+        if (!liveLibrary(site, level, site.team)) return false to "目标大图书馆已失效"
         if (existingLibrarian(level, site.team) != null) {
             return false to "本队已有存活的图书管理员，正等待其回来认领"
         }
@@ -90,11 +91,14 @@ object LibraryWork {
         requester: UUID? = null,
     ): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
+        if (!villager.isAlive || villager.level() !== level) return false to "该村民当前不可用"
         if (!liveLibrary(site, level, villager.summonedTeam)) return false to "目标大图书馆已失效"
         val existing = existingLibrarian(level, villager.summonedTeam)
         if (existing != null && existing !== villager) {
             return false to "本队已有其他存活的图书管理员"
         }
+        val incoming = incomingCandidate(level, site.team, site.blockPos)
+        if (incoming != null && incoming !== villager) return false to "已有其他村民正在赶往大图书馆"
         MineralReactorCapture.cancelFor(villager)
         villager.workCrop = null
         villager.mind.acceptCall(site.blockPos, requester)
@@ -217,31 +221,12 @@ object LibraryWork {
         site.storage.setChanged()
     }
 
-    fun countWheat(site: SiteCoreBlockEntity): Int {
-        var local = 0
-        for (slot in 0 until site.storage.containerSize) {
-            val stack = site.storage.getItem(slot)
-            if (!stack.isEmpty && stack.`is`(Items.WHEAT)) local += stack.count
-        }
-        return local + TeamWarehouses.count(site.team, Items.WHEAT)
-    }
+    fun countWheat(site: SiteCoreBlockEntity): Int =
+        site.storage.countItem(Items.WHEAT) + TeamWarehouses.count(site.team, Items.WHEAT)
 
     fun takeWheat(site: SiteCoreBlockEntity, amount: Int): Boolean {
-        if (countWheat(site) < amount) return false
-        var left = amount
-        for (slot in 0 until site.storage.containerSize) {
-            if (left <= 0) break
-            val stack = site.storage.getItem(slot)
-            if (stack.isEmpty || !stack.`is`(Items.WHEAT)) continue
-            val remove = minOf(left, stack.count)
-            stack.shrink(remove)
-            left -= remove
-            if (stack.isEmpty) site.storage.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY)
-        }
-        if (left > 0 && !TeamWarehouses.tryDeduct(site.team, listOf(Items.WHEAT to left))) {
-            return false
-        }
-        site.storage.setChanged()
+        val cost = ItemAmount(Items.WHEAT, amount, "小麦")
+        if (!InventoryCosts.tryTake(site.storage, TeamWarehouses.of(site.team), cost)) return false
         site.setChanged()
         return true
     }

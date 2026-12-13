@@ -268,6 +268,12 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
 
     fun isAlly(player: Player): Boolean = team.isNotEmpty() && (player.team?.name ?: "") == team
 
+    internal fun canManage(player: ServerPlayer): Boolean {
+        val world = player.level()
+        return level === world && player.isAlive && !player.isSpectator && isAlly(player) &&
+            !isRemoved && health > 0 && world.getBlockEntity(blockPos) === this
+    }
+
     fun maxHealth(definition: BuildingDefinition): Int {
         val lordBonus = if (lordFortified) MatchRules.LORD_TOWER_HEALTH_BONUS else 0
         val moduleBonus = when {
@@ -308,8 +314,6 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     fun damage(amount: Int, struck: BlockPos = blockPos, attackerName: String? = null, attacker: LivingEntity? = null) {
         storedDamage(amount, struck, attackerName, attacker)
     }
-
-
 
     fun installBase(teamName: String, facing: Direction, raised: Boolean = false) {
         val world = level as? ServerLevel
@@ -395,19 +399,9 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         storedDamageFromMonster(attacker, attackerTeam, amount, struck, attackerName)
     }
 
-
-
-
-
-
-
-
-
     fun destroy() {
         storedDestroy()
     }
-
-
 
     override fun setLevel(level: Level) {
         if (this.level !== level) SiteCores.remove(this)
@@ -550,7 +544,6 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     fun moduleStack(slot: ModuleSlot): ItemStack = storedModuleStack(slot)
 
     fun holdOrigin(): BlockPos = holdAnchor ?: blockPos
-
 
     companion object {
         private const val CLEAR_MOVED = Block.UPDATE_CLIENTS or Block.UPDATE_SUPPRESS_DROPS

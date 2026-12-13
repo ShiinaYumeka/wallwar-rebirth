@@ -8,11 +8,11 @@ import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.block.CropBlock
 import net.minecraft.world.level.block.FarmBlock
 import net.minecraft.world.phys.AABB
+import shina.wallwarRebirth.match.MatchPlacement
 import shina.wallwarRebirth.monster.MonsterDefinition
 import shina.wallwarRebirth.monster.Monsters
 import shina.wallwarRebirth.monster.Summoning
 import shina.wallwarRebirth.monster.SummonedVillager
-import shina.wallwarRebirth.match.MatchPlacement
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -34,7 +34,7 @@ object BuildingPlacement {
             ?: BuildingStyles.rejection(level, origin, definition, rank, facing, except = except)
     }
 
-    fun spawnAfterPlace(level: ServerLevel, site: SiteCoreBlockEntity) {
+    fun spawnAfterPlace(level: ServerLevel, site: SiteCoreBlockEntity): Boolean =
         when (site.buildingId) {
             Buildings.RELAY.id -> spawn(level, site, Monsters.MINER)
             Buildings.FARMLAND.id -> spawn(level, site, Monsters.VILLAGER) { mob ->
@@ -43,18 +43,18 @@ object BuildingPlacement {
                     mob.assignedFarm = site.blockPos.immutable()
                 }
             }
+            else -> true
         }
-    }
 
     private fun spawn(
         level: ServerLevel,
         site: SiteCoreBlockEntity,
         definition: MonsterDefinition,
         prepare: (Mob) -> Unit = {},
-    ) {
-        val feet = findStandable(level, site) ?: return
+    ): Boolean {
+        val feet = findStandable(level, site) ?: findStandable(level, site, radius = SEARCH * 2) ?: return false
         val yaw = site.facingDirection().toYRot()
-        Summoning.place(
+        return Summoning.place(
             level,
             definition,
             site.team,
@@ -63,7 +63,7 @@ object BuildingPlacement {
             feet.z + 0.5,
             yaw,
             prepare = prepare,
-        )
+        ) != null
     }
 
     fun settle(level: ServerLevel, site: SiteCoreBlockEntity, lift: Int) {
@@ -89,12 +89,17 @@ object BuildingPlacement {
         return site.partPositions.any { box.intersects(AABB(it)) }
     }
 
-    private fun findStandable(level: ServerLevel, site: SiteCoreBlockEntity, excluded: Set<BlockPos> = emptySet()): BlockPos? {
+    private fun findStandable(
+        level: ServerLevel,
+        site: SiteCoreBlockEntity,
+        excluded: Set<BlockPos> = emptySet(),
+        radius: Int = SEARCH,
+    ): BlockPos? {
         val origin = site.blockPos
         val spots = ArrayList<BlockPos>()
         for (dy in intArrayOf(0, -1, 1)) {
-            for (dx in -SEARCH..SEARCH) {
-                for (dz in -SEARCH..SEARCH) {
+            for (dx in -radius..radius) {
+                for (dz in -radius..radius) {
                     if (dx == 0 && dy == 0 && dz == 0) continue
                     spots.add(origin.offset(dx, dy, dz))
                 }
@@ -111,6 +116,7 @@ object BuildingPlacement {
     }
 
     private fun usable(level: ServerLevel, site: SiteCoreBlockEntity, pos: BlockPos): Boolean {
+        if (!level.worldBorder.isWithinBounds(pos) || !MatchPlacement.insideTeamMap(level, site.team, pos)) return false
         if (insideBuilding(site, pos)) return false
         if (!Summoning.canOccupy(level, pos, null) || !Summoning.canOccupy(level, pos.above(), null)) return false
         val state = level.getBlockState(pos)

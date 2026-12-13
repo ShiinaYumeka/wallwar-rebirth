@@ -8,12 +8,14 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
-import net.minecraft.world.entity.Entity
+import net.minecraft.resources.ResourceKey
+import net.minecraft.world.level.Level
 import net.minecraft.world.level.pathfinder.Path
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.match.MatchPlacement
 import shina.wallwarRebirth.monster.MonsterRules
 import shina.wallwarRebirth.monster.SummonedEscape
 import shina.wallwarRebirth.monster.SummonedUnits
@@ -22,6 +24,7 @@ import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.tutorial.TutorialManager
 import shina.wallwarRebirth.util.playNotifySound
 import shina.wallwarRebirth.util.showTitle
 import java.util.UUID
@@ -33,6 +36,7 @@ object MineralReactorCapture {
     private const val DROP_REPATH_DISTANCE = 1.5
 
     private data class Job(
+        val dimension: ResourceKey<Level>,
         val pos: BlockPos,
         val villagerId: UUID,
         val playerId: UUID,
@@ -56,7 +60,9 @@ object MineralReactorCapture {
 
     fun canOccupy(site: SiteCoreBlockEntity, player: ServerPlayer): Boolean {
         val team = player.team?.name ?: ""
-        return !(team.isEmpty() || team == site.team)
+        val world = site.level as? ServerLevel ?: return false
+        return team.isNotEmpty() && team != site.team && player.level() === world &&
+            MatchPlacement.insideTeamMap(world, team, site.blockPos) && AgricultureWork.active(world, site.blockPos)
     }
 
     fun isBusy(villager: SummonedVillager): Boolean = villager.uuid in jobs
@@ -76,30 +82,49 @@ object MineralReactorCapture {
         player?.sendSystemMessage(Component.literal("已取消矿物反应堆占领指派"))
     }
 
-    fun tryAssign(site: SiteCoreBlockEntity, player: ServerPlayer, villager: SummonedVillager): Pair<Boolean, String> {
-        val team = player.team?.name ?: ""
-        if (team.isEmpty()) return false to "先加入队伍"
+    fun tryAssign(site: SiteCoreBlockEntity, player: ServerPlayer, villager: SummonedVillager): Pair<Boolean, String> =
+        start(site, player, villager)
+
+    fun tryStart(site: SiteCoreBlockEntity, player: ServerPlayer): String = start(site, player, null).second
+
+    private fun start(
+        site: SiteCoreBlockEntity,
+        player: ServerPlayer,
+        selected: SummonedVillager?,
+    ): Pair<Boolean, String> {
+        val team = player.team?.name ?: return false to "先加入队伍"
         if (site.buildingId != Buildings.MINERAL_REACTOR.id) return false to "不是矿物反应堆"
-        if (site.health <= 0 || site.isRemoved) return false to "这座反应堆已经不在了"
-        if (team == site.team) return false to "已经是本队的反应堆"
         val world = site.level as? ServerLevel ?: return false to "这个位置不能占领"
-        if (!Match.isFighting(world) || !Match.isArena(world)) return false to "只有战斗阶段可以占领"
+        if (site.health <= 0 || site.isRemoved || world.getBlockEntity(site.blockPos) !== site) {
+            return false to "这座反应堆已经不在了"
+        }
+        if (team == site.team) return false to "已经是本队的反应堆"
+        if (!Match.isFighting(world)) return false to "只有战斗阶段可以占领"
+        if (!player.isAlive || player.isSpectator || !canOccupy(site, player)) return false to "这个位置不能占领"
+        val occupied = jobs.values.any {
+            it.pos == site.blockPos && it.team == team && it.villagerId != selected?.uuid && stillValid(world, site, it)
+        }
+        if (occupied) return false to "已经有其他无职业村民正在前往占领该反应堆"
+        val villager = selected ?: nearestUnemployed(world, site, team)
+        if (villager == null) {
+            player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
+            return false to "没有无职业村民"
+        }
         if (!villager.isAlive || villager.isRemoved || villager.level() !== world || villager.summonedTeam != team) {
             return false to "该村民当前不可用"
         }
         if (!villager.unemployed()) return false to "仅无职业唤灵·村民可以占领矿物反应堆"
         if (!insideMap(villager)) return false to "该村民不在地图范围内"
-        if (jobs.values.any { it.pos == site.blockPos && it.team == team && it.villagerId != villager.uuid && stillValid(world, site, it) }) {
-            return false to "已经有其他无职业村民正在前往占领该反应堆"
-        }
-        jobs.remove(villager.uuid)
         villager.mind.finishCall()
         villager.assignedFarm = null
         villager.workCrop = null
         if (villager.mind.following()) villager.mind.applyCommand(player, follow = false)
         villager.longTravel.reset()
         val treasureCapture = Classes.hasProfession(player, Classes.TREASURE)
-        val job = Job(site.blockPos.immutable(), villager.uuid, player.uuid, team, treasureCapture, villager.position(), villager.tickCount)
+        val job = Job(
+            world.dimension(), site.blockPos.immutable(), villager.uuid, player.uuid, team,
+            treasureCapture, villager.position(), villager.tickCount,
+        )
         jobs[villager.uuid] = job
         if (arrived(villager, job.pos)) {
             capture(world, site, job, villager)
@@ -111,33 +136,8 @@ object MineralReactorCapture {
         return true to "已指派该村民前往占领矿物反应堆（距此约 $dist 格）"
     }
 
-    fun tryStart(site: SiteCoreBlockEntity, player: ServerPlayer): String {
-        val team = player.team?.name ?: ""
-        if (team.isEmpty()) return "先加入队伍"
-        if (site.buildingId != Buildings.MINERAL_REACTOR.id) return "不是矿物反应堆"
-        if (site.health <= 0) return "这座反应堆已经不在了"
-        if (team == site.team) return "已经是本队的反应堆"
-        val world = site.level as? ServerLevel ?: return "这个位置不能占领"
-        if (!Match.isFighting(world)) return "只有战斗阶段可以占领"
-        if (!Match.isArena(world)) return "这个位置不能占领"
-        if (jobs.values.any { it.pos == site.blockPos && it.team == team && stillValid(world, site, it) }) {
-            return "已经有无职业村民正在前往占领"
-        }
-        val villager = nearestUnemployed(world, site, team)
-        if (villager == null) {
-            player.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
-            return "没有无职业村民"
-        }
-        val treasureCapture = Classes.hasProfession(player, Classes.TREASURE)
-        val job = Job(site.blockPos.immutable(), villager.uuid, player.uuid, team, treasureCapture, villager.position(), villager.tickCount)
-        jobs[villager.uuid] = job
-        if (arrived(villager, job.pos)) {
-            capture(world, site, job, villager)
-            return "已占领矿物反应堆"
-        }
-        villager.navigation.stop()
-        Ports.gameplayEvents.onReactorCaptureStart(site, villager)
-        return "无职业村民正在前往占领"
+    internal fun clear(level: ServerLevel) {
+        jobs.values.removeIf { it.dimension == level.dimension() }
     }
 
     fun redirect(mob: SummonedVillager, level: ServerLevel): Boolean {
@@ -205,7 +205,7 @@ object MineralReactorCapture {
     }
 
     fun tickSite(site: SiteCoreBlockEntity, level: ServerLevel) {
-        val here = jobs.values.filter { it.pos == site.blockPos }
+        val here = jobs.values.filter { it.dimension == level.dimension() && it.pos == site.blockPos }
         for (job in here) {
             val villager = level.getEntity(job.villagerId) as? SummonedVillager
             if (villager == null || !stillValid(level, site, job, villager)) {
@@ -276,10 +276,10 @@ object MineralReactorCapture {
 
     private fun announceCapture(level: ServerLevel, pos: BlockPos, team: String) {
         val color = level.server.scoreboard.getPlayerTeam(team)?.color ?: ChatFormatting.WHITE
-        val displayTeam = shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(team)
+        val displayTeam = TutorialManager.displayTeamName(team)
         val title = Component.literal("${displayTeam}已占领").withStyle(color)
-        val recipients = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
-            shina.wallwarRebirth.tutorial.TutorialManager.sessionAt(pos)?.onlinePlayers(level.server).orEmpty()
+        val recipients = if (TutorialManager.isTutorialWorld(level)) {
+            TutorialManager.sessionAt(pos)?.onlinePlayers(level.server).orEmpty()
         } else {
             level.players()
         }
@@ -290,8 +290,8 @@ object MineralReactorCapture {
     }
 
     private fun captureLocation(pos: BlockPos, viewerTeam: String?): String {
-        if (viewerTeam != null && shina.wallwarRebirth.tutorial.TutorialManager.isTutorialTeam(viewerTeam)) {
-            val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionAt(pos) ?: return ""
+        if (viewerTeam != null && TutorialManager.isTutorialTeam(viewerTeam)) {
+            val session = TutorialManager.sessionAt(pos) ?: return ""
             val origin = if (viewerTeam == session.blueTeam) session.blueBasePos else session.redBasePos
             val other = if (viewerTeam == session.blueTeam) session.redBasePos else session.blueBasePos
             val left = (other.z - origin.z).toLong() * (pos.x - origin.x) -
@@ -327,7 +327,8 @@ object MineralReactorCapture {
     }
 
     private fun stillValid(level: ServerLevel, site: SiteCoreBlockEntity, job: Job, mob: SummonedVillager? = null): Boolean {
-        if (!Match.isFighting(level) || !Match.isArena(level)) return false
+        if (job.dimension != level.dimension() || !AgricultureWork.active(level, site.blockPos)) return false
+        if (!MatchPlacement.insideTeamMap(level, job.team, site.blockPos)) return false
         if (site.isRemoved || site.health <= 0 || site.buildingId != Buildings.MINERAL_REACTOR.id) return false
         if (site.team == job.team) return false
         val villager = mob ?: level.getEntity(job.villagerId) as? SummonedVillager ?: return false
@@ -337,17 +338,8 @@ object MineralReactorCapture {
         return insideMap(villager)
     }
 
-    private fun insideMap(entity: Entity): Boolean {
-        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(entity.level())) {
-            return shina.wallwarRebirth.tutorial.TutorialManager.insideSlot(entity)
-        }
-        val size = Match.mapSize
-        val min = -size / 2
-        val max = min + size - 1
-        val x = entity.blockX
-        val z = entity.blockZ
-        return x in min..max && z in min..max
-    }
+    private fun insideMap(villager: SummonedVillager): Boolean =
+        MatchPlacement.insideTeamMap(villager.level(), villager.summonedTeam, villager.blockPosition())
 
     private fun jobOf(mob: SummonedVillager): Job? = jobs[mob.uuid]
 

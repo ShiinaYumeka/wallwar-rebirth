@@ -265,15 +265,12 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
     if (attackerName != null && buildingId == Buildings.BASE.id) warnBase(attackerName)
     setChanged()
     if (health == 0) {
-            if (buildingId == Buildings.BASE.id) {
-                val fallen = level as? ServerLevel
-                if (fallen != null) Ports.match.onBaseFallen(fallen, team)
-            }
-            ProfessionEffects.rewardWrecker(this, attacker as? Player)
-            ProfessionEffects.rewardConqueror(this, attacker as? Player)
-            Ports.gameplayEvents.onBuildingDestroyed(this)
-            destroy()
-        }
+        if (buildingId == Buildings.BASE.id && world != null) Ports.match.onBaseFallen(world, team)
+        ProfessionEffects.rewardWrecker(this, attacker as? Player)
+        ProfessionEffects.rewardConqueror(this, attacker as? Player)
+        Ports.gameplayEvents.onBuildingDestroyed(this)
+        destroy()
+    }
 }
 
 internal fun SiteCoreBlockEntity.storedDamageFromMonster(attacker: LivingEntity, attackerTeam: String, amount: Int, struck: BlockPos, attackerName: String) {
@@ -286,9 +283,10 @@ internal fun SiteCoreBlockEntity.storedDamageFromMonster(attacker: LivingEntity,
 }
 
 internal fun SiteCoreBlockEntity.storedDestroy() {
+    val world = level as? ServerLevel ?: return
+    if (isRemoved || world.getBlockEntity(blockPos) !== this) return
     HealthBars.discard(this)
     TowerCrossbows.discard(this)
-    val world = level as? ServerLevel ?: return
     BarracksWork.discardStock(this, world)
     FarmlandWork.dropStored(this, world)
     CrystalFurnaceWork.abortAndDrop(this, world)
@@ -309,6 +307,9 @@ internal fun SiteCoreBlockEntity.storedDestroy() {
 }
 
 internal fun SiteCoreBlockEntity.storedDemolish(player: ServerPlayer): Boolean {
+    val world = level as? ServerLevel ?: return false
+    if (player.level() !== world || !player.isAlive || player.isSpectator) return false
+    if (isRemoved || health <= 0 || world.getBlockEntity(blockPos) !== this) return false
     if (Ports.buildingRules.blocksDemolish(player, this)) {
         player.sendSystemMessage(Component.literal("教程引导期间暂不允许拆除己方建筑"))
         return false
@@ -327,7 +328,6 @@ internal fun SiteCoreBlockEntity.storedDemolish(player: ServerPlayer): Boolean {
         player.sendSystemMessage(Component.literal("只有同队可以拆除"))
         return false
     }
-    val world = level as? ServerLevel ?: return false
     dropModulesOnRemove = true
     val marks = ArrayList<BlockPos>()
     marks.add(blockPos)

@@ -197,59 +197,18 @@ object EnchantingTableWork {
         return true to "已消耗 $cost 个青金石，重新附魔主手装备"
     }
 
-    fun countSiteLapis(site: SiteCoreBlockEntity): Int {
-        var local = 0
-        for (slot in 0 until site.storage.containerSize) {
-            val stack = site.storage.getItem(slot)
-            if (!stack.isEmpty && stack.`is`(Items.LAPIS_LAZULI)) local += stack.count
-        }
-        return local + TeamWarehouses.count(site.team, Items.LAPIS_LAZULI)
-    }
+    fun countSiteLapis(site: SiteCoreBlockEntity): Int =
+        site.storage.countItem(Items.LAPIS_LAZULI) + TeamWarehouses.count(site.team, Items.LAPIS_LAZULI)
 
     private fun takeLapisForSite(site: SiteCoreBlockEntity, amount: Int): Boolean {
-        if (countSiteLapis(site) < amount) return false
-        var left = amount
-        for (slot in 0 until site.storage.containerSize) {
-            if (left <= 0) break
-            val stack = site.storage.getItem(slot)
-            if (stack.isEmpty || !stack.`is`(Items.LAPIS_LAZULI)) continue
-            val remove = minOf(left, stack.count)
-            stack.shrink(remove)
-            left -= remove
-            if (stack.isEmpty) site.storage.setItem(slot, ItemStack.EMPTY)
-        }
-        if (left > 0 && !TeamWarehouses.tryDeduct(site.team, listOf(Items.LAPIS_LAZULI to left))) {
-            return false
-        }
-        site.storage.setChanged()
+        val cost = ItemAmount(Items.LAPIS_LAZULI, amount, "青金石")
+        if (!InventoryCosts.tryTake(site.storage, TeamWarehouses.of(site.team), cost)) return false
         site.setChanged()
         return true
     }
 
-    private fun takeLapisForPlayer(player: ServerPlayer, team: String, amount: Int): Boolean {
-        var inInv = 0
-        val inv = player.inventory
-        for (slot in 0 until inv.containerSize) {
-            val stack = inv.getItem(slot)
-            if (!stack.isEmpty && stack.`is`(Items.LAPIS_LAZULI)) inInv += stack.count
-        }
-        if (inInv + TeamWarehouses.count(team, Items.LAPIS_LAZULI) < amount) return false
-        var left = amount
-        for (slot in 0 until inv.containerSize) {
-            if (left <= 0) break
-            val stack = inv.getItem(slot)
-            if (stack.isEmpty || !stack.`is`(Items.LAPIS_LAZULI)) continue
-            val remove = minOf(left, stack.count)
-            stack.shrink(remove)
-            left -= remove
-            if (stack.isEmpty) inv.setItem(slot, ItemStack.EMPTY)
-        }
-        inv.setChanged()
-        if (left > 0 && !TeamWarehouses.tryDeduct(team, listOf(Items.LAPIS_LAZULI to left))) {
-            return false
-        }
-        return true
-    }
+    private fun takeLapisForPlayer(player: ServerPlayer, team: String, amount: Int): Boolean =
+        InventoryCosts.tryTake(player.inventory, TeamWarehouses.of(team), ItemAmount(Items.LAPIS_LAZULI, amount, "青金石"))
 
     private fun summonTargets(unit: shina.wallwarRebirth.monster.SummonedUnit): List<Pair<ItemStack, PoolKind>> {
         val mob = unit.living()

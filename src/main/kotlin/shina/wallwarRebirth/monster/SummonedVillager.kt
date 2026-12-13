@@ -281,6 +281,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     override fun thunderHit(level: ServerLevel, lightning: net.minecraft.world.entity.LightningBolt) {}
 
     override fun remove(reason: RemovalReason) {
+        MineralReactorCapture.cancelFor(this)
         SummonedUnits.remove(this)
         super.remove(reason)
     }

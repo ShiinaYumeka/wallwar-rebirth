@@ -1,10 +1,10 @@
 package shina.wallwarRebirth.building
 
 import net.minecraft.server.level.ServerPlayer
-import shina.wallwarRebirth.match.Match
 import net.minecraft.world.Container
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
+import shina.wallwarRebirth.match.Match
 
 object InventoryCosts {
     private fun count(player: ServerPlayer, cost: ItemAmount): Int {
@@ -25,6 +25,16 @@ object InventoryCosts {
             if (cost.matches(stack)) total += stack.count
         }
         return total
+    }
+
+    /** 先确认两处库存足够，再按本地优先的顺序扣除，避免材料不足时只扣掉一部分。 */
+    internal fun tryTake(primary: Container, extra: Container?, cost: ItemAmount): Boolean {
+        val local = minOf(cost.count, count(primary, cost))
+        val remaining = cost.count - local
+        if (remaining > 0 && (extra === primary || count(extra, cost) < remaining)) return false
+        if (local > 0) take(primary, cost, local)
+        if (remaining > 0) take(extra, cost, remaining)
+        return true
     }
 
     fun hasAll(primary: Container, extra: Container?, costs: List<ItemAmount>): Boolean =

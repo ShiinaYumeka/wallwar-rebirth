@@ -103,6 +103,10 @@ internal object BuildingDeployment {
         jobs.remove(player.uuid)
     }
 
+    fun clear(level: ServerLevel) {
+        jobs.values.removeIf { it.level === level }
+    }
+
     fun clear() = jobs.clear()
 
     private fun progress(job: Job, remaining: Long) {

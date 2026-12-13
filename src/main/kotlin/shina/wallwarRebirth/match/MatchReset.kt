@@ -8,6 +8,7 @@ import net.minecraft.world.entity.Entity
 import org.slf4j.LoggerFactory
 import shina.wallwarRebirth.building.CannonCrew
 import shina.wallwarRebirth.building.BuildingDeployment
+import shina.wallwarRebirth.building.MineralReactorCapture
 import shina.wallwarRebirth.building.QuakeWeapon
 import shina.wallwarRebirth.building.SuperWeaponAim
 import shina.wallwarRebirth.building.SuperWeaponSidebar
@@ -59,7 +60,8 @@ internal object MatchReset {
             SuperWeaponAim.settle(current)
             QuakeWeapon.clearAll()
             SuperWeaponSidebar.clear(current)
-            BuildingDeployment.clear()
+            BuildingDeployment.clear(arena)
+            MineralReactorCapture.clear(arena)
             BoundItems.forgetAll()
             val evacuated = evacuate(current, arena, members)
             if (arena.players().isNotEmpty()) {
