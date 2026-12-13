@@ -38,7 +38,10 @@ object BuildingPlacement {
         when (site.buildingId) {
             Buildings.RELAY.id -> spawn(level, site, Monsters.MINER)
             Buildings.FARMLAND.id -> spawn(level, site, Monsters.VILLAGER) { mob ->
-                if (mob is SummonedVillager) mob.becomeFarmer()
+                if (mob is SummonedVillager) {
+                    mob.becomeFarmer()
+                    mob.assignedFarm = site.blockPos.immutable()
+                }
             }
         }
     }

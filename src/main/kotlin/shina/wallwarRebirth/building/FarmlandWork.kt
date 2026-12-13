@@ -209,6 +209,71 @@ object FarmlandWork {
                     )
         }
 
+    fun hasCaretaker(level: ServerLevel, site: SiteCoreBlockEntity, except: SummonedVillager? = null): Boolean =
+        SummonedUnits.all().any { unit ->
+            val villager = unit as? SummonedVillager ?: return@any false
+            if (villager === except || !villager.isAlive || villager.level() !== level || villager.summonedTeam != site.team) {
+                return@any false
+            }
+            if (villager.mind.callDestination() == site.blockPos) return@any true
+            if (!villager.isFarmer() || villager.mind.following()) return@any false
+            val bound = villager.assignedFarm
+            if (bound != null) {
+                bound == site.blockPos
+            } else {
+                nearestFriendly(level, site.team, villager.position())?.blockPos == site.blockPos
+            }
+        }
+
+    fun nearestUnattendedWheat(
+        level: ServerLevel,
+        team: String,
+        origin: Vec3,
+        seeker: SummonedVillager,
+        range: Double? = null,
+        accept: (BlockPos) -> Boolean = { true },
+    ): WheatPlot? {
+        var best: WheatPlot? = null
+        var bestDist = Double.POSITIVE_INFINITY
+        for (core in SiteCores.all()) {
+            if (!liveFarmland(core, level, team)) continue
+            if (hasCaretaker(level, core, except = seeker)) continue
+            for (pos in core.partPositions) {
+                if (!accept(pos)) continue
+                val crop = cropOf(level, pos) ?: continue
+                if (!crop.mature) continue
+                val dist = origin.distanceTo(Vec3.atCenterOf(pos))
+                if (range != null && dist > range) continue
+                if (dist < bestDist) {
+                    bestDist = dist
+                    best = WheatPlot(core, pos, crop.state, crop.block)
+                }
+            }
+        }
+        return best
+    }
+
+    fun nearestUnattendedFarmland(
+        level: ServerLevel,
+        team: String,
+        origin: Vec3,
+        seeker: SummonedVillager,
+        accept: (BlockPos) -> Boolean = { true },
+    ): SiteCoreBlockEntity? {
+        if (team.isEmpty()) return null
+        return SiteCores.all()
+            .filter { core ->
+                liveFarmland(core, level, team) &&
+                    accept(core.blockPos) &&
+                    !hasCaretaker(level, core, except = seeker)
+            }
+            .minWithOrNull(
+                compareBy<SiteCoreBlockEntity> { Relay.bucket(origin.distanceTo(Vec3.atCenterOf(it.blockPos))) }
+                    .thenBy { it.health }
+                    .thenBy { it.blockPos.asLong() },
+            )
+    }
+
     fun nearestWheat(
         level: ServerLevel,
         team: String,
@@ -332,15 +397,7 @@ object FarmlandWork {
     }
 
     private fun worked(site: SiteCoreBlockEntity, level: ServerLevel): Boolean =
-        SummonedUnits.all().any { unit ->
-            val villager = unit as? SummonedVillager ?: return@any false
-            villager.isAlive &&
-                villager.isFarmer() &&
-                villager.level() === level &&
-                villager.summonedTeam == site.team &&
-                !villager.mind.following() &&
-                (villager.assignedFarm == site.blockPos || workSite(villager, level) == site.blockPos)
-        }
+        hasCaretaker(level, site, except = null)
 
     private fun workSite(villager: SummonedVillager, level: ServerLevel): BlockPos? {
         val origin = villager.position()

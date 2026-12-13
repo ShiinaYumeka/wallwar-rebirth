@@ -3,46 +3,30 @@ package shina.wallwarRebirth.monster.ai
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.EquipmentSlot
-import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.ai.util.DefaultRandomPos
-import net.minecraft.world.entity.ai.util.LandRandomPos
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.building.Buildings
+import shina.wallwarRebirth.building.AgricultureWork
 import shina.wallwarRebirth.building.EnchantingTableWork
 import shina.wallwarRebirth.building.LibraryWork
 import shina.wallwarRebirth.building.Relay
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
-import shina.wallwarRebirth.building.SiteCores
-import shina.wallwarRebirth.building.AgricultureWork
 import shina.wallwarRebirth.monster.SummonedVillager
-import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.rules.MatchRules
-import shina.wallwarRebirth.targeting.TargetWorlds
-import shina.wallwarRebirth.targeting.Targeting
 
 object LibrarianAi {
-    private enum class Work { RETREAT, DELIVER_SHELF, RETURN_SHELF, PICKUP_SHELF, WRITE, PATROL, IDLE_NEAR, WANDER }
+    private enum class Work { DELIVER_SHELF, RETURN_SHELF, PICKUP_SHELF, WRITE, PATROL, IDLE_NEAR, WANDER }
 
-    private const val RETREAT_RANGE = 8.0
-    private const val RETREAT_SPEED = 0.72
     private const val BUILDING_REACH = 3.5
     private const val RECRUIT_REACH = 3.0
     private const val CALL_MAX_STALLS = 8
     private const val WANDER_HORIZONTAL = 8
     private const val WANDER_VERTICAL = 5
-
-    fun tryEvadeThreat(mob: SummonedVillager, level: ServerLevel, range: Double = RETREAT_RANGE): Boolean {
-        val threat = nearestThreat(mob, level, range) ?: return false
-        flee(mob, level, threat)
-        return true
-    }
 
     fun tickCallToLibrary(mob: SummonedVillager, level: ServerLevel, library: SiteCoreBlockEntity) {
         val existing = LibraryWork.existingLibrarian(level, mob.summonedTeam)
@@ -52,7 +36,6 @@ object LibrarianAi {
             mob.navigation.stop()
             return
         }
-        if (tryEvadeThreat(mob, level, 6.5)) return
         if (isNearSite(mob, library, RECRUIT_REACH)) {
             mob.longTravel.reset()
             mob.navigation.stop()
@@ -92,14 +75,6 @@ object LibrarianAi {
             return
         }
         syncHandItem(mob)
-        val threat = nearestThreat(mob, level)
-        if (threat != null) {
-            mob.librarianState = "躲避敌军中"
-            mob.librarianRecordTicks = 0
-            mob.resetLibrarianBatch()
-            flee(mob, level, threat)
-            return
-        }
         val team = mob.summonedTeam
         val library = LibraryWork.teamLibrary(level, team)
         if (library == null) {
@@ -367,59 +342,6 @@ object LibrarianAi {
         }
     }
 
-    private fun nearestThreat(mob: SummonedVillager, level: ServerLevel, range: Double = RETREAT_RANGE): LivingEntity? {
-        val rangeSq = range * range
-        var best: LivingEntity? = null
-        var bestDistSq = rangeSq
-        for ((entity) in TargetWorlds.world.players(level)) {
-            val player = entity as? ServerPlayer ?: continue
-            if (!Targeting.canTargetPlayer(player)) continue
-            if (!Targeting.hostile(mob.summonedTeam, player.team?.name.orEmpty())) continue
-            val distSq = mob.distanceToSqr(player)
-            if (distSq <= bestDistSq) {
-                bestDistSq = distSq
-                best = player
-            }
-        }
-        for ((living, team) in TargetWorlds.world.summons(level)) {
-            if (living === mob || !Targeting.canSeek(living)) continue
-            if (!Targeting.hostile(mob.summonedTeam, team)) continue
-            val distSq = mob.distanceToSqr(living)
-            if (distSq <= bestDistSq) {
-                bestDistSq = distSq
-                best = living
-            }
-        }
-        return best
-    }
-
-    private fun flee(mob: SummonedVillager, level: ServerLevel, threat: LivingEntity) {
-        val threatPos = threat.position()
-        val shelter = SiteCores.inLevel(level).asSequence()
-            .filter {
-                !it.isRemoved &&
-                    it.health > 0 &&
-                    it.team == mob.summonedTeam &&
-                    (Buildings.isCombatDefense(it.buildingId) || it.buildingId == Buildings.BASE.id)
-            }
-            .filter { Vec3.atCenterOf(it.blockPos).distanceToSqr(threatPos) > mob.distanceToSqr(threatPos) }
-            .minByOrNull { mob.position().distanceToSqr(Vec3.atCenterOf(it.blockPos)) }
-        if (shelter != null) {
-            pathToSite(mob, level, Work.RETREAT, shelter, 4.0, speed = RETREAT_SPEED)
-            return
-        }
-        val currentDistSq = mob.distanceToSqr(threatPos)
-        mob.workMovement.move(Work.RETREAT, threatPos, RETREAT_SPEED, urgent = true) {
-            val stands = LinkedHashSet<BlockPos>()
-            repeat(4) {
-                val dest = LandRandomPos.getPosAway(mob, 10, 4, threatPos) ?: return@repeat
-                if (dest.distanceToSqr(threatPos) <= currentDistSq) return@repeat
-                StandingTargets.at(level, mob, BlockPos.containing(dest))?.let(stands::add)
-            }
-            StandingTargets.path(mob, stands)
-        }
-    }
-
     private fun stayNearAnchor(mob: SummonedVillager, level: ServerLevel, anchor: SiteCoreBlockEntity?) {
         if (anchor == null) {
             wander(mob)
@@ -464,7 +386,7 @@ object LibrarianAi {
             goal = site.blockPos,
             reach = reach,
             speed = speed,
-            urgent = work == Work.RETREAT || work == Work.DELIVER_SHELF,
+            urgent = work == Work.DELIVER_SHELF,
             partialFloor = true,
             approachParts = if (coreOnly) listOf(site.blockPos) else approachParts(site, mob),
         ) { if (coreOnly) mob.mind.distanceToCenter(site.blockPos) <= reach else isNearSite(mob, site, reach) }

@@ -199,8 +199,8 @@ object MatchRules {
     const val RELAY_PRICE_COPPER = 24
     const val RELAY_INTERACT_RANGE = 2.5
     const val FARMLAND_HEALTH = 20
-    const val FARMLAND_PRICE_IRON = 32
-    const val FARMLAND_PRICE_COPPER = 32
+    const val FARMLAND_PRICE_IRON = 24
+    const val FARMLAND_PRICE_COPPER = 24
     val FARMLAND_GROWTH_SECONDS = listOf(20, 15, 10)
     const val FARMLAND_UPGRADE_TWO_WHEAT = 16
     const val FARMLAND_UPGRADE_THREE_WHEAT = 32
@@ -214,13 +214,13 @@ object MatchRules {
     const val LIBRARY_HEALTH = 40
     const val LIBRARY_PRICE_WHEAT = 32
     const val LIBRARY_MAX_NOTES = 60
-    const val LIBRARY_BOOK_WHEAT = 4
-    const val LIBRARY_BOOK_NOTES = 6
-    const val LIBRARY_BOOKS_PER_SHELF = 2
+    const val LIBRARY_BOOK_WHEAT = 2
+    const val LIBRARY_BOOK_NOTES = 4
+    const val LIBRARY_BOOKS_PER_SHELF = 3
     const val LIBRARIAN_SHELF_CAPACITY = 4
     const val LIBRARY_MAX_STORED_SHELVES = 16
-    const val LIBRARY_WRITE_BASE_TICKS = 18 * TICKS_PER_SECOND
-    const val LIBRARY_WRITE_MIN_TICKS = 8 * TICKS_PER_SECOND
+    const val LIBRARY_WRITE_BASE_TICKS = 12 * TICKS_PER_SECOND
+    const val LIBRARY_WRITE_MIN_TICKS = 4 * TICKS_PER_SECOND
     const val LIBRARY_RECORD_TICKS = 2 * TICKS_PER_SECOND
     const val LIBRARY_RECORD_COOLDOWN_TICKS = 90 * TICKS_PER_SECOND
     const val LIBRARY_CALL_RANGE = RELAY_INTERACT_RANGE
@@ -254,7 +254,7 @@ object MatchRules {
     val ENCHANTING_TABLE_RADIUS = listOf(8.0, 16.0, 24.0)
     val ENCHANTING_TABLE_MOB_LAPIS = listOf(1, 2, 3)
     const val ENCHANTING_TABLE_PLAYER_LAPIS = 4
-    const val ENCHANTING_TABLE_DROPPED_BOOKS_PER_SHELF = 1
+    const val ENCHANTING_TABLE_DROPPED_BOOKS_PER_SHELF = 2
     const val VILLAGER_WALK_SPEED = 0.5
     const val WORKSHOP_HEALTH = 30
     const val WORKSHOP_PRICE_DIAMOND = 8
@@ -304,7 +304,7 @@ object MatchRules {
     const val QUAKE_STACK_INCREMENT_II = 2
     const val QUAKE_STACK_CAP_II = 60
     const val FARMER_WORK_RANGE = RELAY_INTERACT_RANGE
-    const val VILLAGER_HEALTH = 20.0
+    const val VILLAGER_HEALTH = 40.0
     const val VILLAGER_COST_DIAMOND = 1
     const val VILLAGER_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
     const val CANNON_MANNED_STEP = 0.5

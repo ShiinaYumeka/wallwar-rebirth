@@ -61,6 +61,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     internal val librarianCooldowns: MutableMap<BlockPos, Long> = HashMap()
 
     init {
+        SummonedGear.applyStats(this, Monsters.VILLAGER, fill = true)
         setPersistenceRequired()
         age = 0
     }
@@ -82,6 +83,9 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean {
         val hurt = super.hurtServer(level, source, amount)
         forgetPanic()
+        if (hurt && amount > 0f && !Match.frozen(level)) {
+            mind.onDamaged(level, source)
+        }
         return hurt
     }
 
@@ -222,6 +226,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     }
 
     fun statusSummary(level: ServerLevel): String {
+        if (mind.isVillagerRetreating()) return "躲避敌军中"
         if (MineralReactorCapture.isBusy(this)) return "前往占领矿物反应堆中"
         if (mind.following()) return "跟随玩家中"
         val dest = mind.callDestination()

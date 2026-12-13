@@ -152,7 +152,7 @@ internal class SummonedRetreat(
                 .filter { mob.distanceToSqr(Vec3.atCenterOf(it.blockPos)) <= SHELTER_SEARCH_RANGE * SHELTER_SEARCH_RANGE }
                 .minWithOrNull(compareBy<SiteCoreBlockEntity> { shelterPriority(it, threat) }
                     .thenBy { mob.distanceToSqr(Vec3.atCenterOf(it.blockPos)) })
-            val fallbackHome = if (mob is SummonedMiner) {
+            val fallbackHome = if (mob is SummonedMiner || mob is SummonedVillager) {
                 candidates.asSequence()
                     .filter { it.buildingId == Buildings.BASE.id || it.buildingId == Buildings.RELAY.id }
                     .minWithOrNull(compareBy<SiteCoreBlockEntity> { shelterPriority(it, threat) }
@@ -187,7 +187,7 @@ internal class SummonedRetreat(
 
     private fun isEnemy(target: LivingEntity): Boolean {
         if (target === mob || target.level() !== mob.level() || !target.isAlive || target.isRemoved) return false
-        if (mob is SummonedMiner) {
+        if (mob is SummonedMiner || mob is SummonedVillager) {
             return when (target) {
                 is ServerPlayer -> Targeting.canTargetPlayer(target) &&
                     Targeting.hostile(unit.summonedTeam, target.team?.name.orEmpty())
@@ -221,7 +221,8 @@ internal class SummonedRetreat(
     private fun isShelter(site: SiteCoreBlockEntity): Boolean {
         if (site.health <= 0 || site.isRemoved || unit.summonedTeam.isEmpty() || site.team != unit.summonedTeam) return false
         if (Buildings.isCombatDefense(site.buildingId)) return true
-        return mob is SummonedMiner && (site.buildingId == Buildings.BASE.id || site.buildingId == Buildings.RELAY.id)
+        return (mob is SummonedMiner || mob is SummonedVillager) &&
+            (site.buildingId == Buildings.BASE.id || site.buildingId == Buildings.RELAY.id)
     }
 
     private fun shelterPriority(site: SiteCoreBlockEntity, threat: Vec3): Int {
@@ -374,7 +375,11 @@ internal class SummonedRetreat(
         }
     }
 
-    private fun speed(): Double = if (escapingArrow) MatchRules.MINER_BREAKAWAY_SPEED else FLEE_SPEED
+    private fun speed(): Double = when {
+        mob is SummonedVillager -> VILLAGER_FLEE_SPEED
+        escapingArrow -> MatchRules.MINER_BREAKAWAY_SPEED
+        else -> FLEE_SPEED
+    }
 
     private fun avoidsThreat(path: Path, threat: Vec3, clearance: Double = SHELTER_CLEARANCE): Boolean {
         val distance = sqrt(mob.distanceToSqr(threat))
@@ -401,6 +406,7 @@ internal class SummonedRetreat(
         const val FLEE_STEP = 12
         const val FLEE_HEIGHT = 5
         const val FLEE_SPEED = 1.35
+        const val VILLAGER_FLEE_SPEED = 0.72
         val INNER_RING = listOf(5 to 0, 4 to 4, 0 to 5, -4 to 4, -5 to 0, -4 to -4, 0 to -5, 4 to -4)
         val OUTER_RING = listOf(8 to 0, 6 to 6, 0 to 8, -6 to 6, -8 to 0, -6 to -6, 0 to -8, 6 to -6)
         val RINGS = listOf(OUTER_RING, INNER_RING)

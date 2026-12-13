@@ -131,9 +131,9 @@ object LibraryWork {
     fun distanceMultiplier(from: BlockPos, to: BlockPos): Double {
         val dist = hypot((to.x - from.x).toDouble(), (to.z - from.z).toDouble())
         return when {
-            dist < 10.0 -> 0.5
-            dist < 16.0 -> 1.0
-            dist < 24.0 -> 1.5
+            dist < 6.0 -> 0.5
+            dist < 8.0 -> 1.0
+            dist < 14.0 -> 1.5
             else -> 2.0
         }
     }

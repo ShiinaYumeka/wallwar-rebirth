@@ -59,6 +59,9 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private val minerRetreat = if (mob is SummonedMiner) {
         SummonedRetreat(mob, unit, MatchRules.MINER_RETREAT_NOTICE_RANGE, MatchRules.MINER_RETREAT_LOSE_RANGE)
     } else null
+    private val villagerRetreat = if (mob is SummonedVillager) {
+        SummonedRetreat(mob, unit, MatchRules.MINER_RETREAT_NOTICE_RANGE, MatchRules.MINER_RETREAT_LOSE_RANGE)
+    } else null
     private val witchRetreat = if (mob is SummonedWitch) {
         SummonedRetreat(mob, unit, MatchRules.WITCH_RETREAT_NOTICE_RANGE, MatchRules.WITCH_RETREAT_LOSE_RANGE)
     } else null
@@ -411,6 +414,18 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         return true
     }
 
+    internal fun isVillagerRetreating(): Boolean = villagerRetreat?.active == true
+
+    internal fun villagerRetreatGoal(): Vec3? = villagerRetreat?.escapeGoal()
+
+    internal fun tickVillagerRetreat(level: ServerLevel, canMove: Boolean): Boolean {
+        val retreat = villagerRetreat ?: return false
+        retreat.detect(level)
+        if (!retreat.active) return false
+        retreat.tick(level, canMove = canMove)
+        return true
+    }
+
     internal fun armCreeper() {
         (mob as? SummonedCreeper)?.arm(fuseLive, fuseBuilding)
     }
@@ -487,6 +502,15 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
                 minerRetreat.hurtBy(sourceEntity)
             } else {
                 minerRetreat.evadeDanger(dangerPos)
+            }
+            return
+        }
+        if (villagerRetreat != null) {
+            val dangerPos = sourceEntity?.position() ?: source.sourcePosition ?: mob.position()
+            if (sourceEntity != null && (sourceEntity is ServerPlayer || sourceEntity is SummonedUnit)) {
+                villagerRetreat.hurtBy(sourceEntity)
+            } else {
+                villagerRetreat.evadeDanger(dangerPos)
             }
             return
         }

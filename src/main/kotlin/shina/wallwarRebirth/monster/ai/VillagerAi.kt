@@ -22,18 +22,27 @@ object VillagerAi {
     private const val WANDER_VERTICAL = 7
     private const val CALL_MAX_STALLS = 8
     private const val WORK_MAX_STALLS = 4
-    private const val CALL_EVADE_RANGE = 6.5
+    private const val UNATTENDED_HELP_RANGE = 40.0
 
     fun tick(mob: SummonedVillager, level: ServerLevel) {
         if (!mob.isAlive) return
+        SummonedUnits.add(mob)
+        mob.target = null
+        mob.forgetPanic()
+        val escaped = tickEscape(mob, level)
+        if (mob.mind.tickVillagerRetreat(level, canMove = !escaped)) {
+            MineralReactorCapture.pauseWhileRetreating(mob)
+            mob.longTravel.reset()
+            mob.librarianRecordTicks = 0
+            mob.resetLibrarianBatch()
+            if (mob.isLibrarian()) mob.librarianState = "躲避敌军中"
+            return
+        }
+        if (escaped) return
         if (MineralReactorCapture.redirect(mob, level) || mob.mind.tickVillagerCommand(level)) {
             mob.longTravel.reset()
             return
         }
-        SummonedUnits.add(mob)
-        mob.target = null
-        mob.forgetPanic()
-        if (tickEscape(mob, level)) return
         val destination = mob.mind.callDestination()
         if (destination != null) {
             tickCall(mob, level, destination)
@@ -47,7 +56,6 @@ object VillagerAi {
             tickFarmer(mob, level)
             return
         }
-        if (LibrarianAi.tryEvadeThreat(mob, level, CALL_EVADE_RANGE)) return
         val idle = FarmlandWork.nearestIdle(level, mob.summonedTeam, mob.position(), mob)
         if (idle != null) {
             mob.mind.acceptCall(idle.blockPos)
@@ -59,7 +67,7 @@ object VillagerAi {
 
     private fun tickEscape(mob: SummonedVillager, level: ServerLevel): Boolean {
         val step = StandingTargets.nextStep(mob)
-        val goal = step ?: mob.workMovement.destination
+        val goal = step ?: mob.mind.villagerRetreatGoal() ?: mob.workMovement.destination
         val trying = step != null || (goal != null && mob.position().distanceToSqr(goal) > 1.0)
         SummonedEscape.tick(mob, level, goal, trying, mob.escape)
         if (mob.escape.acted) {
@@ -82,7 +90,6 @@ object VillagerAi {
             mob.navigation.stop()
             return
         }
-        if (LibrarianAi.tryEvadeThreat(mob, level, CALL_EVADE_RANGE)) return
         if (mob.mind.distanceToCenter(site.blockPos) <= MatchRules.FARMLAND_CALL_RANGE + 0.75) {
             mob.longTravel.reset()
             mob.navigation.stop()
@@ -113,25 +120,40 @@ object VillagerAi {
 
     private fun tickFarmer(mob: SummonedVillager, level: ServerLevel) {
         if (mob.workAge > 0) mob.workAge--
-        if (LibrarianAi.tryEvadeThreat(mob, level, CALL_EVADE_RANGE)) return
-        val boundSite = mob.assignedFarm?.let { pos ->
+        val origin = mob.position()
+        var boundSite = mob.assignedFarm?.let { pos ->
             FarmlandWork.live(level, pos, mob.summonedTeam).also { live ->
                 if (live == null) mob.assignedFarm = null
+            }
+        }
+        if (boundSite == null) {
+            val adopted = FarmlandWork.nearestUnattendedFarmland(level, mob.summonedTeam, origin, mob) {
+                !mob.workSiteDeferred(it)
+            }
+            if (adopted != null) {
+                mob.assignedFarm = adopted.blockPos.immutable()
+                boundSite = adopted
             }
         }
         if (mob.wheatFull()) {
             tickDeposit(mob, level, boundSite)
             return
         }
-        val origin = mob.position()
         val remembered = mob.workCrop?.takeUnless { deferIfBlocked(mob, Work.HARVEST, it) }
-        val target = remembered?.let { FarmlandWork.matureWheat(level, mob.summonedTeam, it) }
-            ?: boundSite?.let { FarmlandWork.nearestWheatInSite(level, it, origin) { pos -> !mob.workSiteDeferred(pos) } }
-            ?: if (boundSite == null) {
-                FarmlandWork.nearestWheat(level, mob.summonedTeam, origin, accept = { !mob.workSiteDeferred(it) })
-            } else {
-                null
+            ?.let { FarmlandWork.matureWheat(level, mob.summonedTeam, it) }
+            ?.takeIf { plot ->
+                plot.core.blockPos == boundSite?.blockPos ||
+                    !FarmlandWork.hasCaretaker(level, plot.core, except = mob)
             }
+        val target = remembered
+            ?: boundSite?.let { FarmlandWork.nearestWheatInSite(level, it, origin) { pos -> !mob.workSiteDeferred(pos) } }
+            ?: FarmlandWork.nearestUnattendedWheat(
+                level,
+                mob.summonedTeam,
+                origin,
+                seeker = mob,
+                range = UNATTENDED_HELP_RANGE,
+            ) { pos -> !mob.workSiteDeferred(pos) }
         mob.workCrop = target?.pos
         if (target != null) {
             if (origin.distanceTo(Vec3.atCenterOf(target.pos)) <= MatchRules.FARMER_WORK_RANGE) {

@@ -61,6 +61,13 @@ object MineralReactorCapture {
 
     fun isBusy(villager: SummonedVillager): Boolean = villager.uuid in jobs
 
+    fun pauseWhileRetreating(villager: SummonedVillager) {
+        val job = jobs[villager.uuid] ?: return
+        job.lastPosition = villager.position()
+        job.lastProgressAt = villager.tickCount
+        job.nextPathAt = villager.tickCount
+    }
+
     fun cancelFor(villager: SummonedVillager) {
         val job = jobs.remove(villager.uuid) ?: return
         villager.navigation.stop()
