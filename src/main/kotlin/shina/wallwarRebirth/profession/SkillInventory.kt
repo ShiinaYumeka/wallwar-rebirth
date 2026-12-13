@@ -12,7 +12,6 @@ object SkillInventory {
     fun tick(server: MinecraftServer) {
         for (player in server.playerList.players) ProfessionEffects.syncChampion(player)
         if (!Match.isFight()) return
-        WorkshopMechanic.tick(server)
         for (player in server.playerList.players) offer(player)
     }
 

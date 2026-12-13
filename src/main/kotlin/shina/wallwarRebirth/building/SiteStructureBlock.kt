@@ -60,8 +60,7 @@ class SiteStructureBlock(properties: Properties) : BaseEntityBlock(properties), 
     ) {
         val player = context.player ?: return
         val immutable = pos.immutable()
-        val appearance = (player.level().getBlockEntity(immutable) as? SiteStructureBlockEntity)?.appearance
-            ?: return
+        val appearance = (player.level().getBlockEntity(immutable) as? SiteStructureBlockEntity)?.appearance ?: return
         player.connection.send(ClientboundBlockUpdatePacket(immutable, appearance))
     }
 

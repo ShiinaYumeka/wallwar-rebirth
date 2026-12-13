@@ -40,6 +40,7 @@ object Match : MatchPort {
         var skillReadyAt: Long = 0
         var wreckerStealthUntil: Long = 0
         var swordPassiveReadyAt: Long = 0
+        var carpenterPassiveReadyAt: Long = 0
         var ready: Boolean = false
         var spectating: Boolean = false
         var started: Boolean = false
@@ -109,6 +110,7 @@ object Match : MatchPort {
     }
 
     fun stop(current: MinecraftServer) {
+        shina.wallwarRebirth.building.BuildingDeployment.clear()
         shina.wallwarRebirth.tutorial.TutorialManager.stop(current)
         MatchWorld.release(current)
         MatchPersistence.save(current)
@@ -396,6 +398,7 @@ object Match : MatchPort {
         member.classLocked = true
         member.skillReadyAt = 0
         member.swordPassiveReadyAt = 0
+        member.carpenterPassiveReadyAt = 0
         MatchPersistence.save(player.level().server)
         player.sendSystemMessage(Component.literal("职业：${Classes.name(chosen)}"))
     }
@@ -424,7 +427,10 @@ object Match : MatchPort {
             actor.sendSystemMessage(Component.literal("只有管理员可以重置"))
             return false
         }
-        val arenaPlayers = current.playerList.players.filter { isArena(it.level()) }
+        return MatchReset.run(current)
+    }
+
+    internal fun beginReset() {
         restorePhase(Phase.SETTLE, pendingReset = true)
         worldReady = false
         generating = false
@@ -434,23 +440,13 @@ object Match : MatchPort {
         readyCountdownSecond = -1
         watchEndsAt = 0
         watchSecond = -1
-        if (!MatchReset.save(current)) return false
+    }
+
+    internal fun clearResetRequests() {
         settleResetAt = -1
         settleAgreed.clear()
         testMode = false
         pendingLobby.clear()
-        if (!MatchReset.clear(current, members, arenaPlayers)) return false
-        restorePhase(Phase.LOBBY, pendingReset = false)
-        if (!MatchReset.save(current)) {
-            restorePhase(Phase.SETTLE, pendingReset = true)
-            return false
-        }
-        for (player in arenaPlayers) {
-            player.sendSystemMessage(Component.literal("对局已重置"))
-            MatchRoster.offerMenu(player)
-            if (members.containsKey(player.uuid)) MatchGui.open(player)
-        }
-        return true
     }
 
     fun onJoin(player: ServerPlayer) {
@@ -591,6 +587,7 @@ object Match : MatchPort {
         settleAgreed.clear()
         shina.wallwarRebirth.building.CannonCrew.settle(current, true)
         shina.wallwarRebirth.building.SuperWeaponAim.settle(current)
+        shina.wallwarRebirth.building.AgricultureWork.settle(level)
         shina.wallwarRebirth.building.QuakeWeapon.clearAll()
         shina.wallwarRebirth.building.SuperWeaponSidebar.clear(current)
         val winner = if (team == WallwarTeams.RED) WallwarTeams.BLUE else WallwarTeams.RED

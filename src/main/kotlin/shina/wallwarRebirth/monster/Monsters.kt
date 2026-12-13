@@ -264,6 +264,7 @@ object Monsters {
         cost = listOf(
             MonsterCost(Items.REDSTONE, MatchRules.EVOKER_COST_REDSTONE, "红石"),
             MonsterCost(Items.WHEAT, MatchRules.EVOKER_COST_WHEAT, "小麦"),
+            MonsterCost(Items.BOOK, MatchRules.EVOKER_COST_BOOK, "书"),
         ),
         baseProductionTicks = MatchRules.EVOKER_PRODUCTION_TICKS,
         egg = ModItems.EGG_EVOKER,
@@ -304,6 +305,7 @@ object Monsters {
         cost = listOf(
             MonsterCost(Items.REDSTONE, MatchRules.ILLUSIONER_COST_REDSTONE, "红石"),
             MonsterCost(Items.WHEAT, MatchRules.ILLUSIONER_COST_WHEAT, "小麦"),
+            MonsterCost(Items.BOOK, MatchRules.ILLUSIONER_COST_BOOK, "书"),
         ),
         baseProductionTicks = MatchRules.ILLUSIONER_PRODUCTION_TICKS,
         egg = ModItems.EGG_ILLUSIONER,
@@ -331,6 +333,28 @@ object Monsters {
         buildingsOnly = true,
     )
 
+    val WITCH = MonsterDefinition(
+        id = "witch",
+        displayName = "唤灵·女巫",
+        rank = 2,
+        health = 52.0,
+        armor = 0.0,
+        playerAttack = 0.0,
+        buildingDamage = 1,
+        buildingIntervalTicks = 20,
+        attackRange = 3.0,
+        cost = listOf(
+            MonsterCost(Items.REDSTONE, MatchRules.WITCH_COST_REDSTONE, "红石"),
+            MonsterCost(Items.WHEAT, MatchRules.WITCH_COST_WHEAT, "小麦"),
+            MonsterCost(Items.BOOK, MatchRules.WITCH_COST_BOOK, "书"),
+        ),
+        baseProductionTicks = 600,
+        egg = ModItems.EGG_WITCH,
+        bowRange = 10.0,
+        source = MonsterSource.TOWER,
+        requiresBrewingShed = true,
+    )
+
     val VILLAGER = MonsterDefinition(
         id = "villager",
         displayName = "唤灵·村民",
@@ -349,7 +373,7 @@ object Monsters {
 
     private val all = listOf(
         ZOMBIE, SKELETON, GOLEM, SPIDER, MINER, HUSK, ARMORED_HUSK, DEATH_KNIGHT, CREEPER, CHARGED_CREEPER, WARRIOR,
-        PILLAGER, VINDICATOR, EVOKER, VEX, ILLUSIONER, RAVAGER, VILLAGER,
+        PILLAGER, VINDICATOR, EVOKER, VEX, ILLUSIONER, RAVAGER, WITCH, VILLAGER,
     )
 
     fun byId(id: String): MonsterDefinition? = all.firstOrNull { it.id == id }

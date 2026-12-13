@@ -31,6 +31,7 @@ object MonsterGuide {
         Monsters.VINDICATOR,
         Monsters.EVOKER,
         Monsters.RAVAGER,
+        Monsters.WITCH,
         Monsters.VILLAGER,
         Monsters.VEX,
     )

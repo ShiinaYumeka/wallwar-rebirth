@@ -25,6 +25,16 @@ object BuildingFootprints {
         Footprint.SQUARE_7 -> square(origin, 3)
         Footprint.SQUARE_9 -> square(origin, 4)
         Footprint.SQUARE_5 -> square(origin, 2)
+        Footprint.RECT_11_9 -> {
+            val alongX = facing.axis == Direction.Axis.Z
+            val rx = if (alongX) 5 else 4
+            val rz = if (alongX) 4 else 5
+            val cells = HashSet<BlockPos>()
+            for (dx in -rx..rx) {
+                for (dz in -rz..rz) cells.add(origin.offset(dx, 0, dz))
+            }
+            cells
+        }
     }
 
     fun rejection(
@@ -50,6 +60,7 @@ object BuildingFootprints {
         Footprint.SQUARE_1 -> x == 0 && z == 0
         Footprint.SQUARE_3 -> x in -1..1 && z in -1..1
         Footprint.WALL_9 -> (z == 0 && x in -4..4) || (x == 0 && z in -4..4)
+        Footprint.RECT_11_9 -> (x in -5..5 && z in -4..4) || (x in -4..4 && z in -5..5)
     }
 
     private fun square(origin: BlockPos, radius: Int): Set<BlockPos> {

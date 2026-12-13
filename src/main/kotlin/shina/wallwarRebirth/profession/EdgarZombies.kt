@@ -26,8 +26,12 @@ internal object EdgarZombies {
         }
         val zombie = Summoning.place(
             level, Monsters.ZOMBIE, member.team, player.x, player.y, player.z, player.yRot,
-        ) as? SummonedZombie ?: return Classes.Cast("未能召唤僵尸", null)
-        zombie.skillOwner = player.uuid
+        ) { spawned ->
+            if (spawned is SummonedZombie) {
+                spawned.applyEdgarVariant(fill = true)
+                spawned.skillOwner = player.uuid
+            }
+        } as? SummonedZombie ?: return Classes.Cast("未能召唤僵尸", null)
         zombie.mind.applyCommand(player, follow = true)
         member.edgarZombies.add(zombie.uuid)
         return Classes.Cast(null, now + MatchRules.EDGAR_SKILL_COOLDOWN_TICKS)

@@ -10,8 +10,8 @@
           "type": "minecraft:add",
           "value": {
             "type": "minecraft:linear",
-            "base": 1.75,
-            "per_level_above_first": 0.5
+            "base": 1.0,
+            "per_level_above_first": 1.0
           }
         },
         "requirements": {
@@ -21,66 +21,6 @@
               {
                 "expected": false,
                 "id": "minecraft:bypasses_invulnerability"
-              },
-              {
-                "expected": false,
-                "id": "is_explosion"
-              },
-              {
-                "expected": false,
-                "id": "is_projectile"
-              }
-            ]
-          }
-        }
-      },
-      
-      {
-        "effect": {
-          "type": "minecraft:add",
-          "value": {
-            "type": "minecraft:linear",
-            "base": 2.5,
-            "per_level_above_first": 0.5
-          }
-        },
-        "requirements": {
-          "condition": "minecraft:damage_source_properties",
-          "predicate": {
-            "tags": [
-              {
-                "expected": false,
-                "id": "minecraft:bypasses_invulnerability"
-              },
-              {
-                "expected": true,
-                "id": "is_explosion"
-              }
-            ]
-          }
-        }
-      },
-      
-      {
-        "effect": {
-          "type": "minecraft:add",
-          "value": {
-            "type": "minecraft:linear",
-            "base": 2.0,
-            "per_level_above_first": 0.5
-          }
-        },
-        "requirements": {
-          "condition": "minecraft:damage_source_properties",
-          "predicate": {
-            "tags": [
-              {
-                "expected": false,
-                "id": "minecraft:bypasses_invulnerability"
-              },
-              {
-                "expected": true,
-                "id": "is_projectile"
               }
             ]
           }
@@ -91,16 +31,16 @@
   "exclusive_set": "#minecraft:exclusive_set/armor",
   "max_cost": {
     "base": 12,
-    "per_level_above_first": 10
+    "per_level_above_first": 11
   },
   "max_level": 4,
   "min_cost": {
     "base": 1,
-    "per_level_above_first": 10
+    "per_level_above_first": 11
   },
   "slots": [
     "armor"
   ],
   "supported_items": "#minecraft:enchantable/armor",
-  "weight": 20
+  "weight": 10
 }

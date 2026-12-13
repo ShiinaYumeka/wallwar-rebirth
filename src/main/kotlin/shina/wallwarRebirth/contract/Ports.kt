@@ -6,4 +6,6 @@ object Ports {
     lateinit var buildings: BuildingQuery
     lateinit var summons: SummonPort
     lateinit var teams: Teams
+    internal lateinit var gameplayEvents: GameplayEvents
+    lateinit var buildingRules: BuildingRules
 }

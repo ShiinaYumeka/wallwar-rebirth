@@ -14,6 +14,7 @@ import net.minecraft.world.inventory.MenuType
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.copy.DescriptionStyle
 import shina.wallwarRebirth.copy.GameCopy
 import shina.wallwarRebirth.gui.ItemStackBuilder
@@ -99,21 +100,31 @@ class BuildingPanelGui(
                 viewer.level().server.execute { BaseShop.open(viewer, base) }
             })
             setSlot(UPGRADE_SLOT, GuiElement(callIcon()) { _, clickType, _, _ ->
-                if (!clickType.isLeft || clickType.shift) return@GuiElement
-                val world = site.level as? ServerLevel
-                if (world == null || !Relay.summon(site, world)) {
-                    viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
-                }
+                if (!clickType.isLeft) return@GuiElement
+                val world = site.level as? ServerLevel ?: return@GuiElement
+                val (ok, message) = Relay.summon(site, world, viewer.uuid, all = clickType.shift)
+                viewer.sendSystemMessage(Component.literal(message))
+                viewer.playNotifySound(
+                    if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO,
+                    SoundSource.PLAYERS,
+                    1f,
+                    1f,
+                )
             })
             return
         }
         if (definition.id == Buildings.FARMLAND.id) {
             setSlot(ACTION_SLOT, GuiElement(farmCallIcon()) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
-                val world = site.level as? ServerLevel
-                if (world == null || !FarmlandWork.call(site, world)) {
-                    viewer.playNotifySound(SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 1f, 1f)
-                }
+                val world = site.level as? ServerLevel ?: return@GuiElement
+                val (ok, message) = FarmlandWork.call(site, world, viewer.uuid)
+                viewer.sendSystemMessage(Component.literal(message))
+                viewer.playNotifySound(
+                    if (ok) SoundEvents.VILLAGER_YES else SoundEvents.VILLAGER_NO,
+                    SoundSource.PLAYERS,
+                    1f,
+                    1f,
+                )
             })
         }
         if (definition.upgrades.isNotEmpty()) setSlot(UPGRADE_SLOT, upgradeButton(viewer, site, definition, ::paintButtons))
@@ -195,7 +206,7 @@ class BuildingPanelGui(
                     site.setChanged()
                     viewer.sendSystemMessage(Component.literal("生产切换为${monster.displayName}，重新计时"))
                 }
-                shina.wallwarRebirth.tutorial.TutorialManager.onBarracksSelectMonster(viewer, site, monster)
+                Ports.gameplayEvents.onBarracksSelectMonster(viewer, site, monster)
                 paintButtons()
             })
         }
@@ -217,7 +228,9 @@ class BuildingPanelGui(
             }
             for (cost in monster.cost) add(line("${cost.name} ×${cost.count}"))
             if (BarracksWork.enhances(site, monster)) {
-                add(line("埃德加博士强化：对建筑伤害 +1"))
+                add(line("博士的僵尸：攻击力与建筑伤害各 +1"))
+                add(line("生命上限 ${MatchRules.EDGAR_ZOMBIE_HEALTH.toInt()}"))
+                add(line("外观为僵尸村民"))
             }
             add(line("生产间隔：${MatchRules.secondsText(BarracksWork.productionTicks(site, monster))} 秒"))
         }
@@ -238,16 +251,18 @@ class BuildingPanelGui(
 
     private fun callIcon(): ItemStack =
         ItemStackBuilder.of(Items.BELL)
-            .setName(line("召集", ChatFormatting.GOLD))
-            .appendLore(line("召集最近的我方矿工"))
-            .appendLore(line("到达后交矿，再继续挖掘"))
+            .setName(line("召集矿工", ChatFormatting.GOLD))
+            .appendLore(line("左键召集最近的 1 只空闲矿工"))
+            .appendLore(line("Shift + 左键召集全部空闲矿工"))
+            .appendLore(line("解除矿工原有的跟随，到达后交矿并就近采矿"))
             .build()
 
     private fun farmCallIcon(): ItemStack =
         ItemStackBuilder.of(Items.BELL)
-            .setName(line("召集", ChatFormatting.GOLD))
+            .setName(line("召集村民", ChatFormatting.GOLD))
             .appendLore(line("召集最近的无职业友方村民"))
-            .appendLore(line("赶到后成为农民"))
+            .appendLore(line("赶到后成为农民并优先照看此农田"))
+            .appendLore(line("也可直接右键任意村民打开指派界面"))
             .build()
 
     private fun infoIcon(): ItemStack {
@@ -344,6 +359,7 @@ class BuildingPanelGui(
     private fun productionRefusal(monster: MonsterDefinition): String? = when {
         site.buildingLevel < monster.rank -> "需要${monster.rank}级${if (pillagerTower) "哨塔" else "兵营"}"
         BarracksWork.workshopLocked(site, monster) -> "需要己方有一座仍存在的晶核工坊"
+        BarracksWork.brewingLocked(site, monster) -> "需要己方有一座仍存在的酿造药棚"
         else -> null
     }
 

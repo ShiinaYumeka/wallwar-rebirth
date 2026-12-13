@@ -7,6 +7,7 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.entity.ai.attributes.Attributes
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.monster.MonsterDefinition
@@ -25,7 +26,7 @@ object BarracksSlots {
             stack.`is`(Items.LAPIS_LAZULI) ||
             stack.`is`(Items.DIAMOND) ||
             stack.`is`(ItemTags.LOGS) ||
-            (wheat && stack.`is`(Items.WHEAT))
+            (wheat && (stack.`is`(Items.WHEAT) || stack.`is`(Items.BOOK)))
 
 }
 
@@ -47,6 +48,10 @@ object BarracksWork {
     internal fun workshopLocked(site: SiteCoreBlockEntity, monster: MonsterDefinition): Boolean =
         monster.requiresWorkshop && (site.level as? ServerLevel)?.let { SiteCores.hasLiveWorkshop(it, site.team) } != true
 
+    internal fun brewingLocked(site: SiteCoreBlockEntity, monster: MonsterDefinition): Boolean =
+        monster.requiresBrewingShed &&
+            (site.level as? ServerLevel)?.let { SiteCores.hasLiveBuilding(it, site.team, Buildings.BREWING_SHED.id) } != true
+
     fun productionTicks(site: SiteCoreBlockEntity, definition: MonsterDefinition): Int {
         val base = if (enhances(site, definition)) MatchRules.EDGAR_ZOMBIE_PRODUCTION_TICKS else definition.baseProductionTicks
         val interval = definition.productionTicks(site.buildingLevel, base)
@@ -61,7 +66,7 @@ object BarracksWork {
         val current = Monsters.byId(site.producedMonster)
         if (current == null || current.source != producer.source) site.producedMonster = producer.defaultId
         if (!site.marching) return
-        shina.wallwarRebirth.tutorial.TutorialManager.onBarracksTick(site)
+        Ports.buildingRules.adjustBarracksProgress(site)
         val definition = Monsters.byId(site.producedMonster) ?: Monsters.byId(producer.defaultId) ?: return
         produce(site, level, definition)
         drip(site, level)
@@ -82,7 +87,7 @@ object BarracksWork {
     private fun produce(site: SiteCoreBlockEntity, level: ServerLevel, definition: MonsterDefinition) {
         if (!definition.productionReady) return
         if (site.buildingLevel < definition.rank) return
-        if (workshopLocked(site, definition)) return
+        if (workshopLocked(site, definition) || brewingLocked(site, definition)) return
         val costs = definition.cost.map { ItemAmount(it.item, it.count, it.name) }
         val warehouse = TeamWarehouses.of(site.team)
         if (!InventoryCosts.hasAll(site.barracksMaterials, warehouse, costs)) return
@@ -114,7 +119,7 @@ object BarracksWork {
         InventoryCosts.takeAll(site.barracksMaterials, warehouse, costs)
         site.actionAge = 0
         site.setChanged()
-        shina.wallwarRebirth.tutorial.TutorialManager.onBarracksProduced(site, definition, spawned)
+        Ports.gameplayEvents.onBarracksProduced(site, definition, spawned)
     }
 
     private fun drip(site: SiteCoreBlockEntity, level: ServerLevel) {
@@ -231,10 +236,9 @@ object BarracksWork {
             yaw,
             swift = producer?.applySwift == true && !site.reinforce.isEmpty,
             home = if (producer?.bindHome == true) site.blockPos.immutable() else null,
-        ) ?: return null
-        if (mob is SummonedZombie && enhances(site, definition)) {
-            mob.buildingDamageBonus = MatchRules.EDGAR_ZOMBIE_BUILDING_BONUS
-        }
+        ) { spawned ->
+            if (spawned is SummonedZombie && enhances(site, definition)) spawned.applyEdgarVariant(fill = true)
+        } ?: return null
         if (producer?.plated == true && !site.reinforce.isEmpty) {
             mob.getAttribute(Attributes.ARMOR)?.baseValue = MatchRules.PILLAGER_REINFORCE_ARMOR
         }

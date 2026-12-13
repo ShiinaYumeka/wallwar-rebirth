@@ -8,6 +8,7 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.rules.MatchRules
 
 internal fun SiteCoreBlockEntity.borrowed(slot: ModuleSlot): Boolean {
@@ -115,7 +116,7 @@ internal fun SiteCoreBlockEntity.storedModuleRefusal(slot: ModuleSlot, stack: It
 internal fun SiteCoreBlockEntity.storedExchangeModule(slot: ModuleSlot, incoming: ItemStack): ItemStack {
     val previous = moduleStack(slot).copy()
     setModule(slot, incoming.copyWithCount(1))
-    shina.wallwarRebirth.tutorial.TutorialManager.onModuleInstalled(this, slot)
+    Ports.gameplayEvents.onModuleInstalled(this, slot)
     return previous
 }
 

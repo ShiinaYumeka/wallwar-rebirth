@@ -10,38 +10,8 @@
           "type": "minecraft:add",
           "value": {
             "type": "minecraft:linear",
-            "base": 1.0,
-            "per_level_above_first": 1.0
-          }
-        },
-        "requirements": {
-          "condition": "minecraft:all_of",
-          "terms": [
-            {
-              "condition": "minecraft:damage_source_properties",
-              "predicate": {
-                "tags": [
-                  {
-                    "expected": true,
-                    "id": "minecraft:is_fire"
-                  },
-                  {
-                    "expected": false,
-                    "id": "minecraft:bypasses_invulnerability"
-                  }
-                ]
-              }
-            }
-          ]
-        }
-      },
-      {
-        "effect": {
-          "type": "minecraft:add",
-          "value": {
-            "type": "minecraft:linear",
-            "base": 1.5,
-            "per_level_above_first": 0.75
+            "base": 2.0,
+            "per_level_above_first": 2.0
           }
         },
         "requirements": {
@@ -49,7 +19,7 @@
           "predicate": {
             "tags": [
               {
-                "expected": false,
+                "expected": true,
                 "id": "minecraft:is_fire"
               },
               {
@@ -64,18 +34,17 @@
   },
   "exclusive_set": "#minecraft:exclusive_set/armor",
   "max_cost": {
-    "base": 13,
+    "base": 18,
     "per_level_above_first": 8
   },
   "max_level": 4,
   "min_cost": {
-    "base": 5,
+    "base": 10,
     "per_level_above_first": 8
   },
   "slots": [
     "armor"
   ],
-  "primary_items": "#minecraft:enchantable/foot_armor",
   "supported_items": "#minecraft:enchantable/armor",
-  "weight": 3
+  "weight": 5
 }

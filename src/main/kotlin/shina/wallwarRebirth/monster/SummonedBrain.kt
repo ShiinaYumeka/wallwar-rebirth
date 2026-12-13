@@ -1,6 +1,7 @@
 package shina.wallwarRebirth.monster
 
 import net.minecraft.core.BlockPos
+import net.minecraft.core.component.DataComponents
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
@@ -12,12 +13,11 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.building.BuildingMining
-import shina.wallwarRebirth.building.BuildingStyles
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
+import shina.wallwarRebirth.building.ScarecrowWork
 import shina.wallwarRebirth.targeting.CounterTargeting
 import shina.wallwarRebirth.targeting.HoldTargeting
 import shina.wallwarRebirth.targeting.Targeting
@@ -28,7 +28,6 @@ import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.building.SiteCores
-import shina.wallwarRebirth.building.SiteStructureBlock
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.min
@@ -47,18 +46,27 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var radiusClock = 0
     private var coreTimer = MonsterRules.CORE_RETARGET_TICKS
     private var distantTimer = 0
-    private var siegeScanTick = Int.MIN_VALUE
-    private var siegeScanHit: SiegeHit? = null
+    internal var nextGranaryHeal = 0L
     private var siegeInRange = false
     private var fangId: UUID? = null
     private val unreachableCores = HashMap<BlockPos, DeferredSiege>()
     private val targets = SummonedTargets(mob, unit, unreachableCores.keys)
+    private val siegeTargets = SiegeTargets(mob, unit, targets)
     private val movement = SummonMovement(mob)
     private val siegeRoutes = SiegeRoutes(mob, movement)
     private val escape = SummonedEscape.Memory()
     private val mining = SummonedMining(mob, unit)
-    private val minerRetreat = (mob as? SummonedMiner)?.let(::MinerRetreat)
+    private val minerRetreat = if (mob is SummonedMiner) {
+        SummonedRetreat(mob, unit, MatchRules.MINER_RETREAT_NOTICE_RANGE, MatchRules.MINER_RETREAT_LOSE_RANGE)
+    } else null
+    private val villagerRetreat = if (mob is SummonedVillager) {
+        SummonedRetreat(mob, unit, MatchRules.MINER_RETREAT_NOTICE_RANGE, MatchRules.MINER_RETREAT_LOSE_RANGE)
+    } else null
+    private val witchRetreat = if (mob is SummonedWitch) {
+        SummonedRetreat(mob, unit, MatchRules.WITCH_RETREAT_NOTICE_RANGE, MatchRules.WITCH_RETREAT_LOSE_RANGE)
+    } else null
     private var summonPos: BlockPos? = null
+    private var callRequesterId: UUID? = null
     private var homePos: BlockPos? = null
     private var commandMode = CommandMode.EXPEDITION
     private var followOwnerId: UUID? = null
@@ -67,6 +75,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var returningHome = false
     private var fuseLive = false
     private var fuseBuilding: SiteCoreBlockEntity? = null
+    var enchantedByTable: Boolean = false
     private val travelSpeed = when (mob) {
         is SummonedIllusioner -> MatchRules.ILLUSIONER_WALK_SPEED
         is SummonedVillager -> MatchRules.VILLAGER_WALK_SPEED
@@ -80,18 +89,57 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     fun carriedOre(): Int = mining.carriedOre()
 
+    fun assignedMinerAnchor(): BlockPos? = mining.assignedAnchor()
+
+    fun assignMinerAnchor(pos: BlockPos?, requester: UUID? = null) {
+        mining.assignAnchor(pos)
+        if (pos != null) {
+            acceptCall(pos, requester)
+        } else {
+            finishCall()
+        }
+    }
+
+    fun requestMinerDeliverNow(): Boolean = mining.requestDeliverNow()
+
+    fun minerStatusSummary(level: ServerLevel): String {
+        if (minerRetreat?.active == true) return "撤离避险中"
+        if (following()) return "跟随玩家中"
+        val dest = summonPos
+        if (dest != null) {
+            val site = level.getBlockEntity(dest) as? SiteCoreBlockEntity
+            return when (site?.buildingId) {
+                Buildings.BASE.id -> "赶往己方基地中"
+                Buildings.RELAY.id -> "赶往传输装置中"
+                else -> "赶往目标点中"
+            }
+        }
+        return mining.statusText(level)
+    }
+
     fun called(): Boolean = summonPos != null
 
     fun callDestination(): BlockPos? = summonPos
 
     fun finishCall() {
         summonPos = null
+        callRequesterId = null
+    }
+
+    fun failCall(level: ServerLevel, text: String) {
+        val id = callRequesterId
+        finishCall()
+        if (id != null) {
+            level.server.playerList.getPlayer(id)?.sendSystemMessage(net.minecraft.network.chat.Component.literal(text))
+        }
     }
 
     fun distanceToCenter(pos: BlockPos): Double = distanceToCore(pos)
 
-    fun acceptCall(pos: BlockPos) {
+    fun acceptCall(pos: BlockPos, requester: UUID? = null) {
+        if (following()) becomeExpedition(leaveHold = false)
         summonPos = pos.immutable()
+        callRequesterId = requester
         mining.redirect()
         phase = Phase.PATH
         focusId = null
@@ -121,8 +169,37 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         return site
     }
 
-    fun rebindHome(from: BlockPos, to: BlockPos) {
-        if (homePos == from) homePos = to.immutable()
+    fun rebindBuilding(from: BlockPos, site: SiteCoreBlockEntity) {
+        if (homePos == from) homePos = site.blockPos.immutable()
+        if (site.team != unit.summonedTeam) return
+        if (stats.miner && (site.buildingId == Buildings.RELAY.id || site.buildingId == Buildings.BASE.id)) {
+            if (summonPos == from) {
+                summonPos = site.blockPos.immutable()
+                mining.redirect()
+            }
+            if (mining.assignedAnchor() == from) {
+                mining.assignAnchor(site.blockPos)
+            }
+        }
+        val villager = mob as? SummonedVillager
+        if (villager != null) {
+            if ((site.buildingId == Buildings.FARMLAND.id || site.buildingId == Buildings.LIBRARY.id) && summonPos == from) {
+                summonPos = site.blockPos.immutable()
+                villager.longTravel.reset()
+            }
+            if (site.buildingId == Buildings.FARMLAND.id && villager.assignedFarm == from) {
+                villager.assignedFarm = site.blockPos.immutable()
+            }
+            if (site.buildingId == Buildings.LIBRARY.id && villager.librarianLibrary == from) {
+                villager.librarianLibrary = site.blockPos.immutable()
+            }
+            if (villager.librarianLastRecordPos == from) {
+                villager.librarianLastRecordPos = site.blockPos.immutable()
+            }
+            villager.librarianCooldowns.remove(from)?.let { until ->
+                villager.librarianCooldowns[site.blockPos.immutable()] = until
+            }
+        }
     }
 
     fun reassertIfHome(pos: BlockPos) {
@@ -140,13 +217,21 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     fun siegingTeam(team: String): Boolean {
         if (team.isEmpty() || phase != Phase.PATH) return false
-        val hit = nearestSiegeTarget() ?: return false
+        val hit = siegeTargets.nearest(stats.attackRange) ?: return false
         return hit.core.team == team
     }
 
     internal fun tickCombat(level: ServerLevel) {
         if (!prepare(level)) return
         refreshCommand(level)
+        witchRetreat?.detect(level)
+        if (witchRetreat?.active == true) {
+            if (phase != Phase.PATH) enterPath()
+            stopTravel()
+            mob.target = null
+            witchRetreat.tick(level, canMove = !escape.acted)
+            return
+        }
         if (commandMode == CommandMode.FOLLOW) {
             tickFollow(level)
             return
@@ -162,9 +247,11 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         returningHome = false
         when (phase) {
             Phase.COUNTER -> tickCounter(level)
-            else -> if (!stats.fangs || !kiteIfThreatened(level)) tickSeek(level)
+            else -> if (!tryTaunt(level) && (!stats.fangs || !kiteIfThreatened(level))) tickSeek(level)
         }
     }
+
+    internal fun witchRetreatTarget(): LivingEntity? = witchRetreat?.pursuer
 
     internal fun tickMinerWork(level: ServerLevel) {
         if (!prepare(level)) return
@@ -190,17 +277,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             }
             becomeExpedition(leaveHold = true)
         }
-        if (phase == Phase.COUNTER) {
-            val focus = living(level, focusId)
-            if (focus is SummonedUnit && canKeepFocus(focus) && targets.inReach(focus, chaseRadius) &&
-                ticksSinceExchange < MonsterRules.COUNTER_END_TICKS
-            ) {
-                mining.pause()
-                tryAttack(focus)
-                return
-            }
-            enterPath()
-        }
+        if (phase != Phase.PATH) enterPath()
         recoverRadius()
         movement.stop()
         mob.target = null
@@ -229,6 +306,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             tickCounter(level)
             return
         }
+        if (tryTaunt(level)) return
         val ordered = ownerEvokerBuilding(level)
         if (ordered != null) {
             if (phase != Phase.PATH) enterPath()
@@ -336,6 +414,18 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         return true
     }
 
+    internal fun isVillagerRetreating(): Boolean = villagerRetreat?.active == true
+
+    internal fun villagerRetreatGoal(): Vec3? = villagerRetreat?.escapeGoal()
+
+    internal fun tickVillagerRetreat(level: ServerLevel, canMove: Boolean): Boolean {
+        val retreat = villagerRetreat ?: return false
+        retreat.detect(level)
+        if (!retreat.active) return false
+        retreat.tick(level, canMove = canMove)
+        return true
+    }
+
     internal fun armCreeper() {
         (mob as? SummonedCreeper)?.arm(fuseLive, fuseBuilding)
     }
@@ -350,6 +440,14 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         if (unreachableCores.isNotEmpty()) {
             val checkTerrain = livingScanDue()
             unreachableCores.values.removeIf { it.retry(mob.tickCount, level, checkTerrain) }
+        }
+        val lockedCore = corePos?.let { SiteCores.find(level, it) }
+        if (lockedCore?.canBeTargetedBySummons(level.gameTime) == false) {
+            corePos = null
+            coreTimer = MonsterRules.CORE_RETARGET_TICKS
+            distantTimer = 0
+            siegeTargets.invalidate()
+            siegeRoutes.stop()
         }
         if (unit.kindId != SummonedVex.VEX_ID) tickEscape(level)
         siegeInRange = false
@@ -381,6 +479,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     private fun travelGoal(level: ServerLevel): Vec3? {
         if (minerRetreat?.active == true) return minerRetreat.escapeGoal()
+        if (witchRetreat?.active == true) return witchRetreat.escapeGoal()
         mining.travelDestination()?.let { return it }
         movement.destination?.let { return it }
         val focus = mob.target
@@ -394,25 +493,37 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     }
 
     fun onDamaged(level: ServerLevel, source: DamageSource) {
-        if (source.`is`(DamageTypes.THORNS)) return
+        if (source.`is`(DamageTypes.THORNS) || witchRetreat?.active == true) return
         val sourceEntity = source.entity as? LivingEntity
         if (minerRetreat != null) {
-            if (sourceEntity is ServerPlayer) {
+            val dangerPos = sourceEntity?.position() ?: source.sourcePosition ?: mob.position()
+            mining.markDanger(dangerPos)
+            if (sourceEntity != null && (sourceEntity is ServerPlayer || sourceEntity is SummonedUnit)) {
                 minerRetreat.hurtBy(sourceEntity)
-                return
+            } else {
+                minerRetreat.evadeDanger(dangerPos)
             }
-            if (minerRetreat.active || sourceEntity !is SummonedUnit || !targets.inReach(sourceEntity, chaseRadius)) return
+            return
+        }
+        if (villagerRetreat != null) {
+            val dangerPos = sourceEntity?.position() ?: source.sourcePosition ?: mob.position()
+            if (sourceEntity != null && (sourceEntity is ServerPlayer || sourceEntity is SummonedUnit)) {
+                villagerRetreat.hurtBy(sourceEntity)
+            } else {
+                villagerRetreat.evadeDanger(dangerPos)
+            }
+            return
         }
         if (stats.buildingsOnly && !holdingActive(level)) return
         if (aboveHalfCalm()) return
         if (commandMode == CommandMode.FOLLOW && suppressesFollowCounter(level)) return
-        if (minerRetreat == null && holdingActive(level)) {
+        if (holdingActive(level)) {
             onHoldDamaged(level, source)
             return
         }
         val attacker = sourceEntity?.let(targets::redirectActor)
         if (attacker != null && Targeting.canSeek(attacker) && shouldKeepCurrentTarget(level, attacker)) return
-        val chosen = (if (minerRetreat != null) attacker else CounterTargeting.select(
+        val chosen = CounterTargeting.select(
             TargetWorlds.world,
             level,
             mob.position(),
@@ -421,7 +532,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             mob,
             attacker,
             targets::redirectActor,
-        )) ?: return
+        ) ?: return
         phase = Phase.COUNTER
         counterSourceId = attacker?.uuid
         focusId = chosen.uuid
@@ -461,6 +572,8 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         output.putString("FollowOwner", followOwnerId?.toString() ?: "")
         output.putBoolean("ReturningToOwner", returningToOwner)
         output.putInt("HoldEpochSeen", holdEpochSeen)
+        if (enchantedByTable) output.putBoolean("EnchantedByTable", true)
+        if (nextGranaryHeal > 0) output.putLong("NextGranaryHeal", nextGranaryHeal)
     }
 
     fun load(input: net.minecraft.world.level.storage.ValueInput) {
@@ -468,6 +581,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         if (Monsters.byId(unit.kindId) == null) unit.kindId = Monsters.ZOMBIE.id
         val storedTeam = input.getStringOr("Team", "")
         unit.summonedTeam = storedTeam.ifEmpty { "" }
+        nextGranaryHeal = input.getLongOr("NextGranaryHeal", 0L)
         phase = runCatching { Phase.valueOf(input.getStringOr("Phase", Phase.PATH.name)) }.getOrDefault(Phase.PATH)
         chaseRadius = input.getDoubleOr("ChaseRadius", stats.chaseRadiusStart)
         if (unit.kindId == SummonedVex.VEX_ID) chaseRadius = stats.chaseRadiusMax
@@ -495,7 +609,9 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }.getOrDefault(CommandMode.EXPEDITION)
         followOwnerId = readId(input, "FollowOwner")
         returningToOwner = input.getBooleanOr("ReturningToOwner", false)
+        if (stats.miner && called() && following()) becomeExpedition(leaveHold = false)
         holdEpochSeen = input.getIntOr("HoldEpochSeen", 0)
+        enchantedByTable = input.getBooleanOr("EnchantedByTable", false)
         SummonedGear.applyStats(mob, stats, fill = false)
     }
 
@@ -526,6 +642,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             tickHoldCounter(level, origin, range)
             return
         }
+        if (tryTaunt(level, origin, range)) return
         val kept = living(level, focusId)
         val keptInRange = kept != null && Targeting.canSeek(kept) &&
             Targeting.distanceToBox(origin, kept.boundingBox) <= range
@@ -616,6 +733,15 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }
     }
 
+    private fun tryTaunt(level: ServerLevel, origin: Vec3? = null, leash: Double = 0.0): Boolean {
+        val core = ScarecrowWork.target(level, mob, unit.summonedTeam, origin, leash) ?: return false
+        if (phase != Phase.PATH) enterPath()
+        mob.target = null
+        focusCore(core)
+        siege(core, forced = true)
+        return true
+    }
+
     private fun tickSeek(level: ServerLevel) {
         val core = refreshCore(level)
         if (core != null) {
@@ -656,16 +782,18 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         mob.navigation.stop()
     }
 
-    private fun siege(core: SiteCoreBlockEntity) {
+    private fun siege(core: SiteCoreBlockEntity, forced: Boolean = false) {
+        if (targets.skipsBuilding(core)) return
+        val only = core.takeIf { forced }
         if (unit.kindId == SummonedVex.VEX_ID) {
-            flySiege(core)
+            flySiege(core, only)
             return
         }
         if (escape.acted) return
         val level = mob.level() as? ServerLevel ?: return
         recoverRadius()
         if (stats.fangs) {
-            if (nearestSiegeTarget() == null) {
+            if (siegeTargets.nearest(stats.attackRange, only) == null) {
                 approachSiege(level, core)
                 return
             }
@@ -677,7 +805,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             return
         }
         val wall = if (!stats.ignoresDefensive) siegeRoutes.blockingWall(level, core, unit.summonedTeam, stats.attackRange) else null
-        val hit = wall?.let { SiegeHit(it.core, it.pos) } ?: nearestSiegeTarget()
+        val hit = wall?.let { SiegeHit(it.core, it.pos) } ?: siegeTargets.nearest(stats.attackRange, only)
         if (stats.explodes) {
             if (hit != null) {
                 siegeInRange = true
@@ -735,14 +863,14 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         buildingSwing(world)
     }
 
-    private fun flySiege(core: SiteCoreBlockEntity) {
+    private fun flySiege(core: SiteCoreBlockEntity, only: SiteCoreBlockEntity? = null) {
         recoverRadius()
         movement.stop()
         mob.navigation.stop()
         val aim = Vec3.atCenterOf(core.blockPos)
         mob.lookControl.setLookAt(aim)
         mob.moveControl.setWantedPosition(aim.x, aim.y, aim.z, 1.0)
-        val hit = nearestSiegeTarget()
+        val hit = siegeTargets.nearest(stats.attackRange, only)
         if (hit == null || hit.core.blockPos != core.blockPos) return
         buildingCooldown--
         if (buildingCooldown > 0) return
@@ -751,65 +879,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         swingAtBuilding()
         val name = Monsters.byId(unit.kindId)?.displayName ?: unit.kindId
         hit.core.damageFromMonster(mob, unit.summonedTeam, stats.buildingDamage, hit.pos, name)
-    }
-
-    private fun nearestSiegeTarget(): SiegeHit? {
-        val now = mob.tickCount
-        if (siegeScanTick != Int.MIN_VALUE && now - siegeScanTick < 4 &&
-            siegeScanHit?.core?.let(targets::skipsBuilding) != true
-        ) return siegeScanHit
-        siegeScanTick = now
-        siegeScanHit = findSiegeTarget()
-        return siegeScanHit
-    }
-
-    private fun findSiegeTarget(): SiegeHit? {
-        val world = mob.level() as? ServerLevel ?: return null
-        val range = stats.attackRange
-        val rangeSq = range * range
-        val supported = HashMap<SiteCoreBlockEntity, Boolean>()
-        var best: SiegeHit? = null
-        var bestDist = Double.POSITIVE_INFINITY
-        fun consider(core: SiteCoreBlockEntity, pos: BlockPos) {
-            if (core.isRemoved || core.health <= 0 || core.team == unit.summonedTeam || targets.skipsBuilding(core)) return
-            if (Buildings.neutral(core.buildingId)) return
-            if (BuildingStyles.monsterIgnoresPart(core, pos)) return
-            val dx = mob.x - (pos.x + 0.5)
-            val dy = mob.y - (pos.y + 0.5)
-            val dz = mob.z - (pos.z + 0.5)
-            val distSq = dx * dx + dy * dy + dz * dz
-            if (distSq <= rangeSq && distSq < bestDist) {
-                if (supported.getOrPut(core) { targets.redirectCore(world, core) !== core }) return
-                bestDist = distSq
-                best = SiegeHit(core, pos)
-            }
-        }
-        val radius = kotlin.math.ceil(range).toInt()
-        val local = radius <= 3
-        val cull = (range + 96.0) * (range + 96.0)
-        for (core in SiteCores.inLevel(world)) {
-            consider(core, core.blockPos)
-            if (local) {
-                val coreDx = mob.x - (core.blockPos.x + 0.5)
-                val coreDz = mob.z - (core.blockPos.z + 0.5)
-                if (coreDx * coreDx + coreDz * coreDz > cull) continue
-            }
-            for (part in core.partPositions) consider(core, part)
-        }
-        if (!local) return best
-        val origin = mob.blockPosition()
-        for (x in -radius..radius) {
-            for (y in -radius..radius) {
-                for (z in -radius..radius) {
-                    val pos = origin.offset(x, y, z)
-                    val state = world.getBlockState(pos)
-                    if (state.block !is SiteStructureBlock) continue
-                    val owner = BuildingMining.resolve(world, pos, state) ?: continue
-                    consider(owner, pos)
-                }
-            }
-        }
-        return best
     }
 
     private fun recoverRadius() {
@@ -898,7 +967,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         (unit as? SummonedPillager)?.crossbowAi?.engage(target)
     }
 
-    internal fun pillagerCombatArea(level: ServerLevel): PillagerAi.CombatArea? {
+    internal fun combatArea(level: ServerLevel): PillagerAi.CombatArea? {
         val owner = followOwner(level)
         if (owner != null) return PillagerAi.CombatArea(owner.position(), MatchRules.FOLLOW_LEASH)
         val site = homeSite(level) ?: return null
@@ -906,16 +975,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         return PillagerAi.CombatArea(Vec3.atCenterOf(site.holdOrigin()), MatchRules.PILLAGER_HOLD_RANGE)
     }
 
-    internal fun canMovePillagerForCombat(): Boolean = !escape.acted
+    internal fun canMoveForCombat(): Boolean = !escape.acted
 
     fun shoot(level: ServerLevel, target: LivingEntity, speedMultiplier: Float = 1f): Boolean {
         if (!canKeepFocus(target)) return false
-        val arrow = SummonArrow(ModMonsters.SUMMON_ARROW, level)
-        arrow.attackDamage = stats.playerAttack.toFloat()
-        arrow.ownerTeam = unit.summonedTeam
-        arrow.owner = mob
+        val weapon = mob.mainHandItem
         val start = mob.eyePosition
-        arrow.snapTo(start.x, start.y, start.z, mob.yRot, mob.xRot)
         val dx = target.x - mob.x
         val dz = target.z - mob.z
         val horizontal = sqrt(dx * dx + dz * dz)
@@ -923,8 +988,21 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val spread = (14 - level.difficulty.id * 4).coerceAtLeast(0).toFloat()
         // Faster arrows spend less time falling before they reach the target.
         val dropCompensation = horizontal * 0.2 / (speedMultiplier * speedMultiplier)
-        arrow.shoot(dx, dy + dropCompensation, dz, MonsterRules.SKELETON_BOW_SPEED * speedMultiplier, spread)
-        if (!level.addFreshEntity(arrow)) return false
+        val shots = if (stats.usesCrossbow) weapon.get(DataComponents.CHARGED_PROJECTILES)?.items?.size ?: 1 else 1
+        var fired = false
+        for (index in 0 until shots.coerceAtLeast(1)) {
+            val angle = Math.toRadians((index - (shots - 1) * 0.5) * 10).toFloat()
+            val direction = Vec3(dx, dy + dropCompensation, dz).yRot(angle)
+            val arrow = SummonArrow(ModMonsters.SUMMON_ARROW, level)
+            arrow.attackDamage = stats.playerAttack.toFloat()
+            arrow.ownerTeam = unit.summonedTeam
+            arrow.owner = mob
+            arrow.snapTo(start.x, start.y, start.z, mob.yRot, mob.xRot)
+            arrow.shoot(direction.x, direction.y, direction.z, MonsterRules.SKELETON_BOW_SPEED * speedMultiplier, spread)
+            arrow.loadWeapon(level, weapon)
+            if (level.addFreshEntity(arrow)) fired = true
+        }
+        if (!fired) return false
         val pitch = 1f / (mob.random.nextFloat() * 0.4f + 0.8f)
         val sound = if (stats.usesCrossbow) SoundEvents.CROSSBOW_SHOOT else SoundEvents.SKELETON_SHOOT
         mob.playSound(sound, 1f, pitch)
@@ -1024,10 +1102,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         COUNTER,
     }
 
-    private data class SiegeHit(val core: SiteCoreBlockEntity, val pos: BlockPos)
-
     fun applyCommand(player: ServerPlayer, follow: Boolean) {
         if (follow) {
+            if (stats.miner && called()) {
+                finishCall()
+                mining.redirect()
+            }
             commandMode = CommandMode.FOLLOW
             followOwnerId = player.uuid
             returningToOwner = false
@@ -1122,6 +1202,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     }
 
     private fun tickFollowSeek(level: ServerLevel, owner: ServerPlayer) {
+        if (tryTaunt(level, owner.position(), MatchRules.FOLLOW_LEASH)) return
         if (!skipsLiving()) {
             val kept = living(level, focusId)
             if (kept != null && phase == Phase.CHASE && Targeting.canSeek(kept) && targets.inReach(kept, chaseRadius) && !livingScanDue()) {

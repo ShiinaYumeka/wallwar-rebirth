@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.level.Level
+import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
@@ -44,10 +45,10 @@ object SummonedUnits {
         return ArrayList(units)
     }
 
-    fun rebindHomes(level: ServerLevel, from: BlockPos, to: BlockPos) {
+    fun rebindBuilding(level: ServerLevel, from: BlockPos, site: SiteCoreBlockEntity) {
         for (unit in all()) {
             if (unit.living().level() !== level) continue
-            unit.mind.rebindHome(from, to)
+            unit.mind.rebindBuilding(from, site)
         }
     }
 

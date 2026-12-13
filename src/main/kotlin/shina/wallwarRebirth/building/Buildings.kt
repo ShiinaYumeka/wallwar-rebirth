@@ -1,6 +1,5 @@
 package shina.wallwarRebirth.building
 
-import net.minecraft.tags.ItemTags
 import net.minecraft.world.item.Items
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.rules.MatchRules
@@ -225,13 +224,13 @@ object Buildings {
         maxLevel = MatchRules.FARMLAND_GROWTH_SECONDS.size,
         structure = { level -> WallwarMod.idOf("building/farmland/level_$level") },
         upgrades = listOf(
-            UpgradeCost(2, listOf(ItemAmount(Items.OAK_LOG, MatchRules.FARMLAND_UPGRADE_TWO_LOGS, "原木", ItemTags.LOGS))),
-            UpgradeCost(3, listOf(ItemAmount(Items.OAK_LOG, MatchRules.FARMLAND_UPGRADE_THREE_LOGS, "原木", ItemTags.LOGS))),
+            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_TWO_WHEAT, "小麦"))),
+            UpgradeCost(3, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_THREE_WHEAT, "小麦"))),
         ),
         production = emptyList(),
         healthByLevel = List(MatchRules.FARMLAND_GROWTH_SECONDS.size) { MatchRules.FARMLAND_HEALTH },
         icon = Items.COMPOSTER,
-        summary = "种植小麦，可将村民转职为农民",
+        summary = "放置时生成一名农民，种植并收获小麦",
         details = MatchRules.FARMLAND_GROWTH_SECONDS.mapIndexed { index, seconds ->
             LevelNote(index + 1, "小麦每 $seconds 秒生长 1 个阶段。")
         },
@@ -391,12 +390,12 @@ object Buildings {
         maxLevel = 3,
         structure = { level -> WallwarMod.idOf("building/pillager/level_$level") },
         upgrades = listOf(
-            UpgradeCost(2, listOf(ItemAmount(Items.IRON_INGOT, MatchRules.PILLAGER_TOWER_UPGRADE_2_IRON, "铁锭"))),
+            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.PILLAGER_TOWER_UPGRADE_2_WHEAT, "小麦"))),
             UpgradeCost(
                 3,
                 listOf(
-                    ItemAmount(Items.IRON_INGOT, MatchRules.PILLAGER_TOWER_UPGRADE_3_IRON, "铁锭"),
-                    ItemAmount(Items.DIAMOND, MatchRules.PILLAGER_TOWER_UPGRADE_3_DIAMOND, "钻石"),
+                    ItemAmount(Items.WHEAT, MatchRules.PILLAGER_TOWER_UPGRADE_3_WHEAT, "小麦"),
+                    ItemAmount(Items.BOOK, MatchRules.PILLAGER_TOWER_UPGRADE_3_BOOK, "书"),
                 ),
             ),
         ),
@@ -435,7 +434,113 @@ object Buildings {
         neutral = true,
     )
 
-    private val all = listOf(BASE, WALL, TOWER, TESLA, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
+    val LIBRARY = BuildingDefinition(
+        purchaseCosts = listOf(ItemAmount(Items.WHEAT, MatchRules.LIBRARY_PRICE_WHEAT, "小麦")),
+        id = "library",
+        displayName = "大图书馆",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 1,
+        structure = { _ -> WallwarMod.idOf("building/library/level_1") },
+        upgrades = emptyList(),
+        production = emptyList(),
+        healthByLevel = listOf(MatchRules.LIBRARY_HEALTH),
+        icon = Items.LECTERN,
+        summary = "召集村民成为图书管理员，写书入库或供给附魔台书架",
+        details = listOf(
+            LevelNote(1, "每队限 1 座，不能升级\n批量写书，每本耗小麦 ×2、记录点 ×4\n巡逻按直线路程给倍率，单座建筑冷却 90 秒\n默认产书直接入库；可切换为每 3 本制 1 个书架供给附魔台"),
+        ),
+        footprint = Footprint.RECT_11_9,
+        acceptsModules = false,
+        acceptsDiffusion = false,
+        teamUnique = true,
+    )
+
+    val ENCHANTING_TABLE = BuildingDefinition(
+        purchaseCosts = listOf(
+            ItemAmount(Items.IRON_INGOT, MatchRules.ENCHANTING_TABLE_PRICE_IRON, "铁锭"),
+            ItemAmount(Items.DIAMOND, MatchRules.ENCHANTING_TABLE_PRICE_DIAMOND, "钻石"),
+        ),
+        id = "enchanting_table",
+        displayName = "附魔台",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 3,
+        structure = { level -> WallwarMod.idOf("building/enchanting_table/level_$level") },
+        upgrades = emptyList(),
+        production = emptyList(),
+        healthByLevel = List(3) { MatchRules.ENCHANTING_TABLE_HEALTH },
+        icon = Items.ENCHANTING_TABLE,
+        summary = "自动为附近有装备的友方唤灵附魔，也可供玩家洗词条",
+        details = listOf(
+            LevelNote(1, "需书架 0 个 · 自动附魔半径 8 格\n唤灵耗青金石 ×1，含护甲时 ×2\n玩家洗主手装备耗青金石 ×4"),
+            LevelNote(2, "需书架 8 个 · 自动附魔半径 16 格\n唤灵耗青金石 ×2，含护甲时 ×4\n玩家洗主手装备耗青金石 ×4"),
+            LevelNote(3, "需书架 16 个 · 自动附魔半径 24 格\n唤灵耗青金石 ×3，含护甲时 ×6\n玩家洗主手装备耗青金石 ×4"),
+        ),
+        footprint = Footprint.SQUARE_9,
+        acceptsModules = false,
+        acceptsDiffusion = false,
+        teamUnique = true,
+    )
+
+    val GRANARY = BuildingDefinition(
+        id = "granary",
+        displayName = "粮屯",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 1,
+        structure = { WallwarMod.idOf("building/granary/level_1") },
+        upgrades = emptyList(),
+        production = emptyList(),
+        healthByLevel = listOf(MatchRules.GRANARY_HEALTH),
+        icon = Items.BARREL,
+        summary = "依托农田规模生产食物，治疗友方唤灵并可取出全麦面包",
+        details = listOf(LevelNote(1, "每 10 秒按我方农田总等级产出食物（上限 120）\n存粮越多档位越高，产粮更快、治疗越强（每 3 秒耗 1/2/3 食物）\n面板可用 6 份食物取出 1 个全麦面包")),
+        purchaseCosts = listOf(ItemAmount(Items.WHEAT, MatchRules.GRANARY_PRICE_WHEAT, "小麦")),
+    )
+
+    val SCARECROW = BuildingDefinition(
+        id = "scarecrow",
+        displayName = "稻草人",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 3,
+        structure = { WallwarMod.idOf("building/scarecrow/level_$it") },
+        upgrades = listOf(
+            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.SCARECROW_UPGRADE_2_WHEAT, "小麦"))),
+            UpgradeCost(3, listOf(ItemAmount(Items.WHEAT, MatchRules.SCARECROW_UPGRADE_3_WHEAT, "小麦"))),
+        ),
+        production = emptyList(),
+        healthByLevel = MatchRules.SCARECROW_HEALTH,
+        icon = Items.HAY_BLOCK,
+        summary = "吸引范围内敌方唤灵优先攻击这里",
+        details = listOf(LevelNote(1, "嘲讽半径 10 / 14 / 18 格")),
+        footprint = Footprint.SQUARE_5,
+        acceptsModules = true,
+        acceptsDiffusion = true,
+        defensive = true,
+        purchaseCosts = listOf(ItemAmount(Items.WHEAT, MatchRules.SCARECROW_PRICE_WHEAT, "小麦")),
+    )
+
+    val BREWING_SHED = BuildingDefinition(
+        id = "brewing_shed",
+        displayName = "酿造药棚",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 3,
+        structure = { WallwarMod.idOf("building/brewing_shed/level_$it") },
+        upgrades = listOf(
+            UpgradeCost(2, brewingCost(MatchRules.BREWING_SHED_UPGRADE_2_BOOK, MatchRules.BREWING_SHED_UPGRADE_2_WHEAT)),
+            UpgradeCost(3, brewingCost(MatchRules.BREWING_SHED_UPGRADE_3_BOOK, MatchRules.BREWING_SHED_UPGRADE_3_WHEAT)),
+        ),
+        production = emptyList(),
+        healthByLevel = List(3) { MatchRules.BREWING_SHED_HEALTH },
+        icon = Items.BREWING_STAND,
+        summary = "消耗小麦炼制喷溅药水，并解锁唤灵·女巫",
+        details = listOf(LevelNote(1, "每队限 1 座，需已放置的大图书馆才能购买\n消耗小麦排队炼药，完成后自动入库\n增益只对友方生效，减益只对敌方生效")),
+        teamUnique = true,
+        purchaseCosts = brewingCost(MatchRules.BREWING_SHED_PRICE_BOOK, MatchRules.BREWING_SHED_PRICE_WHEAT),
+    )
+
+    private fun brewingCost(books: Int, wheat: Int) =
+        listOf(ItemAmount(Items.BOOK, books, "书"), ItemAmount(Items.WHEAT, wheat, "小麦"))
+
+    private val all = listOf(BASE, WALL, TOWER, TESLA, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, LIBRARY, ENCHANTING_TABLE, GRANARY, SCARECROW, BREWING_SHED, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
 
     fun byId(id: String): BuildingDefinition? = all.firstOrNull { it.id == id }
 

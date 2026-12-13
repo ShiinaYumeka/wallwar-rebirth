@@ -36,7 +36,7 @@ internal object BuildingOwnershipParticles {
         val particles = HashMap<String, DustParticleOptions>()
         for (site in sites) {
             val center = Vec3.atBottomCenterOf(site.blockPos)
-            if (conquerors.isNotEmpty() && (!site.reinforce.isEmpty || !site.reinforceTwo.isEmpty)) {
+            if (conquerors.isNotEmpty() && (!site.reinforce.isEmpty || !site.reinforceTwo.isEmpty || !site.diffuse.isEmpty)) {
                 val audience = conquerors.filter { it.distanceToSqr(center) <= VIEW_RANGE * VIEW_RANGE }
                 if (audience.isNotEmpty()) showReinforcement(site, audience)
             }

@@ -22,8 +22,6 @@ import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.storage.LevelData
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.building.ModuleSlot
-import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.item.MatchMenuItem
 import shina.wallwarRebirth.item.ModItems
 import shina.wallwarRebirth.item.PortableTerminalItem
@@ -33,8 +31,6 @@ import shina.wallwarRebirth.item.TutorialReadyItem
 import shina.wallwarRebirth.match.BoundItems
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.match.MatchRoster
-import shina.wallwarRebirth.monster.MonsterDefinition
-import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.profession.SkillCooldownDisplay
 import shina.wallwarRebirth.profession.SkillInventory
@@ -106,12 +102,6 @@ object TutorialManager {
 
     fun hasActiveFight(): Boolean = sessionsBySlot.values.any { it.isFighting() }
 
-    fun isSlotFrozen(level: Level, pos: BlockPos): Boolean {
-        if (!isTutorialWorld(level)) return false
-        val session = sessionAt(pos) ?: return true
-        return !session.isFighting()
-    }
-
     fun sessionOf(playerId: UUID): TutorialSession? = playerToSlot[playerId]?.let { sessionsBySlot[it] }
 
     fun sessionByTeam(team: String): TutorialSession? {
@@ -135,20 +125,6 @@ object TutorialManager {
     }
 
     fun memberOf(playerId: UUID): Match.Member? = sessionOf(playerId)?.memberStates?.get(playerId)
-
-    fun blocksDemolish(player: ServerPlayer, site: SiteCoreBlockEntity): Boolean {
-        if (!isTutorialWorld(player.level())) return false
-        val session = sessionOf(player.uuid) ?: return false
-        if (!session.step.blocksDemolish) return false
-        return site.team == session.redTeam
-    }
-
-    fun clampBuildingDamage(site: SiteCoreBlockEntity, incoming: Int): Int {
-        val world = site.level ?: return incoming
-        if (!isTutorialWorld(world)) return incoming
-        val session = sessionAt(site.blockPos) ?: return incoming
-        return TutorialDirector.clampBuildingDamage(session, site, incoming)
-    }
 
     // ---- Lobby entry gate ----
 
@@ -671,83 +647,6 @@ object TutorialManager {
     }
 
     // ---- Director Hook Bridges ----
-
-    fun onBuildingUpgraded(player: ServerPlayer, site: SiteCoreBlockEntity) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onBuildingUpgraded(level.server, level, session, site)
-    }
-
-    fun onBuildingPlaced(player: ServerPlayer, site: SiteCoreBlockEntity) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onBuildingPlaced(level.server, level, session, player, site)
-    }
-
-    fun onBarracksProduced(site: SiteCoreBlockEntity, definition: MonsterDefinition, spawned: List<net.minecraft.world.entity.LivingEntity>) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onBarracksProduced(level.server, level, session, site, definition, spawned)
-    }
-
-    fun onBarracksSelectMonster(player: ServerPlayer, site: SiteCoreBlockEntity, monster: MonsterDefinition) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onBarracksSelectMonster(level.server, session, player, site, monster)
-    }
-
-    fun onBarracksTick(site: SiteCoreBlockEntity) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onBarracksTick(session, site)
-    }
-
-    fun onOreMined(player: ServerPlayer) {
-        val level = player.level()
-        if (!isTutorialWorld(level)) return
-        val session = sessionOf(player.uuid) ?: return
-        TutorialDirector.onOreMined(level.server, session, player)
-    }
-
-    fun onMinerDelivered(level: ServerLevel, team: String, delivered: Int) {
-        if (!isTutorialWorld(level) || delivered <= 0) return
-        val session = sessionByTeam(team) ?: return
-        if (team != session.redTeam) return
-        TutorialDirector.onMinerDelivered(level.server, session, delivered)
-    }
-
-    fun onReactorCaptureStart(site: SiteCoreBlockEntity, villager: SummonedVillager) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onReactorCaptureStart(level.server, level, session, site, villager)
-    }
-
-    fun onReactorCaptured(site: SiteCoreBlockEntity) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onReactorCaptured(level.server, level, session, site)
-    }
-
-    fun onModuleInstalled(site: SiteCoreBlockEntity, slot: ModuleSlot) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onModuleInstalled(level.server, level, session, site, slot)
-    }
-
-    fun onBuildingDestroyed(site: SiteCoreBlockEntity) {
-        val level = site.level as? ServerLevel ?: return
-        if (!isTutorialWorld(level)) return
-        val session = sessionAt(site.blockPos) ?: return
-        TutorialDirector.onBuildingDestroyed(level.server, level, session, site)
-    }
 
     fun onBaseFallen(level: ServerLevel, team: String) {
         val session = sessionByTeam(team) ?: return

@@ -60,8 +60,8 @@ object Classes {
             "矿工",
             { ModItems.SKILL_MINER },
             Items.CLOCK,
-            "挖矿时有 50% 概率额外掉落 1 次\n有急迫时必定触发",
-            "黄金时刻：获得急迫 I，持续 30 秒\n冷却 60 秒",
+            "挖矿时必定额外掉落 1 次",
+            "黄金时刻：获得急迫 II，持续 30 秒\n冷却 60 秒",
         ),
         Spec(
             WRECKER,
@@ -69,7 +69,7 @@ object Classes {
             { ModItems.SKILL_WRECKER },
             Items.EXPERIENCE_BOTTLE,
             "拆毁敌方建筑时返还 25% 建筑花费，向上取整",
-            "娴熟技巧：清除挖掘疲劳与蓄风\n8 格内有敌方唤灵时，隐身 10 秒\n隐身期间挖掘敌方建筑伤害翻倍，冷却 60 秒",
+            "娴熟技巧：清除挖掘疲劳与蓄风\n8 格内有敌方唤灵时，隐身 10 秒\n隐身期间挖掘敌方建筑伤害翻倍，冷却 90 秒",
         ),
         Spec(
             BASTION,
@@ -84,7 +84,7 @@ object Classes {
             "驱魔人",
             { ModItems.SKILL_SWORDSMAN },
             Items.FEATHER,
-            "商店购剑附带亡灵杀手 II、节肢杀手 II\n被动冷却 180 秒",
+            "商店购剑或矛附带亡灵杀手 III、节肢杀手 III\n被动冷却 180 秒",
             "急速冲刺：获得速度 II，持续 5 秒\n冷却 30 秒",
         ),
         Spec(
@@ -92,15 +92,15 @@ object Classes {
             "征服者",
             { ModItems.SKILL_CONQUEROR },
             Items.IRON_AXE,
-            "装有强化 I 或 II 的建筑会显示金色粒子\n摧毁敌方建筑时返还全部模块青金石费用",
-            "镇压：瞄准 4 格内的敌方防御建筑核心\n基础伤害 8，目标每装 1 个模块再加 4 点\n扩散模块也计入，冷却 90 秒",
+            "装有任一模块的建筑会显示金色粒子\n摧毁敌方建筑时返还全部模块青金石费用",
+            "镇压：瞄准 4 格内的敌方防御建筑核心\n基础伤害 8，目标每装 1 个模块再加 4 点\n扩散模块也计入，冷却 60 秒",
         ),
         Spec(
             CHAMPION,
             "冠军",
             { ModItems.SKILL_CHAMPION },
             Items.GOLDEN_APPLE,
-            "穿齐钻石护甲时，生命上限为 40\n复活时间减半，免疫击退\n受到的非玩家伤害降低 30%\n对非玩家生物增伤 30%，挖建筑伤害翻倍\n触发后头盔获得绑定诅咒，死亡时消失",
+            "穿齐钻石护甲时，生命上限为 40\n复活时间减半，免疫击退\n受到的非玩家伤害降低 50%\n对非玩家生物增伤 50%，挖建筑伤害翻倍\n触发后头盔获得绑定诅咒，死亡时消失",
             "加冕：回满饱食度\n穿齐钻石护甲时，额外回满饱和度\n清除状态效果并回复 20 点生命\n冷却 90 秒",
         ),
         Spec(
@@ -108,23 +108,23 @@ object Classes {
             "指挥官",
             { ModItems.SKILL_COMMANDER },
             Items.GOAT_HORN,
-            "开局获得 3 级兵营，无法另购或另建\n兵营免伤，所受伤害双倍转给我方基地",
-            "调度：回收满血的专属兵营，可重新放置\n冷却 30 秒",
+            "开局获得 3 级兵营，无法另购或另建\n可远离己方建筑放置，不能延伸建造范围\n兵营免伤，所受伤害双倍转给我方基地",
+            "调度：回收满血的专属兵营，可重新放置\n冷却 60 秒",
         ),
         Spec(
             EDGAR,
             "埃德加博士",
             { ModItems.SKILL_EDGAR },
             Items.ROTTEN_FLESH,
-            "你放置的兵营生产普通僵尸的基础间隔为 12 秒\n这些普通僵尸对建筑伤害 +1",
-            "僵尸援军：在脚下召唤 1 只跟随僵尸\n最多同时存活 3 只，冷却 60 秒",
+            "你放置的兵营生产普通僵尸的基础间隔为 12 秒\n特殊僵尸攻击力和建筑伤害各 +1\n生命上限 ${MatchRules.EDGAR_ZOMBIE_HEALTH.toInt()}\n外观为僵尸村民，名称仍为唤灵·僵尸",
+            "僵尸援军：召唤 1 只随行的特殊僵尸\n最多同时存活 3 只，冷却 60 秒",
         ),
         Spec(
             FARMER,
             "农户",
             { ModItems.SKILL_FARMER },
             Items.WHEAT,
-            "手动收割基础掉落 2 颗小麦种子\n时运可增加种子掉落",
+            "你放置农田时，最小间距由 30 格降至 20 格",
             "催熟：右键农田核心，推进 ${MatchRules.FARMER_GROWTH_STAGES} 个生长阶段\n冷却 60 秒",
         ),
         Spec(
@@ -132,7 +132,7 @@ object Classes {
             "木匠",
             { ModItems.SKILL_CARPENTER },
             Items.WOODEN_AXE,
-            "你放置的弩架从 2 级开始",
+            "放置 1 级弩架时直接升至 2 级\n回收后重放的 1 级弩架也可触发\n被动冷却 30 秒",
             "拆装：右键我方弩架核心，回收成物品\n冷却 30 秒",
         ),
         Spec(
@@ -141,7 +141,7 @@ object Classes {
             { ModItems.SKILL_TREASURE },
             Items.DIAMOND,
             "你占领的反应堆基础生产间隔为 ${MatchRules.secondsText(MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)} 秒",
-            "钻石馈赠：获得 1 颗钻石\n冷却 400 秒",
+            "钻石馈赠：获得 1 颗钻石\n冷却 300 秒",
         ),
         Spec(
             LORD,
@@ -149,7 +149,7 @@ object Classes {
             { ModItems.SKILL_LORD },
             Items.SHIELD,
             "你放置的弩架和特斯拉电塔生命上限 +5",
-            "防御阵型：使 16 格内我方弩架和电塔\n在 25 秒内免于唤灵索敌，冷却 120 秒",
+            "防御阵型：使 16 格内我方弩架和电塔\n25 秒内免受唤灵攻击，冷却 120 秒",
         ),
         Spec(
             WORMHOLE,
@@ -161,11 +161,11 @@ object Classes {
         ),
         Spec(
             MECHANIC,
-            "工坊械师",
+            "观察者",
             { ModItems.SKILL_MECHANIC },
             Items.SPYGLASS,
-            "本队拥有对应建筑时生效\n晶化反应炉：靠近晶震装置 16 格时获得速度 I\n传送尖塔：确认标记后传送至落点\n晶核制导炮：标记点引爆一枚投掷 TNT",
-            "战术标记：俯瞰 ${MatchRules.MECHANIC_AIM_SECONDS} 秒，左键标记\n目标须位于我方建筑可放置范围内\n使 ${MatchRules.MECHANIC_MARK_RADIUS.toInt()} 格内敌人发光 ${MatchRules.MECHANIC_GLOW_SECONDS} 秒\n标记、超时或按 Shift 结束后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
+            "手持技能物品时显示全图双方存活唤灵数量",
+            "战术标记：俯瞰 ${MatchRules.MECHANIC_AIM_SECONDS} 秒，左键标记\n可标记对局地图内任意地表点\n使 ${MatchRules.MECHANIC_MARK_RADIUS.toInt()} 格内敌人发光 ${MatchRules.MECHANIC_GLOW_SECONDS} 秒，并在左侧聊天栏记录分类数量\n传送尖塔与晶核制导炮可联动\n标记、超时或按 Shift 结束后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
         ),
     )
 
@@ -303,7 +303,7 @@ object Classes {
     fun applyEffect(player: ServerPlayer, classId: String) {
         when (classId) {
             MINER -> player.addEffect(
-                MobEffectInstance(MobEffects.HASTE, MatchRules.MINER_ACTIVE_TICKS, 0, false, true),
+                MobEffectInstance(MobEffects.HASTE, MatchRules.MINER_ACTIVE_TICKS, 1, false, true),
             )
             SWORDSMAN -> player.addEffect(
                 MobEffectInstance(MobEffects.SPEED, MatchRules.SWORDSMAN_ACTIVE_TICKS, 1, false, true),

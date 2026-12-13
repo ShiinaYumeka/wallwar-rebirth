@@ -76,8 +76,8 @@ internal class PillagerAi(private val unit: SummonedPillager) {
             return
         }
         unit.lookControl.setLookAt(target, 30f, 30f)
-        if (!unit.mind.canMovePillagerForCombat()) return
-        val area = unit.mind.pillagerCombatArea(level)
+        if (!unit.mind.canMoveForCombat()) return
+        val area = unit.mind.combatArea(level)
         val loaded = CrossbowItem.isCharged(unit.mainHandItem)
         val needsSpace = !safeToReload && (movement == Movement.RETREAT || !loaded && !charging)
         if (threat != null && (tooClose || needsSpace) && !travel.failed(Movement.RETREAT to threat.uuid, RETREAT_ATTEMPTS)) {

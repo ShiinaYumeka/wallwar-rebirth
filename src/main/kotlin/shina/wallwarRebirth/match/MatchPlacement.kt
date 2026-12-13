@@ -1,27 +1,43 @@
 package shina.wallwarRebirth.match
-import shina.wallwarRebirth.rules.MatchRules
 
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.Level
 import shina.wallwarRebirth.building.BuildingDefinition
 import shina.wallwarRebirth.building.BuildingFootprints
 import shina.wallwarRebirth.building.Buildings
+import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.contract.WallwarTeams
+import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.tutorial.TutorialManager
 import kotlin.math.abs
 import kotlin.math.max
 
 object MatchPlacement {
+    /** 教学场地共享维度，工人落脚点和指派目标必须属于本队的场地。 */
+    internal fun insideTeamMap(level: Level, team: String, pos: BlockPos): Boolean {
+        if (TutorialManager.isTutorialWorld(level)) {
+            return TutorialManager.sessionByTeam(team)?.bounds?.contains(pos) == true
+        }
+        if (!Match.isArena(level)) return true
+        val min = -Match.mapSize / 2
+        val max = min + Match.mapSize
+        return pos.x in min until max && pos.z in min until max
+    }
+
     fun rejection(
         level: ServerLevel,
         origin: BlockPos,
         definition: BuildingDefinition,
         facing: Direction,
         team: String,
+        independent: Boolean = false,
+        farmSpacing: Double = MatchRules.FARMLAND_PLACEMENT_SPACING,
     ): String? {
         if (!Match.isArena(level)) return null
-        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
+        if (TutorialManager.isTutorialWorld(level)) {
             return tutorialRejection(level, origin, definition, facing, team)
         }
         if (Match.phase != Match.Phase.LOBBY && !Match.isFight()) return "现在不能放置"
@@ -38,7 +54,6 @@ object MatchPlacement {
         if (cells.any { it.x < minX || it.x + 1 > maxX || it.z < minZ || it.z + 1 > maxZ }) {
             return "建筑须与边界至少间隔${clearance}格"
         }
-        val farmSpacing = MatchRules.FARMLAND_PLACEMENT_SPACING
         if (definition.id == Buildings.FARMLAND.id && SiteCores.inLevel(level).any {
                 it.buildingId == Buildings.FARMLAND.id && it.health > 0 && it.blockPos != origin &&
                     Match.horizontal(origin, it.blockPos) <= farmSpacing
@@ -51,16 +66,24 @@ object MatchPlacement {
             if (bases.any { chebyshev(cell, it.second) <= MatchRules.BASE_FORBID }) return "离基地太近"
         }
         if (bases.none { it.first == team }) return "没有队伍"
-        if (!hasFriendlyNearby(level, origin, team)) return "只能放在己方建筑 16 格内"
+        if (!independent && !hasFriendlyNearby(level, origin, team)) return "只能放在己方建筑 16 格内"
         return null
     }
 
-    fun hasFriendlyNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean {
+    fun hasFriendlyNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean =
+        hasNearbyBuilding(level, origin) {
+            it.team == team && it.buildingId != Buildings.MINERAL_REACTOR.id && !it.commandPost
+        }
+
+    internal fun hasHostileNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean =
+        team.isNotEmpty() && hasNearbyBuilding(level, origin) {
+            it.team.isNotEmpty() && WallwarTeams.hostile(team, it.team)
+        }
+
+    private inline fun hasNearbyBuilding(level: ServerLevel, origin: BlockPos, matches: (SiteCoreBlockEntity) -> Boolean): Boolean {
         val range = MatchRules.BUILDING_PLACE_NEAR
-        for (core in SiteCores.all()) {
-            if (core.level !== level || core.isRemoved || core.buildingId.isEmpty()) continue
-            if (core.buildingId == Buildings.MINERAL_REACTOR.id) continue
-            if (core.health <= 0 || core.team != team) continue
+        for (core in SiteCores.inLevel(level)) {
+            if (core.buildingId.isEmpty() || core.health <= 0 || !matches(core)) continue
             if (within(origin, core.blockPos, range)) return true
             for (part in core.partPositions) {
                 if (within(origin, part, range)) return true
@@ -87,7 +110,7 @@ object MatchPlacement {
         facing: Direction,
         team: String,
     ): String? {
-        val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionByTeam(team) ?: return "没有队伍"
+        val session = TutorialManager.sessionByTeam(team) ?: return "没有队伍"
         if (!session.isFighting()) return "现在不能放置"
         val cells = BuildingFootprints.cells(definition, origin, facing)
         val clearance = MatchRules.BUILDING_BORDER_CLEARANCE
@@ -108,8 +131,8 @@ object MatchPlacement {
 
     fun ownHalf(level: ServerLevel, pos: BlockPos, team: String): Boolean {
         if (!Match.isArena(level)) return true
-        if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
-            val session = shina.wallwarRebirth.tutorial.TutorialManager.sessionByTeam(team) ?: return false
+        if (TutorialManager.isTutorialWorld(level)) {
+            val session = TutorialManager.sessionByTeam(team) ?: return false
             val own = if (team == session.redTeam) session.redBasePos else session.blueBasePos
             val enemy = if (team == session.redTeam) session.blueBasePos else session.redBasePos
             return Match.horizontal(pos, own) < Match.horizontal(pos, enemy)

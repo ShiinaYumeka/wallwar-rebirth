@@ -1,24 +1,17 @@
 package shina.wallwarRebirth.building
 
-import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
-import net.minecraft.core.SectionPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket
-import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
-import net.minecraft.tags.FluidTags
 import net.minecraft.tags.ItemTags
 import net.minecraft.world.Containers
-import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
-import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.Items
@@ -27,30 +20,16 @@ import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.block.*
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
-import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
-import shina.wallwarRebirth.util.showActionBar
 import java.util.UUID
 import kotlin.math.ceil
 
 object FarmlandWork {
-    private const val FARMER_MAX_SPEED_BONUS = 0.75
-    private const val FARMER_HALF_BONUS_TOOL_SPEED = 8.0
-    private class PlayerHarvest(
-        val player: ServerPlayer,
-        val level: ServerLevel,
-        val plot: WheatPlot,
-        val hoe: ItemStack,
-        val totalTicks: Int,
-        var elapsedTicks: Int = 0,
-    )
-
-    private val playerHarvests = HashMap<UUID, PlayerHarvest>()
+    private const val FARMER_MAX_SPEED_BONUS = 2.0
+    private const val FARMER_SPEED_BONUS_PER_TOOL_POINT = 0.15
 
     fun isPart(core: SiteCoreBlockEntity, pos: BlockPos): Boolean =
         BuildingStyles.isUnbreakablePart(core, pos)
@@ -106,29 +85,52 @@ object FarmlandWork {
         site.setChanged()
     }
 
-    fun call(site: SiteCoreBlockEntity, level: ServerLevel): Boolean {
-        if (!Match.isFight()) return false
+    fun call(site: SiteCoreBlockEntity, level: ServerLevel, requester: UUID? = null): Pair<Boolean, String> {
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
+        if (!liveFarmland(site, level, site.team)) return false to "目标农田已失效"
         val origin = Vec3.atCenterOf(site.blockPos)
-        val villagers = SummonedUnits.all().filter { unit ->
-            val mob = unit.living()
-            mob.level() === level &&
-                unit is SummonedVillager &&
-                unit.unemployed() &&
-                unit.summonedTeam.isNotEmpty() &&
-                unit.summonedTeam == site.team &&
-                !unit.mind.called()
-        }
+        val villagers = SummonedUnits.all().asSequence()
+            .mapNotNull { it as? SummonedVillager }
+            .filter { villager ->
+                villager.isAlive &&
+                    villager.level() === level &&
+                    villager.unemployed() &&
+                    villager.summonedTeam.isNotEmpty() &&
+                    villager.summonedTeam == site.team &&
+                    !villager.mind.called() &&
+                    !MineralReactorCapture.isBusy(villager)
+            }
+            .toList()
         val chosen = villagers.minWithOrNull(
-            compareBy<SummonedUnit> { Relay.bucket(origin.distanceTo(it.living().position())) }
-                .thenBy { it.living().health }
-                .thenBy { it.living().id },
-        ) ?: return false
-        chosen.mind.acceptCall(site.blockPos)
-        return true
+            compareBy<SummonedVillager> { Relay.bucket(origin.distanceTo(it.position())) }
+                .thenBy { it.health }
+                .thenBy { it.id },
+        ) ?: return false to "没有可召集的空闲唤灵·村民（可右键任意农民直接指派到此农田）"
+        chosen.workCrop = null
+        chosen.mind.acceptCall(site.blockPos, requester)
+        val dist = origin.distanceTo(chosen.position()).toInt()
+        return true to "已召集最近的唤灵·村民前往农田（距此约 $dist 格）"
+    }
+
+    fun assignVillager(
+        site: SiteCoreBlockEntity,
+        level: ServerLevel,
+        villager: SummonedVillager,
+        requester: UUID? = null,
+    ): Pair<Boolean, String> {
+        if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
+        if (!villager.isAlive || villager.level() !== level) return false to "该村民当前不可用"
+        if (!liveFarmland(site, level, villager.summonedTeam)) return false to "目标农田已失效"
+        if (villager.isLibrarian()) return false to "图书管理员无法改派农田"
+        MineralReactorCapture.cancelFor(villager)
+        villager.workCrop = null
+        villager.mind.acceptCall(site.blockPos, requester)
+        val dist = villager.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
+        return true to "已指派该村民前往目标农田（距此约 $dist 格）"
     }
 
     fun nearestIdle(level: ServerLevel, team: String, origin: Vec3, seeker: SummonedVillager): SiteCoreBlockEntity? {
-        if (team.isEmpty()) return null
+        if (team.isEmpty() || MineralReactorCapture.isBusy(seeker)) return null
         return SiteCores.all()
             .filter { core ->
                 liveFarmland(core, level, team) &&
@@ -172,6 +174,108 @@ object FarmlandWork {
         return WheatPlot(core, pos, crop.state, crop.block)
     }
 
+    fun nearestWheatInSite(
+        level: ServerLevel,
+        core: SiteCoreBlockEntity,
+        origin: Vec3,
+        accept: (BlockPos) -> Boolean = { true },
+    ): WheatPlot? {
+        var best: WheatPlot? = null
+        var bestDist = Double.POSITIVE_INFINITY
+        for (pos in core.partPositions) {
+            if (!accept(pos)) continue
+            val crop = cropOf(level, pos) ?: continue
+            if (!crop.mature) continue
+            val dist = origin.distanceTo(Vec3.atCenterOf(pos))
+            if (dist < bestDist) {
+                bestDist = dist
+                best = WheatPlot(core, pos, crop.state, crop.block)
+            }
+        }
+        return best
+    }
+
+    fun countMatureWheat(level: ServerLevel, core: SiteCoreBlockEntity): Int =
+        core.partPositions.count { pos -> cropOf(level, pos)?.mature == true }
+
+    fun farmerCount(level: ServerLevel, core: SiteCoreBlockEntity): Int =
+        SummonedUnits.all().count { unit ->
+            val villager = unit as? SummonedVillager ?: return@count false
+            villager.isAlive &&
+                villager.level() === level &&
+                villager.summonedTeam == core.team &&
+                (
+                    (villager.isFarmer() && !villager.mind.following() &&
+                        (villager.assignedFarm == core.blockPos || workSite(villager, level) == core.blockPos)) ||
+                        villager.mind.callDestination() == core.blockPos
+                    )
+        }
+
+    fun hasCaretaker(level: ServerLevel, site: SiteCoreBlockEntity, except: SummonedVillager? = null): Boolean =
+        SummonedUnits.all().any { unit ->
+            val villager = unit as? SummonedVillager ?: return@any false
+            if (villager === except || !villager.isAlive || villager.level() !== level || villager.summonedTeam != site.team) {
+                return@any false
+            }
+            if (villager.mind.callDestination() == site.blockPos) return@any true
+            if (!villager.isFarmer() || villager.mind.following()) return@any false
+            val bound = villager.assignedFarm
+            if (bound != null) {
+                bound == site.blockPos
+            } else {
+                nearestFriendly(level, site.team, villager.position())?.blockPos == site.blockPos
+            }
+        }
+
+    fun nearestUnattendedWheat(
+        level: ServerLevel,
+        team: String,
+        origin: Vec3,
+        seeker: SummonedVillager,
+        range: Double? = null,
+        accept: (BlockPos) -> Boolean = { true },
+    ): WheatPlot? {
+        var best: WheatPlot? = null
+        var bestDist = Double.POSITIVE_INFINITY
+        for (core in SiteCores.all()) {
+            if (!liveFarmland(core, level, team)) continue
+            if (hasCaretaker(level, core, except = seeker)) continue
+            for (pos in core.partPositions) {
+                if (!accept(pos)) continue
+                val crop = cropOf(level, pos) ?: continue
+                if (!crop.mature) continue
+                val dist = origin.distanceTo(Vec3.atCenterOf(pos))
+                if (range != null && dist > range) continue
+                if (dist < bestDist) {
+                    bestDist = dist
+                    best = WheatPlot(core, pos, crop.state, crop.block)
+                }
+            }
+        }
+        return best
+    }
+
+    fun nearestUnattendedFarmland(
+        level: ServerLevel,
+        team: String,
+        origin: Vec3,
+        seeker: SummonedVillager,
+        accept: (BlockPos) -> Boolean = { true },
+    ): SiteCoreBlockEntity? {
+        if (team.isEmpty()) return null
+        return SiteCores.all()
+            .filter { core ->
+                liveFarmland(core, level, team) &&
+                    accept(core.blockPos) &&
+                    !hasCaretaker(level, core, except = seeker)
+            }
+            .minWithOrNull(
+                compareBy<SiteCoreBlockEntity> { Relay.bucket(origin.distanceTo(Vec3.atCenterOf(it.blockPos))) }
+                    .thenBy { it.health }
+                    .thenBy { it.blockPos.asLong() },
+            )
+    }
+
     fun nearestWheat(
         level: ServerLevel,
         team: String,
@@ -198,83 +302,7 @@ object FarmlandWork {
         return best
     }
 
-    fun startPlayerHarvest(level: ServerLevel, player: ServerPlayer, pos: BlockPos): Boolean {
-        if (!Match.isFight() || !canHarvest(player, level, pos)) return false
-        val hoe = player.mainHandItem
-        if (!hoe.`is`(ItemTags.HOES)) return false
-        val crop = cropOf(level, pos) ?: return false
-        if (!crop.mature) return false
-        val site = owner(level, pos) ?: return false
-        if (site.buildingId != Buildings.FARMLAND.id || site.health <= 0) return false
-        val active = playerHarvests[player.uuid]
-        if (active?.player === player && active.plot.core === site && active.plot.pos == pos &&
-            ItemStack.isSameItemSameComponents(hoe, active.hoe)
-        ) return true
-        val speed = hoeSpeed(player)
-        if (!speed.isFinite() || speed <= 0f) return false
-        val duration = ceil(MatchRules.PLAYER_HARVEST_BASE_TICKS / speed).toInt().coerceAtLeast(1)
-        val plot = WheatPlot(site, pos.immutable(), crop.state, crop.block)
-        val job = PlayerHarvest(player, level, plot, hoe.copy(), duration)
-        playerHarvests[player.uuid] = job
-        showHarvestProgress(job)
-        return true
-    }
-
-    fun clearPlayerHarvests() = playerHarvests.clear()
-
-    fun tickPlayerHarvests(server: MinecraftServer) {
-        val jobs = playerHarvests.values.iterator()
-        while (jobs.hasNext()) {
-            val job = jobs.next()
-            val player = job.player
-            if (server.playerList.getPlayer(player.uuid) !== player) {
-                jobs.remove()
-                continue
-            }
-            val (site, pos) = job.plot
-            val level = job.level
-            if (!Match.isFight() || !canHarvest(player, level, pos) ||
-                !ItemStack.isSameItemSameComponents(player.mainHandItem, job.hoe) ||
-                site.isRemoved || site.health <= 0 || site.buildingId != Buildings.FARMLAND.id ||
-                pos !in site.partPositions || cropOf(level, pos)?.mature != true
-            ) {
-                jobs.remove()
-                player.showActionBar(Component.literal("收割已取消"))
-                continue
-            }
-            job.elapsedTicks++
-            if (job.elapsedTicks >= job.totalTicks) {
-                jobs.remove()
-                if (harvest(level, job.plot)) {
-                    val base = if (Classes.hasProfession(player, Classes.FARMER)) {
-                        MatchRules.FARMER_HARVEST_WHEAT_SEEDS
-                    } else MatchRules.PLAYER_HARVEST_WHEAT_SEEDS
-                    dropYield(level, pos, Items.WHEAT_SEEDS, fortuneYield(player, job.hoe, base))
-                    player.mainHandItem.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
-                    showHarvestProgress(job)
-                }
-            } else if (job.elapsedTicks % 2 == 0) {
-                showHarvestProgress(job)
-            }
-        }
-    }
-
-    private fun canHarvest(player: ServerPlayer, level: ServerLevel, pos: BlockPos): Boolean =
-        player.isAlive && !player.isSpectator && player.level() === level &&
-            player.isWithinBlockInteractionRange(pos, 0.0) &&
-            level.chunkSource.hasChunk(SectionPos.blockToSectionCoord(pos.x), SectionPos.blockToSectionCoord(pos.z))
-
-    private fun showHarvestProgress(job: PlayerHarvest) {
-        val percent = (job.elapsedTicks.toLong() * 100 / job.totalTicks).toInt()
-        val filled = percent / 10
-        val bar = Component.literal("收割小麦 ")
-            .append(Component.literal("■".repeat(filled)).withStyle(ChatFormatting.GREEN))
-            .append(Component.literal("■".repeat(10 - filled)).withStyle(ChatFormatting.DARK_GRAY))
-            .append(" $percent%")
-        job.player.showActionBar(bar)
-    }
-
-    fun harvest(level: ServerLevel, plot: WheatPlot): Boolean {
+    private fun harvest(level: ServerLevel, plot: WheatPlot): Boolean {
         val crop = cropOf(level, plot.pos) ?: return false
         if (!crop.mature) return false
         show(level, plot.pos, crop.block.getStateForAge(0))
@@ -296,7 +324,7 @@ object FarmlandWork {
 
     internal fun farmerHarvestTicks(toolSpeed: Float): Int {
         val extraSpeed = (toolSpeed.toDouble() - 1.0).coerceAtLeast(0.0)
-        val bonus = FARMER_MAX_SPEED_BONUS * (extraSpeed / (extraSpeed + FARMER_HALF_BONUS_TOOL_SPEED))
+        val bonus = (extraSpeed * FARMER_SPEED_BONUS_PER_TOOL_POINT).coerceAtMost(FARMER_MAX_SPEED_BONUS)
         return ceil(MatchRules.FARMER_HARVEST_TICKS / (1.0 + bonus)).toInt()
     }
 
@@ -333,8 +361,9 @@ object FarmlandWork {
         for (slot in 0 until inventory.containerSize) {
             val stack = inventory.getItem(slot)
             if (stack.isEmpty || !stack.`is`(Items.WHEAT)) continue
-            TeamWarehouses.acceptAll(site.team, stack)
-            inventory.setItem(slot, ItemStack.EMPTY)
+            val remaining = TeamWarehouses.deposit(site.team, stack)
+            inventory.setItem(slot, remaining)
+            if (!remaining.isEmpty) return false
         }
         return true
     }
@@ -360,7 +389,7 @@ object FarmlandWork {
         return SummonedUnits.all().mapNotNull { unit ->
             val villager = unit as? SummonedVillager ?: return@mapNotNull null
             if (!villager.isAlive || villager.level() !== level) return@mapNotNull null
-            if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called()) return@mapNotNull null
+            if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called() || MineralReactorCapture.isBusy(villager)) return@mapNotNull null
             if (villager.workSiteDeferred(site.blockPos)) return@mapNotNull null
             villager
         }.minWithOrNull(
@@ -371,15 +400,7 @@ object FarmlandWork {
     }
 
     private fun worked(site: SiteCoreBlockEntity, level: ServerLevel): Boolean =
-        SummonedUnits.all().any { unit ->
-            val villager = unit as? SummonedVillager ?: return@any false
-            villager.isAlive &&
-                villager.isFarmer() &&
-                villager.level() === level &&
-                villager.summonedTeam == site.team &&
-                !villager.mind.following() &&
-                workSite(villager, level) == site.blockPos
-        }
+        hasCaretaker(level, site, except = null)
 
     private fun workSite(villager: SummonedVillager, level: ServerLevel): BlockPos? {
         val origin = villager.position()
@@ -404,15 +425,6 @@ object FarmlandWork {
         if (!state.`is`(Blocks.WHEAT)) return null
         val age = crop.getAge(state)
         return CropView(state, crop, age, crop.isMaxAge(state))
-    }
-
-    private fun hoeSpeed(player: Player): Float {
-        var speed = hoeToolSpeed(player, player.mainHandItem)
-        val haste = player.getEffect(MobEffects.HASTE)
-        if (haste != null) speed *= 1f + (haste.amplifier + 1) * 0.2f
-        val aqua = enchantmentLevel(player, player.getItemBySlot(EquipmentSlot.HEAD), Enchantments.AQUA_AFFINITY) > 0
-        if (player.isEyeInFluid(FluidTags.WATER) && !aqua) speed /= 5f
-        return speed
     }
 
     private fun hoeToolSpeed(holder: LivingEntity, stack: ItemStack): Float {

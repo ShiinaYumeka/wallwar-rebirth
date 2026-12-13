@@ -1,32 +1,60 @@
 package shina.wallwarRebirth.building
 
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.block.CropBlock
 import net.minecraft.world.level.block.FarmBlock
 import net.minecraft.world.phys.AABB
+import shina.wallwarRebirth.match.MatchPlacement
 import shina.wallwarRebirth.monster.MonsterDefinition
 import shina.wallwarRebirth.monster.Monsters
 import shina.wallwarRebirth.monster.Summoning
+import shina.wallwarRebirth.monster.SummonedVillager
 import kotlin.math.abs
 import kotlin.math.max
 
 object BuildingPlacement {
-    fun spawnAfterPlace(level: ServerLevel, site: SiteCoreBlockEntity) {
-        if (site.buildingId == Buildings.RELAY.id) {
-            spawn(level, site, Monsters.MINER)
-        }
+    internal fun rejection(
+        level: ServerLevel,
+        origin: BlockPos,
+        definition: BuildingDefinition,
+        rank: Int,
+        facing: Direction,
+        team: String,
+        independent: Boolean,
+        except: BlockPos?,
+        farmSpacing: Double,
+    ): String? {
+        if (level.isOutsideBuildHeight(origin)) return "这个位置不能放置"
+        return MatchPlacement.rejection(level, origin, definition, facing, team, independent, farmSpacing)
+            ?: BuildingFootprints.rejection(level, origin, definition, facing)
+            ?: BuildingStyles.rejection(level, origin, definition, rank, facing, except = except)
     }
+
+    fun spawnAfterPlace(level: ServerLevel, site: SiteCoreBlockEntity): Boolean =
+        when (site.buildingId) {
+            Buildings.RELAY.id -> spawn(level, site, Monsters.MINER)
+            Buildings.FARMLAND.id -> spawn(level, site, Monsters.VILLAGER) { mob ->
+                if (mob is SummonedVillager) {
+                    mob.becomeFarmer()
+                    mob.assignedFarm = site.blockPos.immutable()
+                }
+            }
+            else -> true
+        }
 
     private fun spawn(
         level: ServerLevel,
         site: SiteCoreBlockEntity,
         definition: MonsterDefinition,
-    ) {
-        val feet = findStandable(level, site) ?: return
+        prepare: (Mob) -> Unit = {},
+    ): Boolean {
+        val feet = findStandable(level, site) ?: findStandable(level, site, radius = SEARCH * 2) ?: return false
         val yaw = site.facingDirection().toYRot()
-        Summoning.place(
+        return Summoning.place(
             level,
             definition,
             site.team,
@@ -34,7 +62,8 @@ object BuildingPlacement {
             feet.y.toDouble(),
             feet.z + 0.5,
             yaw,
-        )
+            prepare = prepare,
+        ) != null
     }
 
     fun settle(level: ServerLevel, site: SiteCoreBlockEntity, lift: Int) {
@@ -60,12 +89,17 @@ object BuildingPlacement {
         return site.partPositions.any { box.intersects(AABB(it)) }
     }
 
-    private fun findStandable(level: ServerLevel, site: SiteCoreBlockEntity, excluded: Set<BlockPos> = emptySet()): BlockPos? {
+    private fun findStandable(
+        level: ServerLevel,
+        site: SiteCoreBlockEntity,
+        excluded: Set<BlockPos> = emptySet(),
+        radius: Int = SEARCH,
+    ): BlockPos? {
         val origin = site.blockPos
         val spots = ArrayList<BlockPos>()
         for (dy in intArrayOf(0, -1, 1)) {
-            for (dx in -SEARCH..SEARCH) {
-                for (dz in -SEARCH..SEARCH) {
+            for (dx in -radius..radius) {
+                for (dz in -radius..radius) {
                     if (dx == 0 && dy == 0 && dz == 0) continue
                     spots.add(origin.offset(dx, dy, dz))
                 }
@@ -82,6 +116,7 @@ object BuildingPlacement {
     }
 
     private fun usable(level: ServerLevel, site: SiteCoreBlockEntity, pos: BlockPos): Boolean {
+        if (!level.worldBorder.isWithinBounds(pos) || !MatchPlacement.insideTeamMap(level, site.team, pos)) return false
         if (insideBuilding(site, pos)) return false
         if (!Summoning.canOccupy(level, pos, null) || !Summoning.canOccupy(level, pos.above(), null)) return false
         val state = level.getBlockState(pos)

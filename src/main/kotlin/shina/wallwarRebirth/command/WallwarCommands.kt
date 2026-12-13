@@ -11,7 +11,7 @@ import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.building.BuildingStyles
+import shina.wallwarRebirth.building.BuildingTemplates
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.item.ModItems
 import shina.wallwarRebirth.match.Match
@@ -133,7 +133,7 @@ object WallwarCommands {
             context.source.sendFailure(Component.literal("没有看向结构方块"))
             return 0
         }
-        val message = BuildingStyles.save(level, hit.blockPos, building, rank)
+        val message = BuildingTemplates.save(level, hit.blockPos, building, rank)
         player.sendSystemMessage(Component.literal(message))
         return Command.SINGLE_SUCCESS
     }

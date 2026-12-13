@@ -25,7 +25,7 @@ import shina.wallwarRebirth.building.BuildingMining;
 import shina.wallwarRebirth.building.SiteCoreBlockEntity;
 import shina.wallwarRebirth.match.Match;
 import shina.wallwarRebirth.server.MiningLockAccess;
-import shina.wallwarRebirth.tutorial.TutorialManager;
+import shina.wallwarRebirth.contract.Ports;
 
 @SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
 @Mixin(value = ServerPlayerGameMode.class, priority = 900)
@@ -148,7 +148,7 @@ public abstract class ServerPlayerGameModeMixin implements MiningLockAccess {
         if (!held || !wallwar$breakLocked || wallwar$minedCore != BuildingMining.resolve(level, pos, state) ||
             !this.isDestroyingBlock || !pos.equals(this.destroyPos) ||
             this.gameTicks - wallwar$lastMiningSwing > MINING_SWING_TIMEOUT ||
-            Match.INSTANCE.frozen(level) || TutorialManager.INSTANCE.isSlotFrozen(level, pos) ||
+            Match.INSTANCE.frozen(level) || Ports.INSTANCE.getBuildingRules().isFrozen(level, pos) ||
             this.player.isUsingItem() || this.player.isSpectator() || !this.player.isAlive() ||
             this.player.getAbilities().instabuild ||
             !this.player.isWithinBlockInteractionRange(pos, 1.0)) {

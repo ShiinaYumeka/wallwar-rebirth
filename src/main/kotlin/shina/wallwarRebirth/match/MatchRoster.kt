@@ -18,6 +18,7 @@ import shina.wallwarRebirth.server.ChunkTracking
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.util.clearTitle
 import shina.wallwarRebirth.util.showTitle
+import shina.wallwarRebirth.world.MatchWorld
 
 object MatchRoster {
     internal fun offerMenu(player: ServerPlayer) {
@@ -90,8 +91,7 @@ object MatchRoster {
 
     internal fun enterFight(player: ServerPlayer, member: Match.Member) {
         player.setGameMode(GameType.SURVIVAL)
-        rememberSpawn(player, member.team)
-        teleportSpawn(player, member.team)
+        teleportSpawn(player, member.team, rememberRespawn = true)
         if (!member.kitGiven) {
             giveKit(player)
             if (Classes.isCommander(member.classLocked, member.classId)) {
@@ -130,8 +130,7 @@ object MatchRoster {
         MatchMenu.give(player)
     }
 
-    internal fun rememberSpawn(player: ServerPlayer, team: String) {
-        val spawn = Match.spawnOf(team) ?: return
+    private fun rememberSpawn(player: ServerPlayer, spawn: Match.Spawn) {
         val pos = BlockPos.containing(spawn.x, spawn.y, spawn.z)
         player.setRespawnPosition(
             ServerPlayer.RespawnConfig(LevelData.RespawnData.of(MatchRules.DIMENSION, pos, spawn.yaw, 0f), true),
@@ -139,10 +138,21 @@ object MatchRoster {
         )
     }
 
-    internal fun teleportSpawn(player: ServerPlayer, team: String) {
+    internal fun teleportSpawn(player: ServerPlayer, team: String, rememberRespawn: Boolean = false) {
         val arena = player.level().server.getLevel(MatchRules.DIMENSION) ?: return
-        val spawn = Match.spawnOf(team) ?: return
+        val spawn = resolveSpawn(arena, team) ?: return
+        if (rememberRespawn) rememberSpawn(player, spawn)
         teleport(player, arena, spawn.x, spawn.y, spawn.z, spawn.yaw)
+    }
+
+    internal fun resolveSpawn(arena: ServerLevel, team: String): Match.Spawn? {
+        val stored = Match.spawnOf(team) ?: return null
+        if (Match.worldReady) {
+            val own = if (team == WallwarTeams.RED) Match.redBase else Match.blueBase
+            val opponent = if (team == WallwarTeams.RED) Match.blueBase else Match.redBase
+            MatchWorld.spawnInBase(arena, team, own, opponent)?.let { return it }
+        }
+        return MatchWorld.safeFallbackSpawn(arena, stored)
     }
 
     internal fun teleportThenSpectate(player: ServerPlayer, team: String) {
@@ -174,14 +184,15 @@ object MatchRoster {
         teleportThenSpectate(player, arena, x, y, z, player.yRot)
     }
 
-    internal fun teleport(player: ServerPlayer, level: ServerLevel, x: Double, y: Double, z: Double, yaw: Float) {
-        player.teleportTo(level, x, y, z, setOf(), yaw, 0f, false)
+    internal fun teleport(player: ServerPlayer, level: ServerLevel, x: Double, y: Double, z: Double, yaw: Float): Boolean {
+        if (!player.teleportTo(level, x, y, z, setOf(), yaw, 0f, false)) return false
         followChunks(player)
         val id = player.uuid
         level.server.execute {
             val live = level.server.playerList.getPlayer(id) ?: return@execute
             followChunks(live)
         }
+        return true
     }
 
     internal fun followChunks(player: ServerPlayer) {
@@ -189,11 +200,11 @@ object MatchRoster {
         tracking.`wallwar$follow`(player)
     }
 
-    internal fun sendToLobby(player: ServerPlayer) {
+    internal fun sendToLobby(player: ServerPlayer): Boolean {
         val current = player.level().server
         val overworld = current.overworld()
         val spawn = overworld.respawnData.pos()
-        teleport(player, overworld, spawn.x + 0.5, spawn.y.toDouble(), spawn.z + 0.5, player.yRot)
+        if (!teleport(player, overworld, spawn.x + 0.5, spawn.y.toDouble(), spawn.z + 0.5, player.yRot)) return false
         player.setGameMode(GameType.ADVENTURE)
         val abilities = player.abilities
         abilities.mayfly = false
@@ -206,6 +217,7 @@ object MatchRoster {
         player.clearTitle()
         player.clearFire()
         player.removeAllEffects()
+        return true
     }
 
     internal fun rememberLobbySpawn(player: ServerPlayer) {

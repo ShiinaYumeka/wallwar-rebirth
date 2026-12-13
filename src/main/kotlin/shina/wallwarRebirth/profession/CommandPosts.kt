@@ -10,11 +10,9 @@ import net.minecraft.sounds.SoundSource
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.ItemLore
-import shina.wallwarRebirth.building.BuildingStyles
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
-import shina.wallwarRebirth.building.rememberCovered
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.item.ModItems
 import shina.wallwarRebirth.match.Match
@@ -39,10 +37,10 @@ object CommandPosts {
         stack.set(
             DataComponents.LORE,
             ItemLore(listOf(
-                Component.literal("放下后为 3 级兵营").withStyle { style ->
+                Component.literal("3 级兵营，可远离己方建筑放置").withStyle { style ->
                     style.withItalic(false).withColor(ChatFormatting.GRAY)
                 },
-                Component.literal("对方会收到放置提醒").withStyle { style ->
+                Component.literal("不会延伸建造范围，放置时通知敌方").withStyle { style ->
                     style.withItalic(false).withColor(ChatFormatting.GRAY)
                 },
                 Component.literal("兵营免伤，所受伤害双倍转给我方基地").withStyle { style ->
@@ -64,24 +62,9 @@ object CommandPosts {
         }
 
     fun install(site: SiteCoreBlockEntity, player: ServerPlayer) {
-        val definition = Buildings.BARRACKS
         val world = site.level as? ServerLevel ?: return
         site.commandPost = true
         site.commandOwner = player.uuid
-        site.buildingLevel = definition.maxLevel
-        site.health = definition.maxHealth(site.buildingLevel)
-        val previous = site.partPositions.toList()
-        site.partPositions.clear()
-        site.partPositions.addAll(
-            BuildingStyles.apply(
-                world,
-                site.blockPos,
-                definition,
-                site.buildingLevel,
-                site.facingDirection(),
-                previous,
-            ) { pos, state -> site.rememberCovered(pos, state) },
-        )
         site.setChanged()
         announce(world, site)
     }

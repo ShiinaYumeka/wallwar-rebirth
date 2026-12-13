@@ -173,13 +173,18 @@ object BaseShop {
         Page.BUILDING -> listOf(
             building(0, 0, ModItems.CORE_RELAY, Buildings.RELAY),
             building(1, 0, ModItems.CORE_FARMLAND, Buildings.FARMLAND),
+            building(2, 0, ModItems.CORE_LIBRARY, Buildings.LIBRARY),
+            building(3, 0, ModItems.CORE_ENCHANTING_TABLE, Buildings.ENCHANTING_TABLE),
+            building(4, 0, ModItems.CORE_GRANARY, Buildings.GRANARY),
             building(0, 1, ModItems.CORE_BARRACKS, Buildings.BARRACKS),
             building(1, 1, ModItems.CORE_PILLAGER, Buildings.PILLAGER),
             building(2, 1, ModItems.CORE_WORKSHOP, Buildings.WORKSHOP),
             building(3, 1, ModItems.CORE_CRYSTAL_FURNACE, Buildings.CRYSTAL_FURNACE),
+            building(4, 1, ModItems.CORE_BREWING_SHED, Buildings.BREWING_SHED),
             building(0, 2, ModItems.CORE_WALL, Buildings.WALL),
             building(1, 2, ModItems.CORE_TOWER, Buildings.TOWER),
             building(2, 2, ModItems.CORE_TESLA, Buildings.TESLA),
+            building(3, 2, ModItems.CORE_SCARECROW, Buildings.SCARECROW),
             building(0, 3, ModItems.CORE_CANNON, Buildings.CANNON),
             building(1, 3, ModItems.CORE_QUAKE, Buildings.QUAKE),
             building(0, 4, ModItems.CORE_GUIDED_CANNON, Buildings.GUIDED_CANNON),
@@ -212,7 +217,7 @@ object BaseShop {
             .build()
         return ItemStackBuilder.of(item)
             .set(DataComponents.ITEM_NAME, line(name, color))
-            .appendLore(line(description, ChatFormatting.GRAY), line("持锄右键成熟小麦收割", ChatFormatting.GRAY))
+            .appendLore(line(description, ChatFormatting.GRAY), line("右键交给己方农民，可缩短收割间隔", ChatFormatting.GRAY))
             .appendLore(
                 line("主手伤害 $attackDamage · 攻速 $attackSpeed", ChatFormatting.DARK_GREEN),
                 line("攻击距离 $rangeText 格", ChatFormatting.DARK_GREEN),
@@ -234,6 +239,9 @@ object BaseShop {
                 Items.IRON_INGOT -> "iron"
                 Items.DIAMOND -> "diamond"
                 Items.LAPIS_LAZULI -> "lapis"
+                Items.WHEAT -> "wheat"
+                Items.BOOK -> "book"
+                Items.OAK_LOG -> "logs"
                 else -> error("Unsupported building currency: ${cost.item}")
             }
             WallwarMod.idOf(material) to cost.count
@@ -495,6 +503,9 @@ private class BuildingOffer(
         val definition = Buildings.byId(item.coreBuildingId()) ?: return null
         if (definition.requiresWorkshop && !SiteCores.hasLiveWorkshop(world, team)) {
             return "需要本队已放下且仍存在的晶核工坊"
+        }
+        if (definition.id == Buildings.BREWING_SHED.id && !SiteCores.hasLiveBuilding(world, team, Buildings.LIBRARY.id)) {
+            return "需要本队已放下且仍存在的大图书馆"
         }
         if (definition.teamUnique && SuperWeapons.teamOwns(world, team, definition.id)) {
             return "本队已有一座${definition.displayName}"

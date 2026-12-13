@@ -300,6 +300,8 @@ object ModItems {
     val EGG_VILLAGER: Item = egg("summon_villager", "唤灵·村民", Items.VILLAGER_SPAWN_EGG, "villager")
 
     @JvmField
+    val BREWED_POTION: Item = register("brewed_potion", ::BrewedPotionItem)
+    val EGG_WITCH: Item = egg("summon_witch", "唤灵·女巫", Items.WITCH_SPAWN_EGG, "witch")
     val EGG_RAVAGER: Item = egg("summon_ravager", "唤灵·劫掠兽", Items.RAVAGER_SPAWN_EGG, "ravager")
 
     @JvmField
@@ -325,6 +327,15 @@ object ModItems {
 
     @JvmField
     val CORE_FARMLAND: Item = core("core_farmland", "农田核心", Items.COMPOSTER, "farmland")
+
+    @JvmField
+    val CORE_LIBRARY: Item = core("core_library", "大图书馆核心", Items.LECTERN, "library")
+
+    @JvmField
+    val CORE_GRANARY: Item = core("core_granary", "粮屯核心", Items.BARREL, "granary")
+    val CORE_SCARECROW: Item = core("core_scarecrow", "稻草人核心", Items.HAY_BLOCK, "scarecrow")
+    val CORE_BREWING_SHED: Item = core("core_brewing_shed", "酿造药棚核心", Items.BREWING_STAND, "brewing_shed")
+    val CORE_ENCHANTING_TABLE: Item = core("core_enchanting_table", "附魔台核心", Items.ENCHANTING_TABLE, "enchanting_table")
 
     @JvmField
     val CORE_WORKSHOP: Item = core("core_workshop", "晶核工坊核心", Items.BLAST_FURNACE, "workshop")
@@ -383,6 +394,8 @@ object ModItems {
         EGG_EVOKER
         EGG_ILLUSIONER
         EGG_RAVAGER
+        EGG_WITCH
+        BREWED_POTION
         EGG_VILLAGER
         CORE_WALL
         CORE_TOWER
@@ -392,6 +405,11 @@ object ModItems {
         CORE_RELAY
         CORE_PILLAGER
         CORE_FARMLAND
+        CORE_LIBRARY
+        CORE_ENCHANTING_TABLE
+        CORE_GRANARY
+        CORE_SCARECROW
+        CORE_BREWING_SHED
         CORE_WORKSHOP
         CORE_CRYSTAL_FURNACE
         CORE_GUIDED_CANNON

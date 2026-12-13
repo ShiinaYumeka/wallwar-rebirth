@@ -8,8 +8,8 @@ import java.util.UUID
 
 /** Runs explicit summon path searches on the server thread, after the entities choose their actions. */
 internal object SummonPathBudget {
-    private const val SEARCHES_PER_TICK = 2
-    private const val NANOS_BEFORE_SECOND_SEARCH = 2_000_000L
+    private const val SEARCHES_PER_TICK = 4
+    private const val NANOS_BEFORE_SECOND_SEARCH = 2_500_000L
 
     private data class Request(
         val mob: Mob,

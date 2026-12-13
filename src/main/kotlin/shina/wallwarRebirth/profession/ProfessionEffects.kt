@@ -49,7 +49,7 @@ object ProfessionEffects {
     )
 
     fun givePurchased(player: ServerPlayer, item: BaseShopItem): Boolean {
-        if (!item.icon.`is`(ItemTags.SWORDS)) return false
+        if (!item.icon.`is`(ItemTags.SWORDS) && !item.icon.`is`(ItemTags.SPEARS)) return false
         val stack = item.icon.copy()
         val member = Match.member(player.uuid)
         if (member != null && Classes.isSwordsman(member.classLocked, member.classId)) {

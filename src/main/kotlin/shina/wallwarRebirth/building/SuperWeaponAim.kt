@@ -21,11 +21,10 @@ import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.match.MatchPlacement
 import shina.wallwarRebirth.match.MatchRoster
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.Summoning
-import shina.wallwarRebirth.profession.WorkshopMechanic
+import shina.wallwarRebirth.profession.Observer
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
 import shina.wallwarRebirth.util.clearTitle
@@ -72,7 +71,7 @@ object SuperWeaponAim {
 
     internal fun tryStartRecon(player: ServerPlayer): Boolean {
         val team = player.team?.name.orEmpty()
-        if (!WorkshopMechanic.canAim(player, team) || busy(player) || CannonCrew.busy(player)) return false
+        if (!Observer.canAim(player, team) || busy(player) || CannonCrew.busy(player)) return false
         val level = player.level()
         val recon = Recon(player.position(), team, level.server.tickCount)
         return startSession(player, level, Kind.RECON, null, recon)
@@ -140,7 +139,7 @@ object SuperWeaponAim {
             cancel(player, site)
             return true
         }
-        val surface = surfaceOf(level, player) ?: return true
+        val surface = surfaceOf(level, player, session.recon != null) ?: return true
         val now = level.gameTime
         if (session.lastClickTick != Long.MIN_VALUE && now - session.lastClickTick < 4L) return true
         session.lastClickTick = now
@@ -184,7 +183,7 @@ object SuperWeaponAim {
             return
         }
         if (!session.sneakArmed) return
-        val charge = canContinue(player, player.level(), session, null) && WorkshopMechanic.canAim(player, recon.team)
+        val charge = canContinue(player, player.level(), session, null) && Observer.canAim(player, recon.team)
         cancel(player, null)
         if (charge) startReconCooldown(player)
     }
@@ -229,14 +228,9 @@ object SuperWeaponAim {
     }
 
     private fun confirmRecon(player: ServerPlayer, recon: Recon, surface: BlockPos) {
-        if (!WorkshopMechanic.canAim(player, recon.team)) return
+        if (!Observer.canAim(player, recon.team)) return
         val level = player.level()
-        val rejection = MatchPlacement.rejection(level, surface.above(), Buildings.TOWER, Direction.NORTH, recon.team)
-        if (rejection != null) {
-            player.sendSystemMessage(Component.literal("只能标记我方建筑放置范围内的地点。$rejection"), true)
-            return
-        }
-        val destination = if (WorkshopMechanic.owns(level, recon.team, Buildings.TELEPORT_SPIRE)) {
+        val destination = if (Observer.owns(level, recon.team, Buildings.TELEPORT_SPIRE)) {
             standableAt(level, surface) ?: standableNear(level, surface, null)
         } else null
         sessions.remove(player.uuid)
@@ -244,8 +238,8 @@ object SuperWeaponAim {
         player.clearTitle()
         startReconCooldown(player)
         val center = Vec3.atBottomCenterOf(surface.above())
-        WorkshopMechanic.markEnemies(level, recon.team, center)
-        if (WorkshopMechanic.owns(level, recon.team, Buildings.GUIDED_CANNON)) {
+        Observer.markEnemies(player, recon.team, center)
+        if (Observer.owns(level, recon.team, Buildings.GUIDED_CANNON)) {
             CannonShell.detonateThrownAt(level, recon.team, center)
         }
         if (destination == null) returnFromRecon(player, recon)
@@ -264,7 +258,7 @@ object SuperWeaponAim {
         val recon = session.recon ?: return false
         val level = player.level()
         if (recon.remainingTicks(level.server) > 0) return false
-        if (canContinue(player, level, session, null) && WorkshopMechanic.canAim(player, recon.team)) {
+        if (canContinue(player, level, session, null) && Observer.canAim(player, recon.team)) {
             startReconCooldown(player)
         }
         cancel(player, null)
@@ -406,7 +400,7 @@ object SuperWeaponAim {
         val recon = session.recon
         if (recon != null) {
             val seconds = Math.ceilDiv(recon.remainingTicks(player.level().server), MatchRules.TICKS_PER_SECOND)
-            player.showTitle(Component.literal("战术标记 · ${seconds}秒"), Component.literal("左键标记可建造处，Shift 取消"), 0, 30, 0)
+            player.showTitle(Component.literal("战术标记 · ${seconds}秒"), Component.literal("左键标记地表，Shift 取消"), 0, 30, 0)
             return
         }
         val selected = session.selected != null
@@ -432,7 +426,7 @@ object SuperWeaponAim {
         return site
     }
 
-    private fun surfaceOf(level: ServerLevel, player: ServerPlayer): BlockPos? {
+    private fun surfaceOf(level: ServerLevel, player: ServerPlayer, recon: Boolean): BlockPos? {
         val hit = player.pick(512.0, 0f, false)
         val looked = if (hit is net.minecraft.world.phys.BlockHitResult && hit.type != net.minecraft.world.phys.HitResult.Type.MISS) {
             hit.blockPos
@@ -443,6 +437,11 @@ object SuperWeaponAim {
             if (t < 0) return null
             val point = player.eyePosition.add(look.scale(t.coerceAtMost(512.0)))
             BlockPos.containing(point.x, point.y, point.z)
+        }
+        if (recon) {
+            val first = -Match.mapSize / 2
+            val last = first + Match.mapSize
+            if (looked.x !in first until last || looked.z !in first until last) return null
         }
         return highestSurface(level, looked.x, looked.z)
     }

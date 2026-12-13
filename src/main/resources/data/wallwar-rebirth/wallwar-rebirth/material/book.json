@@ -1,0 +1,11 @@
+{
+  "description": {
+    "text": "书",
+    "color": "light_purple"
+  },
+  "item_filter": {
+    "items": [
+      "minecraft:book"
+    ]
+  }
+}

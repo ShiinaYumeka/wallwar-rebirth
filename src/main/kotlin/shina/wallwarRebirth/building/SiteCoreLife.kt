@@ -85,7 +85,7 @@ internal fun SiteCoreBlockEntity.descend(level: ServerLevel, definition: Buildin
         },
     )
     moved.repositionDisplays(level)
-    shina.wallwarRebirth.monster.SummonedUnits.rebindHomes(level, from, to)
+    shina.wallwarRebirth.monster.SummonedUnits.rebindBuilding(level, from, moved)
     moved.setChanged()
     return true
 }
@@ -150,6 +150,8 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     actionAge = from.actionAge
     weaponCooldown = from.weaponCooldown
     producedMonster = from.producedMonster
+    commandPost = from.commandPost
+    commandOwner = from.commandOwner
     edgarBarracks = from.edgarBarracks
     treasureReactor = from.treasureReactor
     lordFortified = from.lordFortified
@@ -188,6 +190,15 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     crystalFurnaceTicks = from.crystalFurnaceTicks
     crystalFurnaceIron = from.crystalFurnaceIron
     crystalFurnaceCopper = from.crystalFurnaceCopper
+    granaryFood = from.granaryFood
+    granaryFoodTicks = from.granaryFoodTicks
+    brewing.copyFrom(from.brewing)
+    libraryBooks = from.libraryBooks
+    libraryShelves = from.libraryShelves
+    librarySupplyShelves = from.librarySupplyShelves
+    enchantBookshelves = from.enchantBookshelves
+    enchantAutoOn = from.enchantAutoOn
+    enchantScanAge = from.enchantScanAge
     copyItems(from.storage, storage)
     copyItems(from.barracksMaterials, barracksMaterials)
     copyItems(from.barracksEggs, barracksEggs)
@@ -215,8 +226,9 @@ internal fun SiteCoreBlockEntity.repositionDisplays(level: ServerLevel) {
 
 internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = blockPos, attackerName: String? = null, attacker: LivingEntity? = null) {
     if (amount <= 0 || isRemoved || buildingId.isEmpty() || health <= 0) return
-    val effective = shina.wallwarRebirth.tutorial.TutorialManager.clampBuildingDamage(this, amount)
     val world = level as? ServerLevel
+    if (attacker is SummonedUnit && world != null && !canBeTargetedBySummons(world.gameTime)) return
+    val effective = Ports.buildingRules.clampDamage(this, amount)
     if (world != null) {
         val state = world.getBlockState(struck)
         world.levelEvent(null, LevelEvent.PARTICLES_DESTROY_BLOCK, struck, Block.getId(state))
@@ -238,6 +250,7 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
     }
     if (health < 0) health = 0
     val dealt = before - health
+    if (dealt > 0 && buildingId == Buildings.SCARECROW.id) lastHurtAge = age
     if (dealt > 0 && buildingId == Buildings.WALL.id) {
         lastHurtAge = age
         if (!reflecting) {
@@ -252,15 +265,12 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
     if (attackerName != null && buildingId == Buildings.BASE.id) warnBase(attackerName)
     setChanged()
     if (health == 0) {
-            if (buildingId == Buildings.BASE.id) {
-                val fallen = level as? ServerLevel
-                if (fallen != null) Ports.match.onBaseFallen(fallen, team)
-            }
-            ProfessionEffects.rewardWrecker(this, attacker as? Player)
-            ProfessionEffects.rewardConqueror(this, attacker as? Player)
-            shina.wallwarRebirth.tutorial.TutorialManager.onBuildingDestroyed(this)
-            destroy()
-        }
+        if (buildingId == Buildings.BASE.id && world != null) Ports.match.onBaseFallen(world, team)
+        ProfessionEffects.rewardWrecker(this, attacker as? Player)
+        ProfessionEffects.rewardConqueror(this, attacker as? Player)
+        Ports.gameplayEvents.onBuildingDestroyed(this)
+        destroy()
+    }
 }
 
 internal fun SiteCoreBlockEntity.storedDamageFromMonster(attacker: LivingEntity, attackerTeam: String, amount: Int, struck: BlockPos, attackerName: String) {
@@ -273,12 +283,15 @@ internal fun SiteCoreBlockEntity.storedDamageFromMonster(attacker: LivingEntity,
 }
 
 internal fun SiteCoreBlockEntity.storedDestroy() {
+    val world = level as? ServerLevel ?: return
+    if (isRemoved || world.getBlockEntity(blockPos) !== this) return
     HealthBars.discard(this)
     TowerCrossbows.discard(this)
-    val world = level as? ServerLevel ?: return
     BarracksWork.discardStock(this, world)
     FarmlandWork.dropStored(this, world)
     CrystalFurnaceWork.abortAndDrop(this, world)
+    EnchantingTableWork.dropBooksOnDestroy(this, world)
+    AgricultureWork.destroy(this, world)
     val parts = partPositions.toList()
     partPositions.clear()
     BuildingStyles.clearTrackedParts(
@@ -294,7 +307,10 @@ internal fun SiteCoreBlockEntity.storedDestroy() {
 }
 
 internal fun SiteCoreBlockEntity.storedDemolish(player: ServerPlayer): Boolean {
-    if (shina.wallwarRebirth.tutorial.TutorialManager.blocksDemolish(player, this)) {
+    val world = level as? ServerLevel ?: return false
+    if (player.level() !== world || !player.isAlive || player.isSpectator) return false
+    if (isRemoved || health <= 0 || world.getBlockEntity(blockPos) !== this) return false
+    if (Ports.buildingRules.blocksDemolish(player, this)) {
         player.sendSystemMessage(Component.literal("教程引导期间暂不允许拆除己方建筑"))
         return false
     }
@@ -312,7 +328,6 @@ internal fun SiteCoreBlockEntity.storedDemolish(player: ServerPlayer): Boolean {
         player.sendSystemMessage(Component.literal("只有同队可以拆除"))
         return false
     }
-    val world = level as? ServerLevel ?: return false
     dropModulesOnRemove = true
     val marks = ArrayList<BlockPos>()
     marks.add(blockPos)

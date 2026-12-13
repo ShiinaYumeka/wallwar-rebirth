@@ -26,8 +26,8 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
+import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.match.MatchPlacement
 import shina.wallwarRebirth.profession.ProfessionEffects
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
@@ -82,12 +82,22 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     internal var defenseFormationUntil = 0L
     internal var echoing = false
     val partPositions: MutableList<BlockPos> = ArrayList()
+    internal var shapedPartsReady = false
     internal val coveredBelow: MutableList<CoveredBlock> = ArrayList()
     internal val mineralAges: MutableMap<String, Int> = HashMap()
     var crystalFurnaceOn: Boolean = false
     var crystalFurnaceTicks: Int = 0
     var crystalFurnaceIron: Int = 0
     var crystalFurnaceCopper: Int = 0
+    var granaryFood: Int = 0
+    var granaryFoodTicks: Int = 0
+    internal val brewing = BrewingState()
+    var libraryBooks: Int = 0
+    var libraryShelves: Int = 0
+    var librarySupplyShelves: Boolean = false
+    var enchantBookshelves: Int = 0
+    var enchantAutoOn: Boolean = true
+    var enchantScanAge: Int = 0
     val storage: SimpleContainer = SimpleContainer(STORAGE_SIZE).also { container ->
         container.addListener { setChanged() }
     }
@@ -122,7 +132,10 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         }
         if (buildingId == Buildings.TOWER.id) TowerCrossbows.ensure(this, level)
         CrystalFurnaceWork.tick(this, level)
-        if (Match.frozen(level) || shina.wallwarRebirth.tutorial.TutorialManager.isSlotFrozen(level, blockPos)) {
+        if (buildingId == Buildings.BREWING_SHED.id && level.dimension() == MatchRules.DIMENSION && Match.phase == Match.Phase.SETTLE) {
+            AgricultureWork.cancelBrewing(this, level)
+        }
+        if (Match.frozen(level) || Ports.buildingRules.isFrozen(level, blockPos)) {
             HealthBars.tick(this, level, definition)
             return
         }
@@ -154,6 +167,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         BaseLastStand.tick(this, level)
         if (isRemoved) return
         BuildingCombat.tick(this, level)
+        AgricultureWork.tick(this, level)
         HealthBars.tick(this, level, definition)
     }
 
@@ -164,6 +178,8 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         facing: Direction,
         raised: Boolean = false,
         initialLevel: Int = 1,
+        independent: Boolean = false,
+        farmSpacing: Double = MatchRules.FARMLAND_PLACEMENT_SPACING,
     ): String? {
         if (!replace && buildingId.isNotEmpty()) return "已经选定"
         val world = level as? ServerLevel ?: return "这个位置不能放置"
@@ -173,23 +189,14 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         }
         val lift = if (raised) 0 else BuildingStyles.coreLift(world, definition, initialLevel, facing)
         val origin = if (lift > 0) blockPos.above(lift) else blockPos
-        if (world.isOutsideBuildHeight(origin)) return "这个位置不能放置"
-        val arena = MatchPlacement.rejection(world, origin, definition, facing, teamName)
-        if (arena != null) return arena
-        val footprint = BuildingFootprints.rejection(world, origin, definition, facing)
-        if (footprint != null) return footprint
-        val style = BuildingStyles.rejection(
-            world,
-            origin,
-            definition,
-            initialLevel,
-            facing,
-            except = if (lift > 0) blockPos else null,
+        val refusal = BuildingPlacement.rejection(
+            world, origin, definition, initialLevel, facing, teamName, independent,
+            except = if (lift > 0) blockPos else null, farmSpacing = farmSpacing,
         )
-        if (style != null) return style
+        if (refusal != null) return refusal
         if (lift > 0) {
             val moved = raiseCore(world, lift) ?: return "这个位置不能放置"
-            val error = moved.assign(definition, replace, teamName, facing, raised = true, initialLevel = initialLevel)
+            val error = moved.assign(definition, replace, teamName, facing, raised = true, initialLevel = initialLevel, independent = independent, farmSpacing = farmSpacing)
             if (error != null) {
                 world.setBlock(moved.blockPos, Blocks.AIR.defaultBlockState(), CLEAR_MOVED)
                 return error
@@ -222,6 +229,15 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         barracksEggs.clearContent()
         mineralAges.clear()
         CrystalFurnaceWork.reset(this)
+        granaryFood = 0
+        granaryFoodTicks = 0
+        brewing.clear()
+        libraryBooks = 0
+        libraryShelves = 0
+        librarySupplyShelves = false
+        enchantBookshelves = 0
+        enchantAutoOn = true
+        enchantScanAge = 0
         clearModules()
         partPositions.clear()
         partPositions.addAll(
@@ -251,6 +267,12 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     override fun crossbowLevel(): Level? = level
 
     fun isAlly(player: Player): Boolean = team.isNotEmpty() && (player.team?.name ?: "") == team
+
+    internal fun canManage(player: ServerPlayer): Boolean {
+        val world = player.level()
+        return level === world && player.isAlive && !player.isSpectator && isAlly(player) &&
+            !isRemoved && health > 0 && world.getBlockEntity(blockPos) === this
+    }
 
     fun maxHealth(definition: BuildingDefinition): Int {
         val lordBonus = if (lordFortified) MatchRules.LORD_TOWER_HEALTH_BONUS else 0
@@ -292,8 +314,6 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     fun damage(amount: Int, struck: BlockPos = blockPos, attackerName: String? = null, attacker: LivingEntity? = null) {
         storedDamage(amount, struck, attackerName, attacker)
     }
-
-
 
     fun installBase(teamName: String, facing: Direction, raised: Boolean = false) {
         val world = level as? ServerLevel
@@ -379,19 +399,9 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         storedDamageFromMonster(attacker, attackerTeam, amount, struck, attackerName)
     }
 
-
-
-
-
-
-
-
-
     fun destroy() {
         storedDestroy()
     }
-
-
 
     override fun setLevel(level: Level) {
         if (this.level !== level) SiteCores.remove(this)
@@ -463,7 +473,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         setChanged()
         player.containerMenu.broadcastChanges()
         player.sendSystemMessage(Component.literal("${definition.displayName}已升至 $buildingLevel 级"))
-        shina.wallwarRebirth.tutorial.TutorialManager.onBuildingUpgraded(player, this)
+        Ports.gameplayEvents.onBuildingUpgraded(this)
         return true
     }
 
@@ -484,6 +494,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         if (world != null) {
             val server = world as? ServerLevel
             if (server != null) {
+                if (buildingId == Buildings.BREWING_SHED.id) AgricultureWork.cancelBrewing(this, server)
                 BarracksWork.discardStock(this, server)
                 restoreCovered(server)
                 CannonCrew.evict(this, server)
@@ -533,7 +544,6 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     fun moduleStack(slot: ModuleSlot): ItemStack = storedModuleStack(slot)
 
     fun holdOrigin(): BlockPos = holdAnchor ?: blockPos
-
 
     companion object {
         private const val CLEAR_MOVED = Block.UPDATE_CLIENTS or Block.UPDATE_SUPPRESS_DROPS

@@ -57,6 +57,7 @@ object BuildingCombat {
             Buildings.GUIDED_CANNON.id, Buildings.TELEPORT_SPIRE.id -> SuperWeapons.tickCooldown(site)
             Buildings.BARRACKS.id, Buildings.PILLAGER.id -> BarracksWork.tick(site, level)
             Buildings.FARMLAND.id -> FarmlandWork.tick(site, level)
+            Buildings.ENCHANTING_TABLE.id -> EnchantingTableWork.tick(site, level)
         }
         if (site.actionAge != before && (site.actionAge % 20 == 0 || site.actionAge == 30)) site.setChanged()
         if (site.eggReleaseAge != beforeEgg && site.eggReleaseAge == 0) site.setChanged()
@@ -93,8 +94,7 @@ object BuildingCombat {
         val range = attackRange(site)
         val shot = towerShot(site, level, range)
         TowerCrossbows.aim(site, level, shot?.target)
-        val baseInterval = MatchRules.TOWER_INTERVAL[index]
-        val interval = if (site.reinforceTwo.isEmpty) baseInterval else baseInterval * 3 / 5
+        val interval = MatchRules.towerInterval(index, reinforced = !site.reinforceTwo.isEmpty)
         val (nextAge, fire) = IntervalGate.step(site.actionAge, interval, shot != null)
         site.actionAge = nextAge
         if (!fire || shot == null) return

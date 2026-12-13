@@ -12,6 +12,7 @@ import shina.wallwarRebirth.match.lobby.notices.updateNotice114
 import shina.wallwarRebirth.match.lobby.notices.updateNotice115
 import shina.wallwarRebirth.match.lobby.notices.updateNotice116
 import shina.wallwarRebirth.match.lobby.notices.updateNotice117
+import shina.wallwarRebirth.match.lobby.notices.updateNotice120
 
 data class UpdateEntry(val item: Item, val title: String, val lore: List<String> = emptyList())
 
@@ -32,6 +33,7 @@ object UpdateNotices {
         updateNotice115,
         updateNotice116,
         updateNotice117,
+        updateNotice120,
     )
 
     fun latestIndex(): Int = all.lastIndex

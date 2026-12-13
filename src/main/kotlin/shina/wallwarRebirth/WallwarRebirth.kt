@@ -25,6 +25,8 @@ import shina.wallwarRebirth.shop.ShopLayerRegistry
 import shina.wallwarRebirth.shop.ShopMaterialRegistry
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.shop.branch.BranchGroupRegistry
+import shina.wallwarRebirth.tutorial.TutorialBuildingRules
+import shina.wallwarRebirth.tutorial.TutorialGameplayEvents
 
 @Suppress("unused") // Loaded by Fabric from fabric.mod.json.
 class WallwarRebirth : ModInitializer {
@@ -33,6 +35,8 @@ class WallwarRebirth : ModInitializer {
         Ports.buildings = SiteBuildingQuery
         Ports.summons = SummonPorts
         Ports.teams = WallwarTeams
+        Ports.gameplayEvents = TutorialGameplayEvents
+        Ports.buildingRules = TutorialBuildingRules
         TargetWorlds.world = LiveTargetWorld
         ModComponents.init()
         ModItems.init()
