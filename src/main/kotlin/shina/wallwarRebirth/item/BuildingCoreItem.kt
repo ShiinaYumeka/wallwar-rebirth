@@ -123,7 +123,10 @@ class BuildingCoreItem(
         } else MatchRules.FARMLAND_PLACEMENT_SPACING
         val lift = BuildingStyles.coreLift(world, definition, initialLevel, facing)
         val origin = feet.above(lift)
-        if (allowDeployment && Match.isFighting(player) && MatchPlacement.hasHostileNearby(world, origin, teamName)) {
+        val deployTicks = if (allowDeployment && Match.isFighting(player)) {
+            MatchPlacement.deploymentTicks(world, origin, teamName)
+        } else 0
+        if (deployTicks > 0) {
             val refusal = BuildingPlacement.rejection(
                 world, origin, definition, initialLevel, facing, teamName, commandPost, except = feet.takeIf { lift > 0 },
                 farmSpacing = farmSpacing,
@@ -132,7 +135,9 @@ class BuildingCoreItem(
                 player.reportBuilding(refusal)
                 return InteractionResult.FAIL
             }
-            BuildingDeployment.start(player, context.clickedPos, context.hand, context.itemInHand, definition.displayName) {
+            BuildingDeployment.start(
+                player, context.clickedPos, context.hand, context.itemInHand, definition.displayName, deployTicks,
+            ) {
                 place(context, player, world, facing, allowDeployment = false) == InteractionResult.SUCCESS
             }
             return InteractionResult.SUCCESS

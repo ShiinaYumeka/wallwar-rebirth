@@ -21,6 +21,8 @@ import shina.wallwarRebirth.util.clearTitle
 import shina.wallwarRebirth.util.showActionBar
 import shina.wallwarRebirth.util.showTitle
 import shina.wallwarRebirth.world.MatchWorld
+import shina.wallwarRebirth.world.ArenaMaps
+import shina.wallwarRebirth.world.ArenaBridges
 import java.util.*
 
 object Match : MatchPort {
@@ -74,8 +76,10 @@ object Match : MatchPort {
         MatchPersistence.save(player.level().server)
     }
 
-    @JvmField
-    var terrainSeed: Long = 0
+    var selectedMapId = ArenaMaps.RANDOM_ID
+        internal set
+    var activeMapId = ArenaMaps.PLAINS_ID
+        internal set
     var redBase: BlockPos = BlockPos.ZERO
     var blueBase: BlockPos = BlockPos.ZERO
     var redSpawn: Spawn = Spawn(0.5, 80.0, 0.5, 0f)
@@ -105,6 +109,9 @@ object Match : MatchPort {
 
     fun attach(current: MinecraftServer) {
         server = current
+        ArenaBridges.clear()
+        selectedMapId = ArenaMaps.RANDOM_ID
+        activeMapId = ArenaMaps.PLAINS_ID
         MatchPersistence.load(current)
         MatchWorld.release(current)
     }
@@ -114,6 +121,7 @@ object Match : MatchPort {
         shina.wallwarRebirth.tutorial.TutorialManager.stop(current)
         MatchWorld.release(current)
         MatchPersistence.save(current)
+        ArenaBridges.clear()
     }
 
     fun tick(current: MinecraftServer) {
@@ -126,6 +134,7 @@ object Match : MatchPort {
         }
         val arena = current.getLevel(MatchRules.DIMENSION)
         if (arena != null) {
+            ArenaBridges.tick(arena)
             if (arena.dayTime != MatchRules.DAY_TIME) arena.dayTime = MatchRules.DAY_TIME
             arena.setWeatherParameters(6000, 0, false, false)
         }
@@ -404,7 +413,7 @@ object Match : MatchPort {
     }
 
     fun adjustMapSize(player: ServerPlayer, delta: Int) {
-        if (phase != Phase.LOBBY) {
+        if (!canConfigureStartingResources()) {
             player.sendSystemMessage(Component.literal("地图已经生成"))
             return
         }
@@ -582,6 +591,7 @@ object Match : MatchPort {
         if (level.dimension() != MatchRules.DIMENSION) return
         val current = level.server
         phase = Phase.SETTLE
+        ArenaBridges.finish()
         MatchSurrender.clear()
         settleResetAt = -1
         settleAgreed.clear()
@@ -595,10 +605,10 @@ object Match : MatchPort {
         for (member in members.values) {
             member.respawnAt = 0
             val online = current.playerList.getPlayer(member.id)
-            if (isTeamed(member) && (online == null || isArena(online.level()))) member.pendingReset = true
+            if (isTeamed(member) && (online == null || online.level() === level)) member.pendingReset = true
         }
-        for (player in current.playerList.players) {
-            if (!isArena(player.level())) continue
+        for (player in level.players().toList()) {
+            if (player.isRemoved) continue
             val member = members[player.uuid]
             if (member != null) MatchRoster.applyBodyReset(player, member)
             player.sendSystemMessage(Component.literal(text))
@@ -620,9 +630,7 @@ object Match : MatchPort {
             true
         }
         val notice = Component.literal(settleText(player, agreed))
-        for (viewer in current.playerList.players) {
-            if (isArena(viewer.level())) viewer.sendSystemMessage(notice)
-        }
+        player.level().players().forEach { it.sendSystemMessage(notice) }
         tickSettleReset(current)
     }
 
@@ -649,7 +657,8 @@ object Match : MatchPort {
     }
 
     fun needsSettleConsent(player: ServerPlayer): Boolean {
-        return !resetPending && phase == Phase.SETTLE && isGamePlayer(player)
+        return !resetPending && phase == Phase.SETTLE && player.level().dimension() == MatchRules.DIMENSION &&
+            isGamePlayer(player)
     }
 
     private fun tickSettleReset(current: MinecraftServer) {
@@ -684,7 +693,7 @@ object Match : MatchPort {
     }
 
     private fun applySettleView(player: ServerPlayer) {
-        if (!isArena(player.level())) return
+        if (player.level().dimension() != MatchRules.DIMENSION) return
         if (!isGamePlayer(player) && (player.isSpectator || members[player.uuid]?.spectating == true)) {
             player.setGameMode(GameType.SPECTATOR)
             return
@@ -712,7 +721,7 @@ object Match : MatchPort {
     }
 
     private fun sendIntoSettle(player: ServerPlayer, member: Member) {
-        if (!isArena(player.level())) return
+        if (player.level().dimension() != MatchRules.DIMENSION) return
         if (!worldReady) {
             applySettleView(player)
             return

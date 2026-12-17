@@ -1,0 +1,67 @@
+package shina.wallwarRebirth.match.lobby
+
+import eu.pb4.sgui.api.elements.GuiElement
+import eu.pb4.sgui.api.gui.SimpleGui
+import net.minecraft.ChatFormatting
+import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.inventory.MenuType
+import net.minecraft.world.item.Items
+import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.match.MatchPersistence
+import shina.wallwarRebirth.world.ArenaMaps
+
+internal class MapSelectBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENERIC_9x3, viewer, false) {
+    private var shown = ""
+
+    init {
+        title = line("选择地图", ChatFormatting.YELLOW)
+        fillGlass(this)
+        setSlot(22, GuiElement(named(Items.ARROW, "返回", ChatFormatting.YELLOW)) { _, _, _, _ -> back() })
+        paint()
+    }
+
+    override fun onTick() {
+        super.onTick()
+        if (!Match.canConfigureStartingResources() || !LobbyTerminal.isLobby(viewer)) close()
+        else if (shown != Match.selectedMapId) paint()
+    }
+
+    private fun paint() {
+        shown = Match.selectedMapId
+        val choices = listOf(ArenaMaps.RANDOM_ID) + ArenaMaps.maps.map { it.id }
+        for ((index, id) in choices.withIndex()) {
+            val spec = ArenaMaps.find(id)
+            val name = spec?.name ?: "随机地图"
+            val card = named(spec?.icon ?: Items.COMPASS, name, ChatFormatting.AQUA,
+                spec?.description ?: listOf("开局时从全部地图中等概率抽取"), glow = shown == id)
+            setSlot(listOf(10, 11, 12, 14, 15, 16)[index], GuiElement(card) { _, click, _, _ ->
+                if (!click.isLeft || click.shift || !Match.canConfigureStartingResources() ||
+                    !LobbyTerminal.isLobby(viewer)) return@GuiElement
+                if (Match.selectedMapId != id) {
+                    Match.selectedMapId = id
+                    val server = viewer.level().server
+                    MatchPersistence.save(server)
+                    server.playerList.players.filter(LobbyTerminal::isLobby).forEach {
+                        it.sendSystemMessage(Component.literal("地图已切换为 $name"))
+                    }
+                }
+                back()
+            })
+        }
+    }
+
+    private fun back() {
+        close()
+        if (LobbyTerminal.isLobby(viewer)) JoinGameBoard(viewer).open()
+    }
+
+    companion object {
+        fun current(): net.minecraft.world.item.ItemStack {
+            val lobby = Match.phase == Match.Phase.LOBBY && !Match.generating
+            val spec = if (lobby) ArenaMaps.find(Match.selectedMapId) else ArenaMaps.active()
+            return named(spec?.icon ?: Items.COMPASS, "地图：${spec?.name ?: "随机地图"}", ChatFormatting.YELLOW,
+                if (lobby) listOf("左键选择地图") else listOf(ArenaMaps.active().subtitle))
+        }
+    }
+}

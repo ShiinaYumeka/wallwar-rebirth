@@ -47,6 +47,12 @@ class JoinGameBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENER
             if (!click.isLeft || click.shift) return@GuiElement
             Match.leaveAndSpectate(viewer)
         })
+        setSlot(41, GuiElement(MapSelectBoard.current()) { _, click, _, _ ->
+            if (click.isLeft && !click.shift && Match.canConfigureStartingResources()) {
+                close()
+                MapSelectBoard(viewer).open()
+            }
+        })
         setSlot(40, GuiElement(sizeButton()) { _, click, _, _ ->
             if (click.shift) return@GuiElement
             val delta = when {

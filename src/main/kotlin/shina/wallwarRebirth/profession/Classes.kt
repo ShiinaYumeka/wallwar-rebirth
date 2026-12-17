@@ -116,7 +116,7 @@ object Classes {
             "埃德加博士",
             { ModItems.SKILL_EDGAR },
             Items.ROTTEN_FLESH,
-            "你放置的兵营生产普通僵尸的基础间隔为 12 秒\n特殊僵尸攻击力和建筑伤害各 +1\n生命上限 ${MatchRules.EDGAR_ZOMBIE_HEALTH.toInt()}\n外观为僵尸村民，名称仍为唤灵·僵尸",
+            "你放置的兵营生产普通僵尸的基础间隔为 12 秒\n特殊僵尸建筑伤害 +1\n生命上限 ${MatchRules.EDGAR_ZOMBIE_HEALTH.toInt()}\n外观为僵尸村民，名称仍为唤灵·僵尸",
             "僵尸援军：召唤 1 只随行的特殊僵尸\n最多同时存活 3 只，冷却 60 秒",
         ),
         Spec(

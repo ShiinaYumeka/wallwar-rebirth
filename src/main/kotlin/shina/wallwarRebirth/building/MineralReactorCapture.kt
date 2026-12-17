@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.building
 
+import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.BridgeRepair
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
@@ -114,6 +116,7 @@ object MineralReactorCapture {
             return false to "该村民当前不可用"
         }
         if (!villager.unemployed()) return false to "仅无职业唤灵·村民可以占领矿物反应堆"
+        if (BridgeRepair.isBusy(villager)) return false to "该村民正在修桥，请先取消指派"
         if (!insideMap(villager)) return false to "该村民不在地图范围内"
         villager.mind.finishCall()
         villager.assignedFarm = null
@@ -218,6 +221,10 @@ object MineralReactorCapture {
         villager.onGround() && villager.position().distanceToSqr(Vec3.atCenterOf(pos)) <= REACH_SQR
 
     private fun approachPath(mob: SummonedVillager, level: ServerLevel, pos: BlockPos): Path? {
+        ArenaBridges.waypoint(level, mob.blockPosition(), pos)?.let { bank ->
+            val stand = StandingTargets.at(level, mob, bank) ?: bank
+            return mob.navigation.createPath(stand, 1) ?: StandingTargets.approach(level, mob, bank, 2.5)
+        }
         val center = Vec3.atCenterOf(pos)
         if (mob.position().distanceToSqr(center) > 26.0 * 26.0) {
             val origin = mob.position()
@@ -352,7 +359,7 @@ object MineralReactorCapture {
                 villager.unemployed() &&
                 villager.summonedTeam == team &&
                 !villager.mind.called() &&
-                villager.uuid !in jobs &&
+                villager.uuid !in jobs && !BridgeRepair.isBusy(villager) &&
                 insideMap(villager)
         }.minByOrNull { it.position().distanceToSqr(origin) }
     }

@@ -4,18 +4,28 @@ import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.pathfinder.PathType
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
+import shina.wallwarRebirth.world.ArenaBridges
 import java.util.UUID
 
 object SummonedUnits {
     private val units = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SummonedUnit, Boolean>())
 
     fun add(unit: SummonedUnit) {
-        units.add(unit)
+        if (!units.add(unit) || unit !is Mob || unit is SummonedVex) return
+        if (ArenaBridges.ocean(unit.level())) unit.setPathfindingMalus(PathType.WATER, -1f)
+    }
+
+    internal fun prepareMovement(unit: SummonedUnit) {
+        add(unit)
+        if (unit !is Mob || unit is SummonedVex || !unit.isInWater || !ArenaBridges.ocean(unit.level())) return
+        unit.deltaMovement = unit.deltaMovement.multiply(0.35, 1.0, 0.35)
     }
 
     fun remove(unit: SummonedUnit) {

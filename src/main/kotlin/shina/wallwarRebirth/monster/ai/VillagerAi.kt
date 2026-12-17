@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.monster.ai
 
+import shina.wallwarRebirth.world.BridgeRepair
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.InteractionHand
@@ -26,11 +27,12 @@ object VillagerAi {
 
     fun tick(mob: SummonedVillager, level: ServerLevel) {
         if (!mob.isAlive) return
-        SummonedUnits.add(mob)
+        SummonedUnits.prepareMovement(mob)
         mob.target = null
         mob.forgetPanic()
         val escaped = tickEscape(mob, level)
         if (mob.mind.tickVillagerRetreat(level, canMove = !escaped)) {
+            BridgeRepair.pauseWhileRetreating(mob)
             MineralReactorCapture.pauseWhileRetreating(mob)
             mob.longTravel.reset()
             mob.librarianRecordTicks = 0
@@ -38,7 +40,7 @@ object VillagerAi {
             if (mob.isLibrarian()) mob.librarianState = "躲避敌军中"
             return
         }
-        if (escaped) return
+        if (escaped || BridgeRepair.redirect(mob, level)) return
         if (MineralReactorCapture.redirect(mob, level) || mob.mind.tickVillagerCommand(level)) {
             mob.longTravel.reset()
             return

@@ -157,7 +157,7 @@ public abstract class ServerPlayerGameModeMixin implements MiningLockAccess {
             return;
         }
 
-        float step = state.getDestroyProgress(this.player, level, pos);
+        float step = BuildingMining.step(this.player, pos, state);
         if (step <= 0f) {
             wallwar$buildingProgress = 0.0;
             wallwar$updateCracks(level, pos, -1);

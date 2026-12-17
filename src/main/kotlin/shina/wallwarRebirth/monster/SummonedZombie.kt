@@ -37,7 +37,7 @@ class SummonedZombie(type: EntityType<out SummonedZombie>, level: Level) : Zombi
     internal fun applyEdgarVariant(fill: Boolean) {
         buildingDamageBonus = MatchRules.EDGAR_ZOMBIE_BUILDING_BONUS
         getAttribute(Attributes.MAX_HEALTH)?.baseValue = MatchRules.EDGAR_ZOMBIE_HEALTH
-        getAttribute(Attributes.ATTACK_DAMAGE)?.baseValue = MatchRules.ZOMBIE_ATTACK + MatchRules.EDGAR_ZOMBIE_ATTACK_BONUS
+        getAttribute(Attributes.ATTACK_DAMAGE)?.baseValue = MatchRules.ZOMBIE_ATTACK
         health = if (fill) maxHealth else health.coerceAtMost(maxHealth)
     }
 

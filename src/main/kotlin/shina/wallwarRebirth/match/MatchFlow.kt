@@ -10,6 +10,8 @@ import shina.wallwarRebirth.util.clearTitle
 import shina.wallwarRebirth.util.showActionBar
 import shina.wallwarRebirth.util.showTitle
 import shina.wallwarRebirth.world.ArenaReset
+import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaMaps
 import shina.wallwarRebirth.world.MatchWorld
 
 object MatchFlow {
@@ -18,9 +20,9 @@ object MatchFlow {
         if (seconds == Match.watchSecond) return
         Match.watchSecond = seconds
         val text = Component.literal("剩余 $seconds 秒")
-        for (player in current.playerList.players) {
+        for (player in MatchRoster.outsideTutorial(current)) {
             val onTeam = Match.members[player.uuid]?.team?.isNotEmpty() == true
-            if (!onTeam && !Match.isArena(player.level())) continue
+            if (!onTeam && player.level().dimension() != MatchRules.DIMENSION) continue
             player.showActionBar(text)
         }
     }
@@ -79,7 +81,7 @@ object MatchFlow {
         if (Match.readyCountdownEndsAt < 0 && Match.readyCountdownSecond < 0) return
         Match.readyCountdownEndsAt = -1
         Match.readyCountdownSecond = -1
-        for (player in current.playerList.players) player.clearTitle()
+        for (player in MatchRoster.outsideTutorial(current)) player.clearTitle()
     }
 
     private fun showReadyCountdown(current: MinecraftServer, left: Int) {
@@ -87,7 +89,7 @@ object MatchFlow {
         if (seconds == Match.readyCountdownSecond) return
         Match.readyCountdownSecond = seconds
         val text = Component.literal("游戏将在 $seconds 秒后开始")
-        for (player in current.playerList.players) {
+        for (player in MatchRoster.outsideTutorial(current)) {
             player.showTitle(text, fadeIn = 0, stay = 25, fadeOut = 5)
         }
     }
@@ -114,8 +116,7 @@ object MatchFlow {
                 return
             }
         }
-        Match.terrainSeed = System.currentTimeMillis()
-        MatchWorld.reseed(current, Match.terrainSeed)
+        Match.activeMapId = ArenaMaps.draw().id
         MatchPersistence.save(current)
         if (!MatchWorld.prime(current)) {
             abortReady(current, "地图初始化失败")
@@ -150,7 +151,7 @@ object MatchFlow {
         Match.watchSecond = -1
         for (member in Match.members.values) member.started = false
         clearTerrainTitle(current)
-        for (player in current.playerList.players) {
+        for (player in MatchRoster.onlineMembers(current)) {
             val member = Match.members[player.uuid] ?: continue
             if (member.team == WallwarTeams.RED || member.team == WallwarTeams.BLUE) {
                 MatchRoster.teleportThenSpectate(player, member.team)
@@ -158,8 +159,14 @@ object MatchFlow {
             }
         }
         admitWaitingSpectators(current)
+        val map = ArenaMaps.active()
+        for (player in MatchRoster.outsideTutorial(current)) {
+            if (player.level().dimension() == MatchRules.DIMENSION || Match.members[player.uuid]?.team?.isNotEmpty() == true) {
+                player.showTitle(Component.literal(map.name), Component.literal(map.subtitle), stay = 70)
+            }
+        }
         showWatchRemaining(current, MatchRules.WATCH_TICKS)
-        MatchRoster.broadcast(current, "地图已准备好")
+        MatchRoster.broadcast(current, "地图已准备好 · ${map.name}")
         MatchWorld.release(current)
         MatchPersistence.save(current)
     }
@@ -167,6 +174,7 @@ object MatchFlow {
     internal fun abortReady(current: MinecraftServer, message: String) {
         Match.generating = false
         Match.loadDeadline = -1
+        ArenaBridges.clear()
         MatchWorld.release(current)
         Match.watchEndsAt = 0
         Match.watchSecond = -1

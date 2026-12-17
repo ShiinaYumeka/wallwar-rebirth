@@ -16,6 +16,7 @@ import shina.wallwarRebirth.targeting.SpiderTargeting
 import shina.wallwarRebirth.targeting.SummonDefaultTargeting
 import shina.wallwarRebirth.targeting.TargetWorlds
 import shina.wallwarRebirth.targeting.Targeting
+import shina.wallwarRebirth.world.ArenaBridges
 
 internal class SummonedTargets(
     private val mob: Mob,
@@ -25,6 +26,9 @@ internal class SummonedTargets(
     var ignoresWalls = false
 
     private val stats: MonsterDefinition get() = Monsters.byId(unit.kindId) ?: Monsters.ZOMBIE
+    private val isGroundMob: Boolean get() = unit.kindId != SummonedVex.VEX_ID
+    private val isMeleeGround: Boolean
+        get() = isGroundMob && stats.bowRange == null && !stats.fangs && !stats.usesCrossbow && mob !is SummonedWitch
 
     private fun usesDefaultTargeting(): Boolean {
         val definition = stats
@@ -33,9 +37,15 @@ internal class SummonedTargets(
     }
 
     fun chooseCore(level: ServerLevel, radius: Double?): SiteCoreBlockEntity? =
-        scanCore(level, radius, unreachableCores)
+        scanCore(level, radius, unreachableCores, requireReachable = true)
+            ?: if (radius == null) scanCore(level, null, unreachableCores, requireReachable = false) else null
 
-    private fun scanCore(level: ServerLevel, radius: Double?, excluded: Set<BlockPos>): SiteCoreBlockEntity? {
+    private fun scanCore(
+        level: ServerLevel,
+        radius: Double?,
+        excluded: Set<BlockPos>,
+        requireReachable: Boolean,
+    ): SiteCoreBlockEntity? {
         val world = TargetWorlds.world
         val origin = mob.position()
         val team = unit.summonedTeam
@@ -53,9 +63,30 @@ internal class SummonedTargets(
             } ?: return null
             val core = SiteCores.find(level, picked.pos) ?: return null
             val target = redirectCore(level, core)
-            if (target.blockPos !in ignored && isHostileCore(target)) return target
-            ignored = ignored + core.blockPos
+            val routeOk = !requireReachable || !isGroundMob || canRouteCore(level, target.blockPos, radius)
+            if (routeOk && target.blockPos !in ignored && isHostileCore(target)) return target
+            ignored = ignored + core.blockPos + target.blockPos
         }
+    }
+
+    fun canRouteCore(level: ServerLevel, corePos: BlockPos, radius: Double?): Boolean {
+        if (!isGroundMob) return true
+        val routeDist = ArenaBridges.routeDistance(level, mob.blockPosition(), corePos)
+        if (routeDist == null) return ArenaBridges.reachable(level, mob.blockPosition(), corePos)
+        if (routeDist < 0) return false
+        return radius == null || routeDist <= radius * 1.6
+    }
+
+    fun canRouteLiving(level: ServerLevel, entity: LivingEntity, radius: Double): Boolean {
+        if (!isGroundMob) return true
+        val routeDist = ArenaBridges.routeDistance(level, mob.blockPosition(), entity.blockPosition())
+        if (routeDist == null) {
+            return !isMeleeGround || ArenaBridges.reachable(level, mob.blockPosition(), entity.blockPosition())
+        }
+        if (routeDist >= 0 && routeDist <= radius * 1.6) return true
+        if (isMeleeGround) return false
+        val shootReach = stats.bowRange ?: stats.attackRange
+        return distance(entity) <= shootReach && mob.hasLineOfSight(entity)
     }
 
     fun redirectCore(level: ServerLevel, core: SiteCoreBlockEntity): SiteCoreBlockEntity {
@@ -118,19 +149,23 @@ internal class SummonedTargets(
 
     fun preferredMonster(level: ServerLevel, current: SummonedUnit?, radius: Double): SummonedUnit? {
         val previous = current?.living()?.let(::redirectActor)
-        if (previous is SummonedUnit && Targeting.canSeek(previous) && inReach(previous, radius)) {
+        if (previous is SummonedUnit && Targeting.canSeek(previous) && inReach(previous, radius) &&
+            canRouteLiving(level, previous, radius)
+        ) {
             return previous
         }
         return SummonDefaultTargeting.nearestSummon(
             TargetWorlds.world, level, mob.position(), unit.summonedTeam, radius, mob, ::redirectActor,
-        ) as? SummonedUnit
+        ) { canRouteLiving(level, it, radius) } as? SummonedUnit
     }
 
     fun preferredPlayer(level: ServerLevel, current: ServerPlayer?, radius: Double): ServerPlayer? {
-        if (current != null && Targeting.canSeek(current) && inReach(current, radius)) return current
+        if (current != null && Targeting.canSeek(current) && inReach(current, radius) &&
+            canRouteLiving(level, current, radius)
+        ) return current
         return SummonDefaultTargeting.nearestPlayer(
             TargetWorlds.world, level, mob.position(), unit.summonedTeam, radius,
-        ) as? ServerPlayer
+        ) { canRouteLiving(level, it, radius) } as? ServerPlayer
     }
 
     fun inReach(entity: LivingEntity, radius: Double): Boolean = isHostileActor(entity) && distance(entity) <= radius

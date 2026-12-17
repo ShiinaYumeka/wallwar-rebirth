@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.building
 
+import shina.wallwarRebirth.world.BridgeRepair
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.item.ItemStack
@@ -65,7 +66,7 @@ object LibraryWork {
                     villager.summonedTeam.isNotEmpty() &&
                     villager.summonedTeam == site.team &&
                     !villager.mind.called() &&
-                    !MineralReactorCapture.isBusy(villager)
+                    !MineralReactorCapture.isBusy(villager) && !BridgeRepair.isBusy(villager)
             }
             .toList()
         val chosen = villagers.minWithOrNull(
@@ -99,6 +100,7 @@ object LibraryWork {
         }
         val incoming = incomingCandidate(level, site.team, site.blockPos)
         if (incoming != null && incoming !== villager) return false to "已有其他村民正在赶往大图书馆"
+        if (BridgeRepair.isBusy(villager)) return false to "该村民正在修桥，请先取消指派"
         MineralReactorCapture.cancelFor(villager)
         villager.workCrop = null
         villager.mind.acceptCall(site.blockPos, requester)

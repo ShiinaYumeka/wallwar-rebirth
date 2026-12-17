@@ -35,6 +35,7 @@ object ArenaReset {
             check(level.dimension() == MatchRules.DIMENSION && level.players().isEmpty()) {
                 "只能重置已疏散玩家的竞技场"
             }
+            ArenaBridges.clear()
             for (core in SiteCores.inLevel(level)) core.destroy()
             discardCreatures(level)
             val chunkMap = level.chunkSource.chunkMap

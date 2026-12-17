@@ -18,7 +18,7 @@ internal object BuildingTeamColors {
 
     // These white materials in structure palettes are reserved for team accents.
     private val palettes by lazy {
-        listOf("concrete", "terracotta", "wool", "stained_glass", "glazed_terracotta")
+        listOf("concrete", "terracotta", "wool", "stained_glass", "stained_glass_pane", "glazed_terracotta")
             .map(::Palette).associateBy(Palette::white)
     }
 

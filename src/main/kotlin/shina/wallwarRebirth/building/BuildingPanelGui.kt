@@ -228,7 +228,7 @@ class BuildingPanelGui(
             }
             for (cost in monster.cost) add(line("${cost.name} ×${cost.count}"))
             if (BarracksWork.enhances(site, monster)) {
-                add(line("博士的僵尸：攻击力与建筑伤害各 +1"))
+                add(line("博士的僵尸：建筑伤害 +1"))
                 add(line("生命上限 ${MatchRules.EDGAR_ZOMBIE_HEALTH.toInt()}"))
                 add(line("外观为僵尸村民"))
             }

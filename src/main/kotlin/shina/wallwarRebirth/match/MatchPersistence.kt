@@ -11,7 +11,8 @@ import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.profession.Observer
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
-import shina.wallwarRebirth.world.MatchWorld
+import shina.wallwarRebirth.world.ArenaMaps
+import shina.wallwarRebirth.world.ArenaBridges
 import java.util.UUID
 import kotlin.math.hypot
 
@@ -28,7 +29,9 @@ object MatchPersistence {
         tag.putInt("MapSize", Match.mapSize)
         tag.putInt("StartingIron", Match.startingResources.iron)
         tag.putInt("StartingCopper", Match.startingResources.copper)
-        tag.putLong("TerrainSeed", Match.terrainSeed)
+        tag.putString("SelectedMap", Match.selectedMapId)
+        tag.putString("ActiveMap", Match.activeMapId)
+        current.getLevel(MatchRules.DIMENSION)?.let { ArenaBridges.save(it, tag) }
         tag.putLong("RedBase", Match.redBase.asLong())
         tag.putLong("BlueBase", Match.blueBase.asLong())
         writeSpawn(tag, "RedSpawn", Match.redSpawn)
@@ -120,9 +123,8 @@ object MatchPersistence {
             members[id] = member
         }
         val warehouses = TeamWarehouses.decode(tag, ops)
-        val seed = tag.getLongOr("TerrainSeed", 0L)
-        if (seed != 0L) MatchWorld.reseed(current, seed)
-        Match.terrainSeed = seed
+        Match.selectedMapId = ArenaMaps.find(tag.getStringOr("SelectedMap", ""))?.id ?: ArenaMaps.RANDOM_ID
+        Match.activeMapId = ArenaMaps.find(tag.getStringOr("ActiveMap", ""))?.id ?: ArenaMaps.PLAINS_ID
         Match.worldReady = tag.getBooleanOr("WorldReady", false)
         Match.testMode = tag.getBooleanOr("TestMode", false)
         Match.mapSize = if (inRange && stepped) loadedSize else MatchRules.MAP_SIZE
@@ -138,6 +140,9 @@ object MatchPersistence {
         Match.members.clear()
         Match.members.putAll(members)
         Match.restorePhase(phase, tag.getBooleanOr("ResetPending", false))
+        if (Match.worldReady) {
+            current.getLevel(MatchRules.DIMENSION)?.let { ArenaBridges.restore(it, tag) }
+        }
     }
 
     internal fun writeSpawn(tag: CompoundTag, key: String, spawn: Match.Spawn) {

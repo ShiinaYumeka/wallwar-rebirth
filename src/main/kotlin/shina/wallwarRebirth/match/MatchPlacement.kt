@@ -14,6 +14,8 @@ import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.tutorial.TutorialManager
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 object MatchPlacement {
     /** 教学场地共享维度，工人落脚点和指派目标必须属于本队的场地。 */
@@ -43,6 +45,9 @@ object MatchPlacement {
         if (Match.phase != Match.Phase.LOBBY && !Match.isFight()) return "现在不能放置"
         if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) return "没有队伍"
         val cells = BuildingFootprints.cells(definition, origin, facing)
+        if (cells.any { shina.wallwarRebirth.world.ArenaBridges.restricted(level, it) }) {
+            return "该地形区域不能放置建筑"
+        }
         val border = level.worldBorder
         val first = -Match.mapSize / 2
         val last = first + Match.mapSize - 1
@@ -66,7 +71,10 @@ object MatchPlacement {
             if (bases.any { chebyshev(cell, it.second) <= MatchRules.BASE_FORBID }) return "离基地太近"
         }
         if (bases.none { it.first == team }) return "没有队伍"
-        if (!independent && !hasFriendlyNearby(level, origin, team)) return "只能放在己方建筑 16 格内"
+        if (!independent && !hasFriendlyNearby(level, origin, team)) {
+            val landing = shina.wallwarRebirth.world.ArenaBridges.nearLanding(level, origin)
+            if (!landing || cells.none { hasFriendlyNearby(level, it, team) }) return "只能放在己方建筑 16 格内"
+        }
         return null
     }
 
@@ -79,6 +87,63 @@ object MatchPlacement {
         team.isNotEmpty() && hasNearbyBuilding(level, origin) {
             it.team.isNotEmpty() && WallwarTeams.hostile(team, it.team)
         }
+
+    internal fun deploymentTicks(level: ServerLevel, origin: BlockPos, team: String): Int {
+        if (team.isEmpty()) return 0
+        val range = MatchRules.BUILDING_PLACE_NEAR
+        var friendlyWeight = 0.0
+        var hostileWeight = 0.0
+        var hasHostile = false
+        for (core in SiteCores.inLevel(level)) {
+            if (core.buildingId.isEmpty() || core.health <= 0 || core.isRemoved || core.team.isEmpty()) continue
+            val distance = nearestDistance(origin, core, range) ?: continue
+            val weight = deploymentWeight(distance, range)
+            when {
+                core.team == team -> friendlyWeight += weight
+                WallwarTeams.hostile(team, core.team) -> {
+                    hasHostile = true
+                    hostileWeight += weight
+                }
+            }
+        }
+        if (!hasHostile) return 0
+        return calculateDeploymentTicks(friendlyWeight, hostileWeight)
+    }
+
+    internal fun deploymentWeight(distance: Double, range: Double = MatchRules.BUILDING_PLACE_NEAR): Double =
+        0.5 + 0.5 * (1.0 - (distance / range).coerceIn(0.0, 1.0))
+
+    internal fun calculateDeploymentTicks(friendlyWeight: Double, hostileWeight: Double): Int {
+        val delta = ((hostileWeight - friendlyWeight) * MatchRules.BUILDING_DEPLOYMENT_STEP_TICKS).roundToInt()
+        return (MatchRules.BUILDING_DEPLOYMENT_TICKS + delta).coerceIn(
+            MatchRules.BUILDING_DEPLOYMENT_MIN_TICKS,
+            MatchRules.BUILDING_DEPLOYMENT_MAX_TICKS,
+        )
+    }
+
+    private fun nearestDistance(origin: BlockPos, core: SiteCoreBlockEntity, range: Double): Double? {
+        val limitSq = range * range
+        var bestSq = distanceSq(origin, core.blockPos)
+        for (part in core.partPositions) {
+            val sq = distanceSq(origin, part)
+            if (sq < bestSq) bestSq = sq
+        }
+        val definition = Buildings.byId(core.buildingId)
+        if (definition != null) {
+            for (cell in BuildingFootprints.cells(definition, core.blockPos, core.facingDirection())) {
+                val sq = distanceSq(origin, cell)
+                if (sq < bestSq) bestSq = sq
+            }
+        }
+        return if (bestSq <= limitSq) sqrt(bestSq) else null
+    }
+
+    private fun distanceSq(origin: BlockPos, other: BlockPos): Double {
+        val dx = (origin.x + 0.5) - (other.x + 0.5)
+        val dy = (origin.y + 0.5) - (other.y + 0.5)
+        val dz = (origin.z + 0.5) - (other.z + 0.5)
+        return dx * dx + dy * dy + dz * dz
+    }
 
     private inline fun hasNearbyBuilding(level: ServerLevel, origin: BlockPos, matches: (SiteCoreBlockEntity) -> Boolean): Boolean {
         val range = MatchRules.BUILDING_PLACE_NEAR

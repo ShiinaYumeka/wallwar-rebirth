@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.monster
 
+import shina.wallwarRebirth.world.BridgeRepair
 import com.mojang.serialization.Codec
 import com.mojang.serialization.Dynamic
 import eu.pb4.polymer.core.api.entity.PolymerEntity
@@ -214,6 +215,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     }
 
     fun cancelAllTasks(player: ServerPlayer? = null) {
+        BridgeRepair.cancelFor(this)
         MineralReactorCapture.cancelFor(this)
         mind.finishCall()
         assignedFarm = null
@@ -227,6 +229,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
 
     fun statusSummary(level: ServerLevel): String {
         if (mind.isVillagerRetreating()) return "躲避敌军中"
+        if (BridgeRepair.isBusy(this)) return "前往修桥中"
         if (MineralReactorCapture.isBusy(this)) return "前往占领矿物反应堆中"
         if (mind.following()) return "跟随玩家中"
         val dest = mind.callDestination()
@@ -281,6 +284,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     override fun thunderHit(level: ServerLevel, lightning: net.minecraft.world.entity.LightningBolt) {}
 
     override fun remove(reason: RemovalReason) {
+        BridgeRepair.cancelFor(this)
         MineralReactorCapture.cancelFor(this)
         SummonedUnits.remove(this)
         super.remove(reason)

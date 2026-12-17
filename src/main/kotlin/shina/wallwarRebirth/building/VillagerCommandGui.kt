@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.building
 
+import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.BridgeRepair
 import eu.pb4.sgui.api.elements.GuiElement
 import eu.pb4.sgui.api.elements.GuiElementInterface
 import eu.pb4.sgui.api.gui.SimpleGui
@@ -122,6 +124,7 @@ class VillagerCommandGui(
                 if (!click.isLeft || click.shift) return@GuiElement
                 val nowFollowing = !villager.mind.following()
                 if (nowFollowing) {
+                    BridgeRepair.cancelFor(villager)
                     MineralReactorCapture.cancelFor(villager)
                     villager.mind.finishCall()
                     villager.longTravel.reset()
@@ -148,8 +151,9 @@ class VillagerCommandGui(
     }
 
     private fun syncSites(level: ServerLevel) {
-        val sites = collectWorkSites(level).take(WORK_SLOTS)
-        if (sites.isEmpty()) {
+        val bridges = ArenaBridges.broken(level)
+        val sites = collectWorkSites(level).take(WORK_SLOTS - bridges.size)
+        if (sites.isEmpty() && bridges.isEmpty()) {
             if (!showingEmptyHint || lastSiteKeys.isNotEmpty()) {
                 for (i in lastSiteKeys.indices) setSlot(WORK_ORIGIN + i, blank)
                 lastSiteKeys = emptyList()
@@ -163,11 +167,31 @@ class VillagerCommandGui(
             showingEmptyHint = false
         }
         val existingLibrarian = LibraryWork.existingLibrarian(level, villager.summonedTeam)
-        val keys = sites.map { site -> buildSiteKey(level, site, existingLibrarian) }
+        val keys = sites.map { site -> buildSiteKey(level, site, existingLibrarian) } + bridges.map { bridge ->
+            val near = ArenaBridges.repairHead(bridge, villager.blockPosition())
+            SiteKey(near, "bridge", 0, 0, 0, villager.position().distanceTo(Vec3.atCenterOf(near)).toInt(),
+                !villager.unemployed(), false, 0, 0, bridge.span.name)
+        }
         if (keys == lastSiteKeys) return
         for (index in keys.indices) {
             if (index >= lastSiteKeys.size || keys[index] != lastSiteKeys[index]) {
-                setSlot(WORK_ORIGIN + index, siteButton(level, sites[index], keys[index]))
+                val key = keys[index]
+                if (index < sites.size) {
+                    setSlot(WORK_ORIGIN + index, siteButton(level, sites[index], key))
+                    continue
+                }
+                val bridge = bridges[index - sites.size]
+                val icon = ItemStackBuilder.of(Items.ANVIL)
+                    .setName(line("${key.extraText} · 距村民 ${key.dist} 格", ChatFormatting.GOLD))
+                    .appendLore(if (key.flagA) line("仅无职业唤灵·村民可修复桥梁", ChatFormatting.RED)
+                        else line("左键派遣，抵达后消耗村民并修复桥梁", ChatFormatting.YELLOW))
+                    .build()
+                setSlot(WORK_ORIGIN + index, GuiElement(icon) { _, click, _, _ ->
+                    if (!click.isLeft || click.shift) return@GuiElement
+                    val (ok, message) = BridgeRepair.tryAssign(bridge, viewer, villager)
+                    viewer.sendSystemMessage(Component.literal(message))
+                    if (ok) close()
+                })
             }
         }
         for (index in keys.size until lastSiteKeys.size) {

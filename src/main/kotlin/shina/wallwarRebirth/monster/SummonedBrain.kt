@@ -54,6 +54,9 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private val siegeTargets = SiegeTargets(mob, unit, targets)
     private val movement = SummonMovement(mob)
     private val siegeRoutes = SiegeRoutes(mob, movement)
+    private var travelBank: BlockPos? = null
+    private var travelKind: Travel? = null
+    private var travelFailures = 0
     private val escape = SummonedEscape.Memory()
     private val mining = SummonedMining(mob, unit)
     private val minerRetreat = if (mob is SummonedMiner) {
@@ -434,7 +437,8 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         if (!mob.isAlive) return false
         fuseLive = false
         fuseBuilding = null
-        SummonedUnits.add(unit)
+        // Villagers also run this step while following, after their work AI has prepared movement.
+        if (mob !is SummonedVillager) SummonedUnits.prepareMovement(unit)
         if (meleeCooldown > 0) meleeCooldown--
         ticksSinceExchange++
         if (unreachableCores.isNotEmpty()) {
@@ -892,7 +896,9 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     private fun tickChase(level: ServerLevel, stick: Boolean = false) {
         val target = living(level, focusId)?.let(targets::redirectActor)
-        if (target == null || !Targeting.canSeek(target) || (!stick && !targets.inReach(target, chaseRadius))) {
+        if (target == null || !Targeting.canSeek(target) ||
+            (!stick && (!targets.inReach(target, chaseRadius) || !targets.canRouteLiving(level, target, chaseRadius)))
+        ) {
             enterPath()
             return
         }
@@ -962,6 +968,17 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     private fun tryAttack(target: LivingEntity) {
         siegeRoutes.stop()
+        val level = mob.level() as? ServerLevel
+        val isMeleeGround = unit.kindId != SummonedVex.VEX_ID &&
+            stats.bowRange == null && !stats.fangs && !stats.usesCrossbow && mob !is SummonedWitch
+        if (level != null && isMeleeGround && distanceToEntity(target) > stats.attackRange + 0.5) {
+            val bank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), target.blockPosition())
+            if (bank != null) {
+                mob.target = null
+                travelNear(level, Travel.CHASE, target.position(), stats.attackRange)
+                return
+            }
+        }
         if (!stats.fangs) movement.stop()
         mob.target = target
         (unit as? SummonedPillager)?.crossbowAi?.engage(target)
@@ -1012,7 +1029,11 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private fun currentCore(level: ServerLevel): SiteCoreBlockEntity? {
         val pos = corePos ?: return null
         val core = SiteCores.find(level, pos) ?: return null
-        return core.takeIf { targets.isHostileCore(it) && distanceToCore(it.blockPos) <= chaseRadius }
+        return core.takeIf {
+            targets.isHostileCore(it) &&
+                distanceToCore(it.blockPos) <= chaseRadius &&
+                targets.canRouteCore(level, it.blockPos, chaseRadius)
+        }
     }
 
     private fun keepOrScanLiving(level: ServerLevel): Boolean {
@@ -1243,17 +1264,57 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
 
     private fun travelNear(level: ServerLevel, travel: Travel, goal: Vec3, reach: Double) {
         siegeRoutes.stop()
+        val goalPos = BlockPos.containing(goal)
+        if (travelKind != travel) {
+            travelKind = travel
+            travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
+            travelFailures = movement.failures
+        }
+        val failedNow = movement.failures > travelFailures
+        travelFailures = movement.failures
+        val current = travelBank
+        if (failedNow) {
+            travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
+        } else if (current == null) {
+            if (!movement.isMoving() || (mob.tickCount + mob.id) % 10 == 0) {
+                travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
+            }
+        } else if (mob.position().distanceToSqr(Vec3.atCenterOf(current)) <= 12.25) {
+            travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
+        } else if ((mob.tickCount + mob.id) % 20 == 0 &&
+            shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos) == null
+        ) {
+            travelBank = null
+        }
+        val bank = travelBank
+        if (bank != null) {
+            movement.move(
+                travel,
+                Vec3.atCenterOf(bank),
+                travelSpeed,
+                refreshDistance = 4.0,
+                accept = movement::useful,
+            ) {
+                val stand = StandingTargets.at(level, mob, bank) ?: bank
+                mob.navigation.createPath(stand, 1)
+                    ?: StandingTargets.approach(level, mob, bank, 2.5, movement.rejectedTarget)
+            }
+            return
+        }
         movement.move(travel, goal, travelSpeed, accept = movement::useful) {
-            StandingTargets.approach(level, mob, BlockPos.containing(goal), reach)
+            StandingTargets.approach(level, mob, goalPos, reach)
         }
     }
 
     private fun stopTravel() {
         siegeRoutes.stop()
         movement.stop()
+        travelBank = null
+        travelKind = null
+        travelFailures = 0
     }
 
-    private enum class Travel { FOLLOW, HOLD_RETURN, HOLD_PATROL, RETREAT }
+    private enum class Travel { FOLLOW, HOLD_RETURN, HOLD_PATROL, RETREAT, CHASE }
 
     private data class DeferredSiege(val until: Int, val obstruction: BlockPos?, val state: BlockState?) {
         fun retry(tick: Int, level: ServerLevel, checkTerrain: Boolean): Boolean =

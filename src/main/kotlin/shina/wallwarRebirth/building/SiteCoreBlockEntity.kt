@@ -415,7 +415,6 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     }
 
     internal fun refreshTeamAppearance(level: ServerLevel, definition: BuildingDefinition) {
-        if (definition.id == Buildings.FARMLAND.id) return
         val color = BuildingTeamColors.dye(level, team)
         if (appearanceColor == color && level.gameTime < appearanceRetryAt) return
         appearanceColor = color

@@ -35,6 +35,9 @@ repositories {
 }
 
 dependencies {
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.0")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:6.1.0")
+
     minecraft("com.mojang:minecraft:${project.property("minecraft_version")}")
     @Suppress("UnstableApiUsage")
     mappings(loom.layered {
@@ -50,19 +53,15 @@ dependencies {
 }
 
 tasks.processResources {
-    inputs.property("version", project.version)
-    inputs.property("minecraft_version", project.property("minecraft_version"))
-    inputs.property("loader_version", project.property("loader_version"))
+    val metadata = mapOf(
+        "version" to project.version.toString(),
+        "minecraft_version" to project.property("minecraft_version"),
+        "loader_version" to project.property("loader_version"),
+        "kotlin_loader_version" to project.property("kotlin_loader_version"),
+    )
+    inputs.properties(metadata)
     filteringCharset = "UTF-8"
-
-    filesMatching("fabric.mod.json") {
-        expand(
-            "version" to project.version as String,
-            "minecraft_version" to project.property("minecraft_version") as String,
-            "loader_version" to project.property("loader_version") as String,
-            "kotlin_loader_version" to project.property("kotlin_loader_version") as String,
-        )
-    }
+    filesMatching("fabric.mod.json") { expand(metadata) }
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -101,3 +100,5 @@ publishing {
         // retrieving dependencies.
     }
 }
+
+tasks.test { useJUnitPlatform() }

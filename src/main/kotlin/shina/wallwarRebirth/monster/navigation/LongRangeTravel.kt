@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.monster.navigation
 
+import shina.wallwarRebirth.world.ArenaBridges
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.Mob
@@ -17,6 +18,7 @@ internal class LongRangeTravel(
     private val movement: SummonMovement,
 ) {
     private var currentAction: Any? = null
+    private var currentBank: BlockPos? = null
     private var closestDist: Double = Double.POSITIVE_INFINITY
     private var stalledSteps: Int = 0
     private var lastObservedFailures: Int = 0
@@ -24,6 +26,7 @@ internal class LongRangeTravel(
 
     fun reset() {
         currentAction = null
+        currentBank = null
         closestDist = Double.POSITIVE_INFINITY
         stalledSteps = 0
         lastObservedFailures = 0
@@ -46,24 +49,75 @@ internal class LongRangeTravel(
     ) {
         if (currentAction != action) {
             currentAction = action
+            currentBank = ArenaBridges.waypoint(level, mob.blockPosition(), goal)
             closestDist = Double.POSITIVE_INFINITY
             stalledSteps = 0
             lastObservedFailures = 0
             detourSide = if (mob.random.nextBoolean()) 1.0 else -1.0
             movement.stop()
         }
-        val goalVec = Vec3.atCenterOf(goal)
+        val failedNow = movement.failures > lastObservedFailures
+        if (failedNow) {
+            stalledSteps += movement.failures - lastObservedFailures
+            detourSide = -detourSide
+        }
+        lastObservedFailures = movement.failures
+
+        val existingBank = currentBank
+        if (failedNow) {
+            val nextBank = ArenaBridges.waypoint(level, mob.blockPosition(), goal)
+            if (nextBank != existingBank) {
+                currentBank = nextBank
+                closestDist = Double.POSITIVE_INFINITY
+            }
+        } else if (existingBank == null) {
+            if (!movement.isMoving() || (mob.tickCount + mob.id) % 10 == 0) {
+                val nextBank = ArenaBridges.waypoint(level, mob.blockPosition(), goal)
+                if (nextBank != null) {
+                    currentBank = nextBank
+                    closestDist = Double.POSITIVE_INFINITY
+                }
+            }
+        } else {
+            val arrivedAtBank = mob.position().distanceToSqr(Vec3.atCenterOf(existingBank)) <= WAYPOINT_ARRIVE_SQR
+            if (arrivedAtBank) {
+                val nextBank = ArenaBridges.waypoint(level, mob.blockPosition(), goal)
+                if (nextBank != existingBank) {
+                    currentBank = nextBank
+                    closestDist = Double.POSITIVE_INFINITY
+                }
+            } else if ((mob.tickCount + mob.id) % 20 == 0) {
+                if (ArenaBridges.waypoint(level, mob.blockPosition(), goal) == null) {
+                    currentBank = null
+                    closestDist = Double.POSITIVE_INFINITY
+                }
+            }
+        }
+
+        val bank = currentBank
+        val target = bank ?: goal
+        val goalVec = Vec3.atCenterOf(target)
         val dist = mob.position().distanceTo(goalVec)
         if (dist + PROGRESS_EPSILON < closestDist) {
             closestDist = dist
             stalledSteps = 0
         }
-        if (movement.failures > lastObservedFailures) {
-            stalledSteps += movement.failures - lastObservedFailures
-            lastObservedFailures = movement.failures
-            detourSide = -detourSide
-        }
 
+        if (bank != null && dist <= DIRECT_RANGE) {
+            movement.move(
+                action = action,
+                goal = goalVec,
+                speed = speed,
+                urgent = urgent,
+                refreshDistance = BANK_REFRESH_DISTANCE,
+                accept = movement::useful,
+            ) {
+                val stand = StandingTargets.at(level, mob, bank) ?: bank
+                mob.navigation.createPath(stand, 1)
+                    ?: StandingTargets.approach(level, mob, bank, 2.5, movement.rejectedTarget)
+            }
+            return
+        }
         if (dist <= DIRECT_RANGE) {
             val parts = approachParts ?: listOf(goal)
             movement.move(
@@ -98,9 +152,9 @@ internal class LongRangeTravel(
             if (stalledSteps > 0 && stalledSteps % 2 == 1) {
                 detourPath(level, goalVec)?.let { return@move it }
             }
-            waypointPath(level, goalVec, goal)
+            waypointPath(level, goalVec, target)
                 ?: detourPath(level, goalVec)
-                ?: mob.navigation.createPath(goal, 1)
+                ?: mob.navigation.createPath(target, 1)
         }
     }
 
@@ -159,6 +213,8 @@ internal class LongRangeTravel(
         const val DIRECT_RANGE = 24.0
         const val PROGRESS_EPSILON = 1.5
         const val WAYPOINT_REFRESH_DISTANCE = 6.0
+        const val BANK_REFRESH_DISTANCE = 4.0
+        const val WAYPOINT_ARRIVE_SQR = 3.5 * 3.5
         const val MIN_STEP_SQR = 9.0
         const val MAX_WAYPOINTS = 8
         val WAYPOINT_STEPS = doubleArrayOf(20.0, 15.0, 10.0)
