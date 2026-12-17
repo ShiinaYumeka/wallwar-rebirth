@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 
@@ -35,12 +36,12 @@ internal class BarrierSpan(val id: String, val name: String, val blocks: List<Bl
 }
 
 internal object ArenaBarriers {
+    var dirty = false
     private var plan: ArenaLayout? = null
     private val cells = hashMapOf<BlockPos, BarrierSpan>()
 
     fun install(layout: ArenaLayout, level: ServerLevel, saved: CompoundTag?) {
         check(level.dimension() == MatchRules.DIMENSION)
-        clear()
         plan = layout
         val state = saved?.getCompoundOrEmpty("Barriers")
         check(layout.barriers.distinctBy { it.id }.size == layout.barriers.size)
@@ -52,7 +53,7 @@ internal object ArenaBarriers {
                 val material = span.style.material(p.y)
                 if (span.health > 0) {
                     level.setBlock(p, material.defaultBlockState(), Block.UPDATE_ALL)
-                } else if (level.getBlockState(p).`is`(material)) {
+                } else if (level.getBlockState(p).`is`(material) && !SiteCores.ownsBlock(level, p)) {
                     level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
                 }
             }
@@ -65,7 +66,7 @@ internal object ArenaBarriers {
         tag.put("Barriers", state)
     }
 
-    fun holds(level: Level, p: BlockPos) = level.dimension() == MatchRules.DIMENSION && p in cells
+    fun holds(level: Level, p: BlockPos) = ArenaRuntime.active(level) && p in cells
     fun ownsLabel(entity: Entity) = plan?.barriers?.any { it.label === entity } == true
 
     fun finish() {
@@ -76,7 +77,7 @@ internal object ArenaBarriers {
     }
 
     fun clear() {
-        finish()
+        dirty = false
         cells.clear()
         plan = null
     }
@@ -133,6 +134,6 @@ internal object ArenaBarriers {
             }
             level.players().forEach { it.sendSystemMessage(Component.literal("【${span.name}】已被凿穿！")) }
         } else display(level)
-        ArenaBridges.markDirty()
+        dirty = true
     }
 }

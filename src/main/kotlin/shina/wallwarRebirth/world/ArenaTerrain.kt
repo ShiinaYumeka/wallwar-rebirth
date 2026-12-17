@@ -9,10 +9,10 @@ import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.world.maps.CanyonFortressMap
 
 internal object ArenaTerrain {
-    private const val BED = MatchRules.CORAL_SEA_LEVEL - MatchRules.CORAL_WATER_DEPTH
     private const val SHORE = MatchRules.CORAL_SEA_LEVEL + 1
 
     fun generate(level: ServerLevel, plan: ArenaLayout) {
+        val bed = plan.bed
         SurfaceOres.clearCache(level)
         val cursor = BlockPos.MutableBlockPos()
         fun put(x: Int, y: Int, z: Int, block: Block) {
@@ -29,7 +29,7 @@ internal object ArenaTerrain {
             val opposite = plan.mirror(floor)
             for (p in listOf(floor, opposite)) {
                 val top = level.getHeight(Heightmap.Types.WORLD_SURFACE, p.x, p.z)
-                for (y in BED + 1 until top) put(p.x, y, p.z, Blocks.AIR)
+                for (y in bed + 1 until top) put(p.x, y, p.z, Blocks.AIR)
             }
             fun pair(y: Int, block: Block) {
                 put(x, y, z, block)
@@ -43,7 +43,7 @@ internal object ArenaTerrain {
             val causeway = plan.fixedAt(floor)
             if (causeway != null) {
                 val lane = kotlin.math.abs((x - causeway.from.x) * causeway.dz - (z - causeway.from.z) * causeway.dx)
-                for (y in BED until SHORE) pair(y, Blocks.STONE_BRICKS)
+                for (y in bed until SHORE) pair(y, Blocks.STONE_BRICKS)
                 pair(SHORE, when (lane) {
                     causeway.halfWidth -> Blocks.STONE_BRICKS
                     causeway.halfWidth - 1 -> Blocks.CUT_SANDSTONE
@@ -54,15 +54,15 @@ internal object ArenaTerrain {
             if (plan.island(x, z) == 0) {
                 val reef = reefs(x, z)
                 val fleck = pockets(x, z)
-                pair(BED, when {
+                pair(bed, when {
                     reef > 0.8 && fleck > 0.88 -> Blocks.SEA_LANTERN
                     reef > 0.52 && fleck > -0.45 -> colors[((sand + fleck * 0.6) * 3).toInt().mod(colors.size)]
                     sand < -0.77 -> Blocks.GRAVEL
                     else -> Blocks.SAND
                 })
                 val grass = reef < 0.28 && sand > 0.05 && fleck > 0.54
-                pair(BED + 1, if (grass) Blocks.SEAGRASS else Blocks.WATER)
-                for (y in BED + 2..MatchRules.CORAL_SEA_LEVEL) pair(y, Blocks.WATER)
+                pair(bed + 1, if (grass) Blocks.SEAGRASS else Blocks.WATER)
+                for (y in bed + 2..MatchRules.CORAL_SEA_LEVEL) pair(y, Blocks.WATER)
                 continue
             }
             val h = floor.y
@@ -71,8 +71,8 @@ internal object ArenaTerrain {
                 (plan.island(x - width, z) == 0 || plan.island(x + width, z) == 0 ||
                     plan.island(x, z - width) == 0 || plan.island(x, z + width) == 0)
             val depth = (3 + sand).toInt().coerceIn(2, 4)
-            pair(BED, if (coast) Blocks.SANDSTONE else Blocks.STONE)
-            for (y in BED + 1 until h) pair(y, when {
+            pair(bed, if (coast) Blocks.SANDSTONE else Blocks.STONE)
+            for (y in bed + 1 until h) pair(y, when {
                 coast -> Blocks.SANDSTONE
                 y >= h - depth -> Blocks.DIRT
                 else -> Blocks.STONE
@@ -95,11 +95,12 @@ internal object ArenaTerrain {
     }
 
     private fun themedColumn(plan: ArenaLayout, p: BlockPos, sand: Double, fleck: Double, put: (Int, Block) -> Unit) {
+        val bed = plan.bed
         val h = p.y
         val pattern = ((sand + fleck) * 9).toInt()
         when (plan.theme) {
             ArenaTheme.FROZEN_HIGHLANDS -> {
-                for (y in BED until h) put(y, when {
+                for (y in bed until h) put(y, when {
                     y <= 65 || (y + pattern / 4).mod(6) < 2 -> Blocks.DEEPSLATE
                     y in 69..70 || y == 75 || sand > 0.72 -> Blocks.PACKED_ICE
                     fleck > 0.4 -> Blocks.TUFF
@@ -124,7 +125,7 @@ internal object ArenaTerrain {
             }
             ArenaTheme.CANYON_FORTRESS -> {
                 val land = CanyonFortressMap.LAND
-                for (y in BED until h) put(y, when (y - BED) {
+                for (y in bed until h) put(y, when (y - bed) {
                     1, 4 -> Blocks.ORANGE_TERRACOTTA
                     2 -> Blocks.BROWN_TERRACOTTA
                     5 -> Blocks.WHITE_TERRACOTTA
@@ -133,7 +134,7 @@ internal object ArenaTerrain {
                 })
                 put(h, when {
                     p in plan.paths -> if (pattern.mod(4) == 0) Blocks.CUT_RED_SANDSTONE else Blocks.SMOOTH_RED_SANDSTONE
-                    h == BED -> when {
+                    h == bed -> when {
                         sand < -0.55 -> Blocks.BLACKSTONE
                         fleck < -0.52 -> Blocks.BASALT
                         sand > 0.65 -> Blocks.RED_TERRACOTTA
@@ -151,7 +152,7 @@ internal object ArenaTerrain {
                 if (span != null) {
                     val rim = p.z == span.rows.first || p.z == span.rows.last
                     val arch = minOf(p.x - span.span.first, span.span.last - p.x)
-                    if (span.pier(p.x)) for (y in BED..land - 2) {
+                    if (span.pier(p.x)) for (y in bed..land - 2) {
                         put(y, if (span.main && y % 3 == 0) Blocks.BRICKS else Blocks.RED_SANDSTONE)
                     }
                     if (arch < 3) put(land - 2, Blocks.CUT_RED_SANDSTONE)
@@ -168,7 +169,7 @@ internal object ArenaTerrain {
                 }
             }
             ArenaTheme.MOSSY_RUINS -> {
-                for (y in BED until h) put(y, if (y < h - 2) Blocks.STONE else Blocks.DIRT)
+                for (y in bed until h) put(y, if (y < h - 2) Blocks.STONE else Blocks.DIRT)
                 val tile = requireNotNull(plan.city)[p]
                 val patina = sand + fleck * 0.46
                 val u = -1 - p.x

@@ -1,6 +1,7 @@
 package shina.wallwarRebirth.building
 
 import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.world.ArenaBarriers
 import net.minecraft.core.BlockPos
 import net.minecraft.network.protocol.BundlePacket
@@ -49,7 +50,7 @@ object BuildingMining {
 
     @JvmStatic
     fun hit(level: ServerLevel, player: ServerPlayer, pos: BlockPos, state: BlockState) {
-        if (ArenaBridges.protectedBlock(level, pos)) {
+        if (ArenaRuntime.protectedBlock(level, pos)) {
             if (ArenaBarriers.mine(player, pos) || ArenaBridges.mine(player, pos)) {
                 level.levelEvent(2001, pos, net.minecraft.world.level.block.Block.getId(state))
                 feedback(level, player, pos)
@@ -67,8 +68,8 @@ object BuildingMining {
     @JvmStatic
     fun step(player: ServerPlayer, pos: BlockPos, state: BlockState): Float {
         val level = player.level()
-        if (!ArenaBridges.protectedBlock(level, pos)) return state.getDestroyProgress(player, level, pos)
-        if (ArenaBridges.permanent(level, pos) || ArenaBridges.head(level, pos) != null) return 0f
+        if (!ArenaRuntime.protectedBlock(level, pos)) return state.getDestroyProgress(player, level, pos)
+        if (ArenaRuntime.permanent(level, pos) || ArenaBridges.head(level, pos) != null) return 0f
         return net.minecraft.world.level.block.Blocks.DEEPSLATE.defaultBlockState().getDestroyProgress(player, level, pos)
     }
 
@@ -83,7 +84,7 @@ object BuildingMining {
 
     @JvmStatic
     fun holds(level: Level, pos: BlockPos, state: BlockState): Boolean =
-        holds(state) || ArenaBridges.protectedBlock(level, pos) || FarmlandWork.isProtected(level, pos)
+        holds(state) || ArenaRuntime.protectedBlock(level, pos) || FarmlandWork.isProtected(level, pos)
 
     @JvmStatic
     fun syncMiningView(player: ServerPlayer, pos: BlockPos, state: BlockState) {

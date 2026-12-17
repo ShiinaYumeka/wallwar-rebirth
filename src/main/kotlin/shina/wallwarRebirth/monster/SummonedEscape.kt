@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.building.SiteCoreBlock
 import shina.wallwarRebirth.building.SiteStructureBlock
 import shina.wallwarRebirth.rules.MatchRules
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -231,7 +231,7 @@ internal object SummonedEscape {
 
     private fun blockedByProtectedTerrain(level: ServerLevel, cell: BlockPos, feetY: Int): Boolean {
         val feet = BlockPos(cell.x, feetY, cell.z)
-        return ArenaBridges.protectedBlock(level, feet) || ArenaBridges.protectedBlock(level, feet.above())
+        return ArenaRuntime.protectedBlock(level, feet) || ArenaRuntime.protectedBlock(level, feet.above())
     }
 
     private fun canPillar(mob: Mob, level: ServerLevel, column: BlockPos): Boolean {

@@ -1,6 +1,6 @@
 package shina.wallwarRebirth.building
 
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.world.BridgeRepair
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
@@ -221,7 +221,7 @@ object MineralReactorCapture {
         villager.onGround() && villager.position().distanceToSqr(Vec3.atCenterOf(pos)) <= REACH_SQR
 
     private fun approachPath(mob: SummonedVillager, level: ServerLevel, pos: BlockPos): Path? {
-        ArenaBridges.waypoint(level, mob.blockPosition(), pos)?.let { bank ->
+        ArenaRuntime.waypoint(level, mob.blockPosition(), pos)?.let { bank ->
             val stand = StandingTargets.at(level, mob, bank) ?: bank
             return mob.navigation.createPath(stand, 1) ?: StandingTargets.approach(level, mob, bank, 2.5)
         }

@@ -1,6 +1,6 @@
 package shina.wallwarRebirth.building
 
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import eu.pb4.polymer.core.api.entity.PolymerEntity
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
@@ -366,7 +366,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         }
         val attacker = if (manned) creditedPlayer(level) else null
         val amount = floor(centerDamage * MatchRules.CANNON_BUILDING_FRACTION + 0.5).toInt()
-        ArenaBridges.blast(level, center, powerRadius, amount)
+        ArenaRuntime.blast(level, center, powerRadius, amount)
         for (site in SiteCores.all()) {
             if (site.level !== level || site.isRemoved || site.health <= 0 || site.buildingId.isEmpty()) continue
             if (!thrown && site.blockPos == corePos) continue

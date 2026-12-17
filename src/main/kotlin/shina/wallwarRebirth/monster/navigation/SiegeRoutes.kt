@@ -1,6 +1,5 @@
 package shina.wallwarRebirth.monster.navigation
 
-import shina.wallwarRebirth.world.ArenaBridges
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.Mob
@@ -29,9 +28,9 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
             (movement.failures >= MAX_FAILURES || (detours >= MAX_DETOURS && !triedDetour && movement.failures > 0))
 
     fun approach(level: ServerLevel, core: SiteCoreBlockEntity, reach: Double, speed: Double) {
-        if (site != core.blockPos) {
+        val changed = site != core.blockPos
+        if (changed) {
             site = core.blockPos
-            bank = ArenaBridges.waypoint(level, mob.blockPosition(), core.blockPos)
             lastFailures = 0
             bypass = null
             triedDetour = false
@@ -40,33 +39,10 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
         }
         val failedNow = movement.failures > lastFailures
         lastFailures = movement.failures
-        val current = bank
-        if (failedNow) {
-            bank = ArenaBridges.waypoint(level, mob.blockPosition(), core.blockPos)
-        } else if (current == null) {
-            if (!movement.isMoving() || (mob.tickCount + mob.id) % 10 == 0) {
-                bank = ArenaBridges.waypoint(level, mob.blockPosition(), core.blockPos)
-            }
-        } else if (mob.position().distanceToSqr(Vec3.atCenterOf(current)) <= BANK_ARRIVE_SQR) {
-            bank = ArenaBridges.waypoint(level, mob.blockPosition(), core.blockPos)
-        } else if ((mob.tickCount + mob.id) % 20 == 0 &&
-            ArenaBridges.waypoint(level, mob.blockPosition(), core.blockPos) == null
-        ) {
-            bank = null
-        }
-        val activeBank = bank
-        if (activeBank != null) {
-            movement.move(
-                core.blockPos,
-                Vec3.atCenterOf(activeBank),
-                speed,
-                refreshDistance = BANK_REFRESH_DISTANCE,
-                accept = movement::useful,
-            ) {
-                val stand = StandingTargets.at(level, mob, activeBank) ?: activeBank
-                mob.navigation.createPath(stand, 1)
-                    ?: StandingTargets.approach(level, mob, activeBank, 2.5, movement.rejectedTarget)
-            }
+        val point = movement.waypoint(level, core.blockPos, bank, changed || failedNow)
+        bank = point
+        if (point != null) {
+            movement.moveToWaypoint(level, core.blockPos, point, speed)
             return
         }
         val goal = Vec3.atCenterOf(core.blockPos)
@@ -177,8 +153,6 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
 
     private companion object {
         const val LOCAL_RANGE = 12.0
-        const val BANK_REFRESH_DISTANCE = 4.0
-        const val BANK_ARRIVE_SQR = 3.5 * 3.5
         const val MAX_FAILURES = 4
         const val MAX_DETOURS = 3
         val PROBE_HEIGHTS = doubleArrayOf(0.5, 1.2)

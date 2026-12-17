@@ -1,6 +1,7 @@
 package shina.wallwarRebirth.match
 
 import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.world.BridgeRepair
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
@@ -116,7 +117,7 @@ object MatchHooks {
         }
         PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
             if (player !is ServerPlayer) return@register true
-            if (ArenaBridges.protectedBlock(world, pos) || FarmlandWork.isProtected(world, pos)) return@register false
+            if (ArenaRuntime.protectedBlock(world, pos) || FarmlandWork.isProtected(world, pos)) return@register false
             if (Match.restricted(player)) return@register false
             if (!SurfaceOres.harvest(world, player, pos, state)) return@register false
             if (Match.isArena(world) && !keepsDrop(state) && world is ServerLevel) {

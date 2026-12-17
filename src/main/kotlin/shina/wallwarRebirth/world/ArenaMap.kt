@@ -67,13 +67,18 @@ internal class ArenaLayout(val size: Int, val theme: ArenaTheme) {
             else -> 1
         }
     }
-    private val heights = IntArray(size * size) { MatchRules.CORAL_SEA_LEVEL + 1 }
+    val bed = when (theme) {
+        ArenaTheme.CORAL_ISLANDS -> MatchRules.CORAL_SEA_LEVEL - MatchRules.CORAL_WATER_DEPTH
+        ArenaTheme.CANYON_FORTRESS -> CanyonFortressMap.FLOOR
+        else -> 60
+    }
+    private val heights = IntArray(size * size) { if (ocean) MatchRules.CORAL_SEA_LEVEL + 1 else 65 }
     lateinit var base: BlockPos
     lateinit var reactor: BlockPos
     val bridges = mutableListOf<BridgeSpan>()
     val fixedBridges = mutableListOf<BridgeSpan>()
     private val fixedDeck = hashMapOf<BlockPos, BridgeSpan>()
-    fun fixedAt(p: BlockPos) = fixedDeck[p.atY(MatchRules.CORAL_SEA_LEVEL + 1)]
+    fun fixedAt(p: BlockPos) = fixedDeck[p.atY(0)]
     val ores = linkedMapOf<BlockPos, Boolean>()
     val scatterSeeds = mutableListOf<BlockPos>()
     val scatter = linkedMapOf<BlockPos, Boolean>() // true for iron, false for copper
@@ -143,8 +148,8 @@ internal class ArenaLayout(val size: Int, val theme: ArenaTheme) {
             for (p in span.deck) forbidden[index(p.x, p.z)] = true
         }
         for (span in fixedBridges) for (p in span.deck) {
-            fixedDeck[p] = span
-            indestructible(p.x, p.z, MatchRules.CORAL_SEA_LEVEL - MatchRules.CORAL_WATER_DEPTH..p.y)
+            fixedDeck[p.atY(0)] = span
+            indestructible(p.x, p.z, bed..p.y)
         }
         for (span in bridges + fixedBridges) for (lane in span.landingLanes) for (step in 0..4) {
             reserve(span.at(-step, lane))

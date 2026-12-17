@@ -24,7 +24,7 @@ import shina.wallwarRebirth.monster.navigation.LongRangeTravel
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.world.SurfaceOres
 
 internal class SummonedMining(private val mob: Mob, private val unit: SummonedUnit) {
@@ -277,7 +277,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
     }
 
     private fun isSafeOre(level: ServerLevel, pos: BlockPos): Boolean {
-        if (!ArenaBridges.reachable(level, mob.blockPosition(), pos)) return false
+        if (!ArenaRuntime.reachable(level, mob.blockPosition(), pos)) return false
         val center = Vec3.atCenterOf(pos)
         for (zone in dangerZones) {
             if (zone.pos.distanceToSqr(center) <= DANGER_RADIUS_SQR) return false
@@ -314,8 +314,8 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         val base = Relay.teamBase(level, unit.summonedTeam) ?: return null
         deferredDeposits.values.removeIf { mob.tickCount >= it }
         val preferred = assignedAnchor?.takeIf { it !in deferredDeposits }?.let { liveSite(level, it, null) }
-        if (preferred != null && ArenaBridges.reachable(level, mob.blockPosition(), preferred.blockPos)) return preferred
-        val baseReachable = ArenaBridges.reachable(level, mob.blockPosition(), base.blockPos)
+        if (preferred != null && ArenaRuntime.reachable(level, mob.blockPosition(), preferred.blockPos)) return preferred
+        val baseReachable = ArenaRuntime.reachable(level, mob.blockPosition(), base.blockPos)
         val baseDist = mob.position().distanceTo(Vec3.atCenterOf(base.blockPos))
         val closer = SiteCores.all().filter {
             it.level === level &&
@@ -324,7 +324,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
                 it.buildingId == Buildings.RELAY.id &&
                 it.team == unit.summonedTeam &&
                 it.blockPos !in deferredDeposits &&
-                ArenaBridges.reachable(level, mob.blockPosition(), it.blockPos) &&
+                ArenaRuntime.reachable(level, mob.blockPosition(), it.blockPos) &&
                 (!baseReachable || base.blockPos in deferredDeposits ||
                     baseDist - mob.position().distanceTo(Vec3.atCenterOf(it.blockPos)) > MatchRules.CANNON_TIE_DISTANCE)
         }

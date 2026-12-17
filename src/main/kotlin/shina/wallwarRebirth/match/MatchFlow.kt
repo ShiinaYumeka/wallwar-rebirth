@@ -10,7 +10,7 @@ import shina.wallwarRebirth.util.clearTitle
 import shina.wallwarRebirth.util.showActionBar
 import shina.wallwarRebirth.util.showTitle
 import shina.wallwarRebirth.world.ArenaReset
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.world.ArenaMaps
 import shina.wallwarRebirth.world.MatchWorld
 
@@ -174,7 +174,7 @@ object MatchFlow {
     internal fun abortReady(current: MinecraftServer, message: String) {
         Match.generating = false
         Match.loadDeadline = -1
-        ArenaBridges.clear()
+        ArenaRuntime.clear()
         MatchWorld.release(current)
         Match.watchEndsAt = 0
         Match.watchSecond = -1

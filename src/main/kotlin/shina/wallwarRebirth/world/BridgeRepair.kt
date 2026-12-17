@@ -38,9 +38,11 @@ internal object BridgeRepair {
             ?: return false to "请选择桥头或村民"
         if (head !in bridge.span.heads) return false to "桥头无效"
         val mob = selected ?: SummonedUnits.all().filterIsInstance<SummonedVillager>()
-            .filter { available(it, level, team) }.minByOrNull { head.distToCenterSqr(it.position()) }
+            .filter { available(it, level, team) && ArenaRuntime.reachable(level, it.blockPosition(), head) }
+            .minByOrNull { head.distToCenterSqr(it.position()) }
             ?: return false to "没有空闲的无职业村民"
         if (!available(mob, level, team)) return false to "村民已有任务或不可用"
+        if (!ArenaRuntime.reachable(level, mob.blockPosition(), head)) return false to "村民无法抵达该桥头"
         if (mob.mind.following()) mob.mind.applyCommand(player, follow = false)
         mob.longTravel.reset()
         mob.navigation.stop()

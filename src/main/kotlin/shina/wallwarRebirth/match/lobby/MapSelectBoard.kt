@@ -23,20 +23,21 @@ internal class MapSelectBoard(private val viewer: ServerPlayer) : SimpleGui(Menu
 
     override fun onTick() {
         super.onTick()
-        if (!Match.canConfigureStartingResources() || !LobbyTerminal.isLobby(viewer)) close()
+        if (!Match.canConfigureLobby() || !LobbyTerminal.isLobby(viewer)) close()
         else if (shown != Match.selectedMapId) paint()
     }
 
     private fun paint() {
         shown = Match.selectedMapId
         val choices = listOf(ArenaMaps.RANDOM_ID) + ArenaMaps.maps.map { it.id }
+        val slots = listOf(10, 11, 12, 14, 15, 16)
         for ((index, id) in choices.withIndex()) {
             val spec = ArenaMaps.find(id)
             val name = spec?.name ?: "随机地图"
             val card = named(spec?.icon ?: Items.COMPASS, name, ChatFormatting.AQUA,
                 spec?.description ?: listOf("开局时从全部地图中等概率抽取"), glow = shown == id)
-            setSlot(listOf(10, 11, 12, 14, 15, 16)[index], GuiElement(card) { _, click, _, _ ->
-                if (!click.isLeft || click.shift || !Match.canConfigureStartingResources() ||
+            setSlot(slots[index], GuiElement(card) { _, click, _, _ ->
+                if (!click.isLeft || click.shift || !Match.canConfigureLobby() ||
                     !LobbyTerminal.isLobby(viewer)) return@GuiElement
                 if (Match.selectedMapId != id) {
                     Match.selectedMapId = id

@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.monster
 
+import shina.wallwarRebirth.world.ArenaRuntime
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.server.level.ServerLevel
@@ -972,7 +973,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val isMeleeGround = unit.kindId != SummonedVex.VEX_ID &&
             stats.bowRange == null && !stats.fangs && !stats.usesCrossbow && mob !is SummonedWitch
         if (level != null && isMeleeGround && distanceToEntity(target) > stats.attackRange + 0.5) {
-            val bank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), target.blockPosition())
+            val bank = ArenaRuntime.waypoint(level, mob.blockPosition(), target.blockPosition())
             if (bank != null) {
                 mob.target = null
                 travelNear(level, Travel.CHASE, target.position(), stats.attackRange)
@@ -1265,40 +1266,13 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private fun travelNear(level: ServerLevel, travel: Travel, goal: Vec3, reach: Double) {
         siegeRoutes.stop()
         val goalPos = BlockPos.containing(goal)
-        if (travelKind != travel) {
-            travelKind = travel
-            travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
-            travelFailures = movement.failures
-        }
-        val failedNow = movement.failures > travelFailures
+        val refresh = travelKind != travel || movement.failures > travelFailures
+        travelKind = travel
         travelFailures = movement.failures
-        val current = travelBank
-        if (failedNow) {
-            travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
-        } else if (current == null) {
-            if (!movement.isMoving() || (mob.tickCount + mob.id) % 10 == 0) {
-                travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
-            }
-        } else if (mob.position().distanceToSqr(Vec3.atCenterOf(current)) <= 12.25) {
-            travelBank = shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos)
-        } else if ((mob.tickCount + mob.id) % 20 == 0 &&
-            shina.wallwarRebirth.world.ArenaBridges.waypoint(level, mob.blockPosition(), goalPos) == null
-        ) {
-            travelBank = null
-        }
-        val bank = travelBank
-        if (bank != null) {
-            movement.move(
-                travel,
-                Vec3.atCenterOf(bank),
-                travelSpeed,
-                refreshDistance = 4.0,
-                accept = movement::useful,
-            ) {
-                val stand = StandingTargets.at(level, mob, bank) ?: bank
-                mob.navigation.createPath(stand, 1)
-                    ?: StandingTargets.approach(level, mob, bank, 2.5, movement.rejectedTarget)
-            }
+        val point = movement.waypoint(level, goalPos, travelBank, refresh)
+        travelBank = point
+        if (point != null) {
+            movement.moveToWaypoint(level, travel, point, travelSpeed)
             return
         }
         movement.move(travel, goal, travelSpeed, accept = movement::useful) {

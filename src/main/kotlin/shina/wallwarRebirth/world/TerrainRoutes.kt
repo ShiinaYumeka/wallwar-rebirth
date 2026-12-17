@@ -2,6 +2,7 @@ package shina.wallwarRebirth.world
 
 import net.minecraft.core.BlockPos
 import kotlin.math.abs
+import shina.wallwarRebirth.world.maps.CanyonFortressMap
 
 /** Long trips need bends outside a mob's normal path search radius. Vanilla navigation
  * still handles the last stretch, players' buildings, mining and local collisions. */
@@ -12,15 +13,20 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
     private val neighbors = intArrayOf(-1, 1, -n, n)
     private val routes = LinkedHashMap<Int, IntArray>(16, 0.75f, true)
     private var layers: IntArray? = null
-    var middleOpen = false
-        set(value) {
-            field = value
-            invalidate()
-        }
+    private var openBridges = emptyList<BridgeSpan>()
+    private val component = IntArray(queue.size)
+    private val localDistance = IntArray(queue.size) { -1 }
+
+    fun updateBridges(open: List<BridgeSpan>) {
+        if (openBridges == open) return
+        openBridges = open
+        invalidate()
+    }
 
     fun invalidate() {
         layers = null
         routes.clear()
+        component.fill(0)
     }
 
     private fun index(x: Int, z: Int) = (x - plan.min) * n + z - plan.min
@@ -43,9 +49,9 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         for (span in plan.crossings) for (x in span.span) for (z in span.rows) {
             val i = index(x, z)
             if (span.pier(x)) h[i] = 0
-            if (!plan.blocked(plan.surface(x, z))) h[i + area] = 68
+            if (!plan.blocked(plan.surface(x, z))) h[i + area] = CanyonFortressMap.LAND
         }
-        if (middleOpen) for (p in plan.bridges.single().deck) h[index(p.x, p.z) + area] = p.y
+        if (plan.canyon) for (span in openBridges) for (p in span.deck) h[index(p.x, p.z) + area] = p.y
         layers = h
         return h
     }
@@ -94,7 +100,59 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         return distances(end, h)[start]
     }
 
-    fun reachable(source: BlockPos, goal: BlockPos): Boolean = distance(source, goal) >= 0
+    // Mining can inspect hundreds of candidate ore columns. Label each connected
+    // region once, without building (and evicting) a distance field per ore block.
+    fun reachable(source: BlockPos, goal: BlockPos): Boolean {
+        if (plan.island(source.x, source.z) == 0 || plan.island(goal.x, goal.z) == 0) return false
+        val h = elevations()
+        val start = node(source, h)
+        val end = node(goal, h)
+        if (h[start] == 0 || h[end] == 0) return false
+        if (component[start] == 0) {
+            val id = start + 1
+            component[start] = id
+            queue[0] = start
+            var head = 0
+            var tail = 1
+            while (head < tail) {
+                val at = queue[head++]
+                for (delta in neighbors) {
+                    val next = step(at, delta, h)
+                    if (next < 0 || component[next] != 0) continue
+                    component[next] = id
+                    queue[tail++] = next
+                }
+            }
+        }
+        return component[start] == component[end]
+    }
+
+    // Moving targets rarely reuse a cached destination. Stop at the aggro radius
+    // and clear only the visited cells. All searches run on the server thread.
+    fun within(source: BlockPos, goal: BlockPos, limit: Int): Boolean {
+        if (abs(source.x - goal.x) + abs(source.z - goal.z) > limit || !reachable(source, goal)) return false
+        val h = elevations()
+        val start = node(source, h)
+        val end = node(goal, h)
+        routes[end]?.let { return it[start] in 0..limit }
+        queue[0] = start
+        localDistance[start] = 0
+        var head = 0
+        var tail = 1
+        while (head < tail && localDistance[end] < 0) {
+            val at = queue[head++]
+            if (localDistance[at] >= limit) break
+            for (delta in neighbors) {
+                val next = step(at, delta, h)
+                if (next < 0 || localDistance[next] >= 0) continue
+                localDistance[next] = localDistance[at] + 1
+                queue[tail++] = next
+            }
+        }
+        val reached = localDistance[end] >= 0
+        for (i in 0 until tail) localDistance[queue[i]] = -1
+        return reached
+    }
 
     private fun blockedSides(cell: Int, h: IntArray): Int {
         var blocked = 0

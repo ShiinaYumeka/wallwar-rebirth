@@ -9,6 +9,7 @@ import net.minecraft.world.level.levelgen.RandomState
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource
 import net.minecraft.world.level.levelgen.synth.PerlinNoise
 import shina.wallwarRebirth.WallwarMod
+import shina.wallwarRebirth.world.maps.CanyonFortressMap
 import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.roundToInt
 
@@ -61,7 +62,7 @@ internal object ArenaRelief {
         val reach = 32 + (size - 120) / 8
         for (x in min..-1) for (z in min..max) {
             val p = surface(x, z)
-            if (p.y != 68 || reserved(p) || x >= -16) continue
+            if (p.y != CanyonFortressMap.LAND || reserved(p) || x >= -16) continue
             val a = x - min
             val b = minOf(z - min, max - z)
             val edge = maxOf(a, b) + minOf(a, b) * 0.46 - reach
@@ -77,8 +78,8 @@ internal object ArenaRelief {
                 (dunes(x, z) + grain * 0.23) * blend > 0.49 -> 1
                 else -> 0
             }
-            height(x, z, 68 + rise)
-            height(-1 - x, -1 - z, 68 + rise)
+            height(x, z, CanyonFortressMap.LAND + rise)
+            height(-1 - x, -1 - z, CanyonFortressMap.LAND + rise)
             if (ramp) path(surface(x, z))
         }
     }

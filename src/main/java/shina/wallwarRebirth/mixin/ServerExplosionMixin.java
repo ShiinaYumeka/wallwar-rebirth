@@ -8,7 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import shina.wallwarRebirth.world.ArenaBridges;
+import shina.wallwarRebirth.world.ArenaRuntime;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.vehicle.minecart.MinecartTNT;
@@ -25,14 +25,14 @@ public class ServerExplosionMixin {
     @Inject(method = "explode", at = @At("HEAD"))
     private void wallwar$terrainDamage(CallbackInfoReturnable<Integer> ci) {
         ServerExplosion blast = (ServerExplosion) (Object) this;
-        ArenaBridges.INSTANCE.blast(blast.level(), blast.center(), blast.radius(), Math.round(blast.radius()));
+        ArenaRuntime.INSTANCE.blast(blast.level(), blast.center(), blast.radius(), Math.round(blast.radius()));
     }
 
     @Inject(method = "interactWithBlocks", at = @At("HEAD"))
     private void wallwar$protectTerrain(List<BlockPos> positions, CallbackInfo ci) {
         ServerExplosion blast = (ServerExplosion) (Object) this;
-        if (ArenaBridges.INSTANCE.active(blast.level())) {
-            positions.removeIf(p -> ArenaBridges.INSTANCE.protectedBlock(blast.level(), p));
+        if (ArenaRuntime.INSTANCE.active(blast.level())) {
+            positions.removeIf(p -> ArenaRuntime.INSTANCE.protectedBlock(blast.level(), p));
         }
     }
 

@@ -12,7 +12,7 @@ import shina.wallwarRebirth.profession.Observer
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.world.ArenaMaps
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import java.util.UUID
 import kotlin.math.hypot
 
@@ -31,7 +31,7 @@ object MatchPersistence {
         tag.putInt("StartingCopper", Match.startingResources.copper)
         tag.putString("SelectedMap", Match.selectedMapId)
         tag.putString("ActiveMap", Match.activeMapId)
-        current.getLevel(MatchRules.DIMENSION)?.let { ArenaBridges.save(it, tag) }
+        current.getLevel(MatchRules.DIMENSION)?.let { ArenaRuntime.save(it, tag) }
         tag.putLong("RedBase", Match.redBase.asLong())
         tag.putLong("BlueBase", Match.blueBase.asLong())
         writeSpawn(tag, "RedSpawn", Match.redSpawn)
@@ -141,7 +141,7 @@ object MatchPersistence {
         Match.members.putAll(members)
         Match.restorePhase(phase, tag.getBooleanOr("ResetPending", false))
         if (Match.worldReady) {
-            current.getLevel(MatchRules.DIMENSION)?.let { ArenaBridges.restore(it, tag) }
+            current.getLevel(MatchRules.DIMENSION)?.let { ArenaRuntime.restore(it, tag) }
         }
     }
 

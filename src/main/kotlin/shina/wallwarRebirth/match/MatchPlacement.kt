@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.match
 
+import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
@@ -45,7 +47,7 @@ object MatchPlacement {
         if (Match.phase != Match.Phase.LOBBY && !Match.isFight()) return "现在不能放置"
         if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) return "没有队伍"
         val cells = BuildingFootprints.cells(definition, origin, facing)
-        if (cells.any { shina.wallwarRebirth.world.ArenaBridges.restricted(level, it) }) {
+        if (cells.any { ArenaRuntime.restricted(level, it) }) {
             return "该地形区域不能放置建筑"
         }
         val border = level.worldBorder
@@ -72,7 +74,7 @@ object MatchPlacement {
         }
         if (bases.none { it.first == team }) return "没有队伍"
         if (!independent && !hasFriendlyNearby(level, origin, team)) {
-            val landing = shina.wallwarRebirth.world.ArenaBridges.nearLanding(level, origin)
+            val landing = ArenaBridges.nearLanding(level, origin)
             if (!landing || cells.none { hasFriendlyNearby(level, it, team) }) return "只能放在己方建筑 16 格内"
         }
         return null

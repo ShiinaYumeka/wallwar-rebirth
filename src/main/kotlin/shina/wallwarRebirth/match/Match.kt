@@ -22,7 +22,7 @@ import shina.wallwarRebirth.util.showActionBar
 import shina.wallwarRebirth.util.showTitle
 import shina.wallwarRebirth.world.MatchWorld
 import shina.wallwarRebirth.world.ArenaMaps
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import java.util.*
 
 object Match : MatchPort {
@@ -65,11 +65,11 @@ object Match : MatchPort {
     var mapSize: Int = MatchRules.MAP_SIZE
     internal var startingResources = StartingResources()
 
-    internal fun canConfigureStartingResources(): Boolean =
+    internal fun canConfigureLobby(): Boolean =
         phase == Phase.LOBBY && !generating && watchBuildTick < 0
 
     internal fun configureStartingResources(player: ServerPlayer, resources: StartingResources) {
-        if (!canConfigureStartingResources() || !shina.wallwarRebirth.match.lobby.LobbyTerminal.isLobby(player)) return
+        if (!canConfigureLobby() || !shina.wallwarRebirth.match.lobby.LobbyTerminal.isLobby(player)) return
         val updated = resources.withinCapacity()
         if (startingResources == updated) return
         startingResources = updated
@@ -109,7 +109,7 @@ object Match : MatchPort {
 
     fun attach(current: MinecraftServer) {
         server = current
-        ArenaBridges.clear()
+        ArenaRuntime.clear()
         selectedMapId = ArenaMaps.RANDOM_ID
         activeMapId = ArenaMaps.PLAINS_ID
         MatchPersistence.load(current)
@@ -121,7 +121,7 @@ object Match : MatchPort {
         shina.wallwarRebirth.tutorial.TutorialManager.stop(current)
         MatchWorld.release(current)
         MatchPersistence.save(current)
-        ArenaBridges.clear()
+        ArenaRuntime.clear()
     }
 
     fun tick(current: MinecraftServer) {
@@ -134,7 +134,7 @@ object Match : MatchPort {
         }
         val arena = current.getLevel(MatchRules.DIMENSION)
         if (arena != null) {
-            ArenaBridges.tick(arena)
+            ArenaRuntime.tick(arena)
             if (arena.dayTime != MatchRules.DAY_TIME) arena.dayTime = MatchRules.DAY_TIME
             arena.setWeatherParameters(6000, 0, false, false)
         }
@@ -413,7 +413,7 @@ object Match : MatchPort {
     }
 
     fun adjustMapSize(player: ServerPlayer, delta: Int) {
-        if (!canConfigureStartingResources()) {
+        if (!canConfigureLobby()) {
             player.sendSystemMessage(Component.literal("地图已经生成"))
             return
         }
@@ -591,7 +591,7 @@ object Match : MatchPort {
         if (level.dimension() != MatchRules.DIMENSION) return
         val current = level.server
         phase = Phase.SETTLE
-        ArenaBridges.finish()
+        ArenaRuntime.finish()
         MatchSurrender.clear()
         settleResetAt = -1
         settleAgreed.clear()

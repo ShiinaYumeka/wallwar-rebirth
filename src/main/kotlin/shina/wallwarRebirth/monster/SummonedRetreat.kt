@@ -19,7 +19,7 @@ import shina.wallwarRebirth.monster.navigation.StandingTargets
 import shina.wallwarRebirth.monster.navigation.SummonMovement
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
@@ -246,7 +246,7 @@ internal class SummonedRetreat(
         val center = Vec3.atCenterOf(core)
         val range = if (Buildings.isCombatDefense(site.buildingId)) BuildingCombat.attackRange(site) else 10.0
         val position = mob.position()
-        val crossBridge = ArenaBridges.waypoint(level, mob.blockPosition(), core) != null
+        val crossBridge = ArenaRuntime.waypoint(level, mob.blockPosition(), core) != null
         if (!crossBridge && inRange(position, center, range)) {
             orbitShelter(level, core, center, range, threat)
             return

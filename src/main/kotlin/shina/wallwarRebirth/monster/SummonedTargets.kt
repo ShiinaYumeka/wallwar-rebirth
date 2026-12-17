@@ -16,7 +16,7 @@ import shina.wallwarRebirth.targeting.SpiderTargeting
 import shina.wallwarRebirth.targeting.SummonDefaultTargeting
 import shina.wallwarRebirth.targeting.TargetWorlds
 import shina.wallwarRebirth.targeting.Targeting
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 
 internal class SummonedTargets(
     private val mob: Mob,
@@ -71,19 +71,19 @@ internal class SummonedTargets(
 
     fun canRouteCore(level: ServerLevel, corePos: BlockPos, radius: Double?): Boolean {
         if (!isGroundMob) return true
-        val routeDist = ArenaBridges.routeDistance(level, mob.blockPosition(), corePos)
-        if (routeDist == null) return ArenaBridges.reachable(level, mob.blockPosition(), corePos)
-        if (routeDist < 0) return false
-        return radius == null || routeDist <= radius * 1.6
+        val source = mob.blockPosition()
+        val routes = ArenaRuntime.terrainRoutes(level)
+        if (radius == null || routes == null) return ArenaRuntime.reachable(level, source, corePos)
+        return routes.within(source, corePos, (radius * 1.6).toInt())
     }
 
     fun canRouteLiving(level: ServerLevel, entity: LivingEntity, radius: Double): Boolean {
         if (!isGroundMob) return true
-        val routeDist = ArenaBridges.routeDistance(level, mob.blockPosition(), entity.blockPosition())
-        if (routeDist == null) {
-            return !isMeleeGround || ArenaBridges.reachable(level, mob.blockPosition(), entity.blockPosition())
+        val routes = ArenaRuntime.terrainRoutes(level)
+        if (routes == null) {
+            return !isMeleeGround || ArenaRuntime.reachable(level, mob.blockPosition(), entity.blockPosition())
         }
-        if (routeDist >= 0 && routeDist <= radius * 1.6) return true
+        if (routes.within(mob.blockPosition(), entity.blockPosition(), (radius * 1.6).toInt())) return true
         if (isMeleeGround) return false
         val shootReach = stats.bowRange ?: stats.attackRange
         return distance(entity) <= shootReach && mob.hasLineOfSight(entity)

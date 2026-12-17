@@ -11,7 +11,7 @@ import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.targeting.Targeting
-import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
 import java.util.UUID
 
 object SummonedUnits {
@@ -19,12 +19,12 @@ object SummonedUnits {
 
     fun add(unit: SummonedUnit) {
         if (!units.add(unit) || unit !is Mob || unit is SummonedVex) return
-        if (ArenaBridges.ocean(unit.level())) unit.setPathfindingMalus(PathType.WATER, -1f)
+        if (ArenaRuntime.ocean(unit.level())) unit.setPathfindingMalus(PathType.WATER, -1f)
     }
 
     internal fun prepareMovement(unit: SummonedUnit) {
         add(unit)
-        if (unit !is Mob || unit is SummonedVex || !unit.isInWater || !ArenaBridges.ocean(unit.level())) return
+        if (unit !is Mob || unit is SummonedVex || !unit.isInWater || !ArenaRuntime.ocean(unit.level())) return
         unit.deltaMovement = unit.deltaMovement.multiply(0.35, 1.0, 0.35)
     }
 

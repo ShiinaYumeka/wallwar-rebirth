@@ -94,7 +94,9 @@ internal object CityGardens {
             }
             repeat(8) {
                 val q = p.offset(random.nextInt(7) - 3, 1, random.nextInt(7) - 3)
-                plant(q, if (random.nextBoolean()) Blocks.AZALEA else Blocks.FERN)
+                // Court cells are walkable nodes. Azalea has a collision box that blocks
+                // a waypoint at foot level even when the street on either side is open.
+                plant(q, if (random.nextBoolean()) Blocks.BUSH else Blocks.FERN)
             }
         }
         for (p in plan.walls) {

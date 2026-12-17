@@ -82,7 +82,7 @@ object MatchWorld {
             placeMineralReactor(level, core, facing(core, BlockPos.ZERO))
             if (SiteCores.inLevel(level).none { it.blockPos.x == core.x && it.blockPos.z == core.z }) return null
         }
-        ArenaBridges.install(plan, level)
+        ArenaRuntime.install(plan, level)
         val redSpawn = spawnInBase(level, WallwarTeams.RED, redCore, blueCore) ?: return null
         val blueSpawn = spawnInBase(level, WallwarTeams.BLUE, blueCore, redCore) ?: return null
         level.dayTime = MatchRules.DAY_TIME

@@ -12,6 +12,58 @@ import shina.wallwarRebirth.world.maps.MossyRuinsMap
 import kotlin.math.abs
 
 class MapLayoutCheck {
+    @ParameterizedTest
+    @ValueSource(ints = [120, 160, 300])
+    fun islandRoutesTrackDeckConnectivity(size: Int) {
+        val plan = CoralIslandsMap.layout(size)
+        val nav = ArenaNavigation(plan)
+        val fixed = plan.fixedBridges.first { it.id == "red_center_mine" }
+        val front = plan.bridges.first { it.id == "red_front" }
+        val mid = fixed.at(fixed.length / 2).above()
+        val short = front.at(front.length / 2).above()
+        nav.update(emptyList())
+        check(!nav.reachable(plan.base, mid) && !nav.reachable(mid, plan.base))
+        check(nav.reachable(mid, fixed.to))
+        check(nav.waypoint(mid, fixed.to) == fixed.to.above())
+        check(nav.repairHead(front, mid) == front.to)
+        check(nav.repairHead(front, plan.base) == front.from)
+        nav.update(listOf(front))
+        check(nav.reachable(plan.base, mid) && nav.reachable(short, mid))
+        check(nav.waypoint(plan.base, mid) == front.from.above())
+        nav.update(emptyList())
+        check(!nav.reachable(short, mid) && !nav.reachable(plan.base, mid))
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [120, 160, 300])
+    fun bridgeAndBarrierChangesInvalidateRoutes(size: Int) {
+        val plan = CanyonFortressMap.layout(size)
+        val routes = requireNotNull(plan.terrainRoutes)
+        val bridge = plan.bridges.single()
+        val start = bridge.from.above()
+        val goal = bridge.to.above()
+        val width = bridge.length + 1
+        check(!routes.within(start, goal, width))
+        routes.updateBridges(listOf(bridge))
+        check(routes.within(start, goal, width))
+        check(!routes.within(goal, start, width - 1))
+        check(routes.distance(start, goal) == width)
+        check(routes.reachable(plan.surface(0, 0), plan.reactor))
+        routes.updateBridges(emptyList())
+        check(!routes.within(start, goal, width))
+        check(routes.distance(start, goal) > width)
+
+        val snow = FrozenHighlandsMap.layout(size)
+        val mountain = requireNotNull(snow.terrainRoutes)
+        val summit = snow.surface(0, 0)
+        check(!mountain.reachable(snow.base, summit))
+        snow.open(snow.barriers.first())
+        check(mountain.reachable(snow.base, summit))
+        val distance = mountain.distance(snow.base, summit)
+        check(!mountain.within(summit, snow.base, distance - 1))
+        check(mountain.within(summit, snow.base, distance))
+    }
+
     @org.junit.jupiter.api.Test
     fun hostileDeploymentDurationScalesWithControlAndDistance() {
         val near = shina.wallwarRebirth.match.MatchPlacement.deploymentWeight(2.0)

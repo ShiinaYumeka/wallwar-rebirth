@@ -48,7 +48,7 @@ class JoinGameBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENER
             Match.leaveAndSpectate(viewer)
         })
         setSlot(41, GuiElement(MapSelectBoard.current()) { _, click, _, _ ->
-            if (click.isLeft && !click.shift && Match.canConfigureStartingResources()) {
+            if (click.isLeft && !click.shift && Match.canConfigureLobby()) {
                 close()
                 MapSelectBoard(viewer).open()
             }
@@ -62,9 +62,9 @@ class JoinGameBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENER
             }
             Match.adjustMapSize(viewer, delta)
         })
-        if (Match.canConfigureStartingResources()) {
+        if (Match.canConfigureLobby()) {
             setSlot(38, GuiElement(named(Items.CHEST, "初始资源", ChatFormatting.YELLOW, listOf("配置每队开局存入团队仓库的铁锭和铜锭"))) { _, click, _, _ ->
-                if (!click.isLeft || click.shift || !Match.canConfigureStartingResources()) return@GuiElement
+                if (!click.isLeft || click.shift || !Match.canConfigureLobby()) return@GuiElement
                 close()
                 StartingResourcesBoard(viewer).open()
             })
