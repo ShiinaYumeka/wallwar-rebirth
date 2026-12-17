@@ -33,7 +33,7 @@ internal class StartingResourcesBoard(private val viewer: ServerPlayer) : Simple
 
     private fun refresh() {
         val resources = Match.startingResources
-        val allowed = Match.canConfigureStartingResources()
+        val allowed = Match.canConfigureLobby()
         if (shown == resources && editable == allowed) return
         shown = resources
         editable = allowed

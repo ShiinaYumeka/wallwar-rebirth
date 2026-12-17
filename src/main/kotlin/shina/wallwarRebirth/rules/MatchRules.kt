@@ -6,24 +6,30 @@ import net.minecraft.world.level.Level
 import shina.wallwarRebirth.WallwarMod
 
 object MatchRules {
+    const val TICKS_PER_SECOND = 20
+    const val BARRIER_ICE_HEALTH = 50
+    const val BARRIER_ROCK_HEALTH = 45
+    const val BARRIER_FENCE_HEALTH = 40
+    const val CANYON_WIDTH = 12
+    const val CANYON_DEPTH = 8
+    const val RUINS_WALL_HEIGHT = 5
+    const val BRIDGE_MAX_HEALTH = 80
+    const val BRIDGE_REPAIR_INVULNERABLE_TICKS = 30 * TICKS_PER_SECOND
+    const val BRIDGE_REPAIR_RANGE = 2.5
+    const val CORAL_SEA_LEVEL = 64
+    const val CORAL_WATER_DEPTH = 4
     const val MAP_SIZE = 160
     const val MAP_SIZE_STEP = 20
     const val BASE_INSET = 16
     const val BASE_FORBID = 4
     const val BUILDING_BORDER_CLEARANCE = 2
-    const val PLATFORM_RADIUS = 3
     const val MINERAL_REACTOR_RADIUS = 2
     const val MINERAL_REACTOR_CAPTURE_RANGE = 2.5
     const val BASE_HEALTH = 100
-    const val SURFACE_ORE_EVERY = 32
-    const val SURFACE_ORE_VEIN = 32
-    const val CORNER_ORE_IRON = 128
-    const val CORNER_ORE_COPPER = 128
-    const val CENTER_ORE_IRON = 384
-    const val CENTER_ORE_COPPER = 384
+    const val CORNER_ORE_COLUMNS = 128
+    const val CENTER_ORE_COLUMNS = 384
     const val BARRIER_TOP = 128
     const val DAY_TIME = 1000L
-    const val TICKS_PER_SECOND = 20
     const val WATCH_TICKS = 10 * TICKS_PER_SECOND
     const val READY_COUNTDOWN_TICKS = 5 * TICKS_PER_SECOND
     const val BUILDING_FALL_TICKS = 2 * TICKS_PER_SECOND
@@ -66,7 +72,6 @@ object MatchRules {
     const val CHAMPION_CROWN_HEAL = 20f
     const val EDGAR_ZOMBIE_PRODUCTION_TICKS = 12 * TICKS_PER_SECOND
     const val EDGAR_ZOMBIE_BUILDING_BONUS = 1
-    const val EDGAR_ZOMBIE_ATTACK_BONUS = 1.0
     const val EDGAR_ZOMBIE_HEALTH = 35.0
     const val EDGAR_ZOMBIE_LIMIT = 3
     const val EDGAR_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
@@ -487,6 +492,9 @@ object MatchRules {
     const val TOWER_MUZZLE_ABOVE = 0.4
     const val BUILDING_PLACE_NEAR = 16.0
     const val BUILDING_DEPLOYMENT_TICKS = 5 * TICKS_PER_SECOND
+    const val BUILDING_DEPLOYMENT_MIN_TICKS = 2 * TICKS_PER_SECOND
+    const val BUILDING_DEPLOYMENT_MAX_TICKS = 10 * TICKS_PER_SECOND
+    const val BUILDING_DEPLOYMENT_STEP_TICKS = 30
     const val COMMAND_RANGE = 8.0
     const val FOLLOW_LEASH = 16.0
     const val FOLLOW_RESUME = 8.0

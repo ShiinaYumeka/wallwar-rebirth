@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.CampfireBlock
 import net.minecraft.world.level.block.Rotation
+import net.minecraft.world.level.block.StainedGlassPaneBlock
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import shina.wallwarRebirth.building.BuildingTemplates.Piece
@@ -74,7 +75,6 @@ object BuildingStyles {
     ): List<BlockPos> {
         val core = level.getBlockEntity(origin) as? SiteCoreBlockEntity
         val dye = BuildingTeamColors.dye(level, core?.team.orEmpty())
-        val tint = definition.id != Buildings.FARMLAND.id
         val shapedParts = usesShapedTemplateParts(definition.id)
         val placementFlags = if (shapedParts) CLEAR else Block.UPDATE_ALL
         val loaded = BuildingTemplates.load(level, definition, rank)
@@ -90,7 +90,10 @@ object BuildingStyles {
                 val pos = origin.offset(piece.x, piece.y, piece.z)
                 if (pos !in owned) return@mapNotNullTo null
                 val current = level.getBlockState(pos)
-                pos.takeIf { current == piece.state || (current.`is`(Blocks.WHEAT) && piece.state.`is`(Blocks.WHEAT)) }
+                pos.takeIf {
+                    current == BuildingTeamColors.apply(piece.state, dye) ||
+                        (current.`is`(Blocks.WHEAT) && piece.state.`is`(Blocks.WHEAT))
+                }
             }
         } else emptySet()
         clearOwned(level, origin, previousParts.filterNot { it in preserved })
@@ -128,7 +131,7 @@ object BuildingStyles {
                     remember(pos, current)
                 }
             }
-            val appearance = if (tint) BuildingTeamColors.apply(relative.state, dye) else relative.state
+            val appearance = BuildingTeamColors.apply(relative.state, dye)
             val real = if (shapedParts && !appearance.isCollisionShapeFullBlock(level, pos)) appearance
                 else realWorldState(definition, relative, appearance)
             if (real != null) {
@@ -214,9 +217,15 @@ object BuildingStyles {
                 }
             } else if (definition.realWorldParts) {
                 val current = level.getBlockState(pos)
-                if (current != wanted && !current.hasBlockEntity() && current.isCollisionShapeFullBlock(level, pos)) {
-                    level.setBlock(pos, wanted, Block.UPDATE_ALL)
+                if (current.hasBlockEntity()) continue
+                val replacement = when {
+                    // Keep the live connections and waterlogging of glass panes.
+                    wanted.block is StainedGlassPaneBlock && current.block is StainedGlassPaneBlock ->
+                        wanted.block.withPropertiesOf(current)
+                    current.isCollisionShapeFullBlock(level, pos) -> wanted
+                    else -> continue
                 }
+                if (current != replacement) level.setBlock(pos, replacement, Block.UPDATE_ALL)
             }
         }
         return complete

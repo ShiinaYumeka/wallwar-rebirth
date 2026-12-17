@@ -23,12 +23,13 @@ internal object BuildingDeployment {
         val hand: InteractionHand,
         val stack: ItemStack,
         val buildingName: String,
+        val durationTicks: Int,
         val finish: () -> Boolean,
     ) {
         val level: ServerLevel = player.level()
         val team = player.team?.name
         val origin: Vec3 = player.position()
-        val finishAt = level.gameTime + MatchRules.BUILDING_DEPLOYMENT_TICKS
+        val finishAt = level.gameTime + durationTicks
     }
 
     private val jobs = HashMap<UUID, Job>()
@@ -41,12 +42,13 @@ internal object BuildingDeployment {
         hand: InteractionHand,
         stack: ItemStack,
         buildingName: String,
+        durationTicks: Int = MatchRules.BUILDING_DEPLOYMENT_TICKS,
         finish: () -> Boolean,
     ) {
         if (pending(player)) return
-        val job = Job(player, clicked.immutable(), hand, stack, buildingName, finish)
+        val job = Job(player, clicked.immutable(), hand, stack, buildingName, durationTicks, finish)
         jobs[player.uuid] = job
-        progress(job, MatchRules.BUILDING_DEPLOYMENT_TICKS.toLong())
+        progress(job, durationTicks.toLong())
     }
 
     fun tick(server: MinecraftServer) {
@@ -69,7 +71,7 @@ internal object BuildingDeployment {
             if (remaining <= 0) {
                 active.remove()
                 completed.add(job)
-            } else if (remaining % 5L == 0L) {
+            } else if (remaining % 2L == 0L) {
                 progress(job, remaining)
             }
         }
@@ -110,8 +112,14 @@ internal object BuildingDeployment {
     fun clear() = jobs.clear()
 
     private fun progress(job: Job, remaining: Long) {
-        val seconds = Math.ceilDiv(remaining, MatchRules.TICKS_PER_SECOND.toLong())
-        job.player.showActionBar(Component.literal("部署${job.buildingName} · 剩余 ${seconds} 秒").withStyle(ChatFormatting.GOLD))
+        val tenths = (remaining * 10L + MatchRules.TICKS_PER_SECOND - 1L) / MatchRules.TICKS_PER_SECOND
+        val timeText = "${tenths / 10}.${tenths % 10}"
+        val (suffix, color) = when {
+            job.durationTicks < MatchRules.BUILDING_DEPLOYMENT_TICKS -> "（我方占优）" to ChatFormatting.AQUA
+            job.durationTicks > MatchRules.BUILDING_DEPLOYMENT_TICKS -> "（敌方占优）" to ChatFormatting.GOLD
+            else -> "" to ChatFormatting.YELLOW
+        }
+        job.player.showActionBar(Component.literal("部署${job.buildingName} · 剩余 $timeText 秒$suffix").withStyle(color))
     }
 
     private fun cancelled(player: ServerPlayer, reason: String) {

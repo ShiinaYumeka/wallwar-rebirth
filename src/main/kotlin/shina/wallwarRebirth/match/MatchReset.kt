@@ -86,10 +86,10 @@ internal object MatchReset {
     }
 
     private fun evacuate(current: MinecraftServer, arena: ServerLevel, members: Map<UUID, Match.Member>): List<ServerPlayer> {
-        val occupants = (arena.players().toList() + current.playerList.players.filter { Match.isArena(it.level()) }).distinct()
+        val occupants = (arena.players().toList() + current.playerList.players.filter { it.level() === arena }).distinct()
         val evacuated = ArrayList<ServerPlayer>()
         for (player in occupants) {
-            if (!Match.isArena(player.level()) || player.isRemoved) continue
+            if (player.level() !== arena || player.isRemoved) continue
             val live = current.playerList.getPlayer(player.uuid)
             if (live != null && live !== player) {
                 if (player.level() === arena) arena.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED)

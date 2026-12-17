@@ -1,5 +1,8 @@
 package shina.wallwarRebirth.building
 
+import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
+import shina.wallwarRebirth.world.ArenaBarriers
 import net.minecraft.core.BlockPos
 import net.minecraft.network.protocol.BundlePacket
 import net.minecraft.network.protocol.Packet
@@ -47,11 +50,30 @@ object BuildingMining {
 
     @JvmStatic
     fun hit(level: ServerLevel, player: ServerPlayer, pos: BlockPos, state: BlockState) {
+        if (ArenaRuntime.protectedBlock(level, pos)) {
+            if (ArenaBarriers.mine(player, pos) || ArenaBridges.mine(player, pos)) {
+                level.levelEvent(2001, pos, net.minecraft.world.level.block.Block.getId(state))
+                feedback(level, player, pos)
+            }
+            return
+        }
         if (SiteCoreBlock.protectedShape(state) != null || FarmlandWork.isProtected(level, pos)) return
         val core = resolve(level, pos, state) ?: return
         if (core.isAlly(player) || !player.mainHandItem.`is`(ItemTags.PICKAXES)) return
         if (protectedFloor(core, pos) || FarmlandWork.isPart(core, pos)) return
         core.damage(digDamage(player), pos, player.scoreboardName, player)
+        feedback(level, player, pos)
+    }
+
+    @JvmStatic
+    fun step(player: ServerPlayer, pos: BlockPos, state: BlockState): Float {
+        val level = player.level()
+        if (!ArenaRuntime.protectedBlock(level, pos)) return state.getDestroyProgress(player, level, pos)
+        if (ArenaRuntime.permanent(level, pos) || ArenaBridges.head(level, pos) != null) return 0f
+        return net.minecraft.world.level.block.Blocks.DEEPSLATE.defaultBlockState().getDestroyProgress(player, level, pos)
+    }
+
+    private fun feedback(level: ServerLevel, player: ServerPlayer, pos: BlockPos) {
         level.playSound(null, pos, SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.BLOCKS, 1f, 0.8f)
         player.forceAddEffect(MobEffectInstance(MobEffects.GLOWING, MatchRules.GLOW_TICKS, 0, false, false, true), player)
     }
@@ -62,7 +84,7 @@ object BuildingMining {
 
     @JvmStatic
     fun holds(level: Level, pos: BlockPos, state: BlockState): Boolean =
-        holds(state) || FarmlandWork.isProtected(level, pos)
+        holds(state) || ArenaRuntime.protectedBlock(level, pos) || FarmlandWork.isProtected(level, pos)
 
     @JvmStatic
     fun syncMiningView(player: ServerPlayer, pos: BlockPos, state: BlockState) {

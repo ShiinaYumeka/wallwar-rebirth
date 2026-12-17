@@ -15,6 +15,7 @@ import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.item.ModComponents
 import shina.wallwarRebirth.item.ModItems
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.match.MatchHooks
 import shina.wallwarRebirth.monster.ModMonsters
 import shina.wallwarRebirth.monster.SummonPorts
@@ -48,6 +49,7 @@ class WallwarRebirth : ModInitializer {
         TeamWarehouses.init()
         ShopLayerRegistry.init()
         BranchGroupRegistry.init()
+        ArenaRuntime.registerTickets()
         MatchHooks.init()
         PolymerResourcePackUtils.addModAssets(WallwarMod.MOD_ID)
         ServerLifecycleEvents.SERVER_STARTED.register { server ->

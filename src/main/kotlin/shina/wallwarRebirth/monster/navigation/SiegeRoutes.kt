@@ -16,6 +16,8 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
     data class WallHit(val core: SiteCoreBlockEntity, val pos: BlockPos)
 
     private var site: BlockPos? = null
+    private var bank: BlockPos? = null
+    private var lastFailures = 0
     private var bypass: Bypass? = null
     private var triedDetour = false
     private var detours = 0
@@ -26,12 +28,22 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
             (movement.failures >= MAX_FAILURES || (detours >= MAX_DETOURS && !triedDetour && movement.failures > 0))
 
     fun approach(level: ServerLevel, core: SiteCoreBlockEntity, reach: Double, speed: Double) {
-        if (site != core.blockPos) {
+        val changed = site != core.blockPos
+        if (changed) {
             site = core.blockPos
+            lastFailures = 0
             bypass = null
             triedDetour = false
             detours = 0
             closest = Double.POSITIVE_INFINITY
+        }
+        val failedNow = movement.failures > lastFailures
+        lastFailures = movement.failures
+        val point = movement.waypoint(level, core.blockPos, bank, changed || failedNow)
+        bank = point
+        if (point != null) {
+            movement.moveToWaypoint(level, core.blockPos, point, speed)
+            return
         }
         val goal = Vec3.atCenterOf(core.blockPos)
         val distance = mob.position().distanceTo(goal)
@@ -57,6 +69,8 @@ internal class SiegeRoutes(private val mob: Mob, private val movement: SummonMov
     fun stop() {
         if (site != null) movement.stop()
         site = null
+        bank = null
+        lastFailures = 0
     }
 
     fun blockingWall(level: ServerLevel, core: SiteCoreBlockEntity, team: String, reach: Double): WallHit? {

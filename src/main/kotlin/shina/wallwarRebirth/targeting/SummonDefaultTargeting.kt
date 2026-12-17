@@ -50,6 +50,7 @@ object SummonDefaultTargeting {
         radius: Double,
         self: LivingEntity,
         redirect: (LivingEntity) -> LivingEntity = { it },
+        allow: (LivingEntity) -> Boolean = { true },
     ): LivingEntity? {
         val rangeSq = radius * radius
         var bestDistance = rangeSq
@@ -63,6 +64,7 @@ object SummonDefaultTargeting {
             if (target !== candidate &&
                 (target === self || !Targeting.canSeek(target) || origin.distanceToSqr(target.position()) > rangeSq)
             ) continue
+            if (!allow(target)) continue
             bestDistance = distance
             bestId = candidate.id
             best = target
@@ -76,11 +78,13 @@ object SummonDefaultTargeting {
         origin: Vec3,
         team: String,
         radius: Double,
+        allow: (LivingEntity) -> Boolean = { true },
     ): LivingEntity? {
         val found = world.players(level).filter { actor ->
             Targeting.canSeek(actor.entity) &&
                 Targeting.hostile(team, actor.team) &&
-                origin.distanceTo(actor.entity.position()) <= radius
+                origin.distanceTo(actor.entity.position()) <= radius &&
+                allow(actor.entity)
         }
         return found.minWithOrNull(
             compareBy<ActorTarget> { origin.distanceTo(it.entity.position()) }.thenBy { it.entity.id },

@@ -201,7 +201,7 @@ object BuildingCombat {
 
     private fun tickCannon(site: SiteCoreBlockEntity, level: ServerLevel) {
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.CANNON_CENTER_DAMAGE.lastIndex)
-        val interval = if (site.reinforceTwo.isEmpty) MatchRules.CANNON_INTERVAL else MatchRules.CANNON_INTERVAL * 7 / 10
+        val interval = CannonCrew.cannonInterval(site)
         val wide = !site.reinforce.isEmpty
         if (site.gunner != null && !site.diffuse.isEmpty) {
             val rider = CannonCrew.rider(site, level)
@@ -215,7 +215,10 @@ object BuildingCombat {
                 val aimed = cannonTarget(site, level)
                 val (waitingAge, waitingFire) = IntervalGate.step(site.actionAge, interval, aimed != null)
                 site.actionAge = waitingAge
-                if (!waitingFire || aimed == null) return
+                if (!waitingFire || aimed == null) {
+                    CannonCrew.showCountdown(rider, interval - waitingAge)
+                    return
+                }
                 site.setChanged()
                 CannonShell.launchManned(level, site, rider, MatchRules.CANNON_CENTER_DAMAGE[index], wide)
                 return

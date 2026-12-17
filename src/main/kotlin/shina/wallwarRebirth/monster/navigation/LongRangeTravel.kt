@@ -17,6 +17,7 @@ internal class LongRangeTravel(
     private val movement: SummonMovement,
 ) {
     private var currentAction: Any? = null
+    private var currentBank: BlockPos? = null
     private var closestDist: Double = Double.POSITIVE_INFINITY
     private var stalledSteps: Int = 0
     private var lastObservedFailures: Int = 0
@@ -24,6 +25,7 @@ internal class LongRangeTravel(
 
     fun reset() {
         currentAction = null
+        currentBank = null
         closestDist = Double.POSITIVE_INFINITY
         stalledSteps = 0
         lastObservedFailures = 0
@@ -44,7 +46,8 @@ internal class LongRangeTravel(
         approachParts: List<BlockPos>? = null,
         arrived: () -> Boolean,
     ) {
-        if (currentAction != action) {
+        val changed = currentAction != action
+        if (changed) {
             currentAction = action
             closestDist = Double.POSITIVE_INFINITY
             stalledSteps = 0
@@ -52,18 +55,28 @@ internal class LongRangeTravel(
             detourSide = if (mob.random.nextBoolean()) 1.0 else -1.0
             movement.stop()
         }
-        val goalVec = Vec3.atCenterOf(goal)
+        val failedNow = movement.failures > lastObservedFailures
+        if (failedNow) {
+            stalledSteps += movement.failures - lastObservedFailures
+            detourSide = -detourSide
+        }
+        lastObservedFailures = movement.failures
+
+        val bank = movement.waypoint(level, goal, currentBank, changed || failedNow)
+        if (bank != currentBank) closestDist = Double.POSITIVE_INFINITY
+        currentBank = bank
+        val target = bank ?: goal
+        val goalVec = Vec3.atCenterOf(target)
         val dist = mob.position().distanceTo(goalVec)
         if (dist + PROGRESS_EPSILON < closestDist) {
             closestDist = dist
             stalledSteps = 0
         }
-        if (movement.failures > lastObservedFailures) {
-            stalledSteps += movement.failures - lastObservedFailures
-            lastObservedFailures = movement.failures
-            detourSide = -detourSide
-        }
 
+        if (bank != null && dist <= DIRECT_RANGE) {
+            movement.moveToWaypoint(level, action, bank, speed, urgent)
+            return
+        }
         if (dist <= DIRECT_RANGE) {
             val parts = approachParts ?: listOf(goal)
             movement.move(
@@ -98,9 +111,9 @@ internal class LongRangeTravel(
             if (stalledSteps > 0 && stalledSteps % 2 == 1) {
                 detourPath(level, goalVec)?.let { return@move it }
             }
-            waypointPath(level, goalVec, goal)
+            waypointPath(level, goalVec, target)
                 ?: detourPath(level, goalVec)
-                ?: mob.navigation.createPath(goal, 1)
+                ?: mob.navigation.createPath(target, 1)
         }
     }
 

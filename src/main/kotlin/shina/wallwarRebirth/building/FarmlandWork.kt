@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.building
 
+import shina.wallwarRebirth.world.BridgeRepair
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
@@ -98,7 +99,7 @@ object FarmlandWork {
                     villager.summonedTeam.isNotEmpty() &&
                     villager.summonedTeam == site.team &&
                     !villager.mind.called() &&
-                    !MineralReactorCapture.isBusy(villager)
+                    !MineralReactorCapture.isBusy(villager) && !BridgeRepair.isBusy(villager)
             }
             .toList()
         val chosen = villagers.minWithOrNull(
@@ -122,6 +123,7 @@ object FarmlandWork {
         if (!villager.isAlive || villager.level() !== level) return false to "该村民当前不可用"
         if (!liveFarmland(site, level, villager.summonedTeam)) return false to "目标农田已失效"
         if (villager.isLibrarian()) return false to "图书管理员无法改派农田"
+        if (BridgeRepair.isBusy(villager)) return false to "该村民正在修桥，请先取消指派"
         MineralReactorCapture.cancelFor(villager)
         villager.workCrop = null
         villager.mind.acceptCall(site.blockPos, requester)
@@ -130,7 +132,7 @@ object FarmlandWork {
     }
 
     fun nearestIdle(level: ServerLevel, team: String, origin: Vec3, seeker: SummonedVillager): SiteCoreBlockEntity? {
-        if (team.isEmpty() || MineralReactorCapture.isBusy(seeker)) return null
+        if (team.isEmpty() || BridgeRepair.isBusy(seeker) || MineralReactorCapture.isBusy(seeker)) return null
         return SiteCores.all()
             .filter { core ->
                 liveFarmland(core, level, team) &&
@@ -389,7 +391,7 @@ object FarmlandWork {
         return SummonedUnits.all().mapNotNull { unit ->
             val villager = unit as? SummonedVillager ?: return@mapNotNull null
             if (!villager.isAlive || villager.level() !== level) return@mapNotNull null
-            if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called() || MineralReactorCapture.isBusy(villager)) return@mapNotNull null
+            if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called() || BridgeRepair.isBusy(villager) || MineralReactorCapture.isBusy(villager)) return@mapNotNull null
             if (villager.workSiteDeferred(site.blockPos)) return@mapNotNull null
             villager
         }.minWithOrNull(

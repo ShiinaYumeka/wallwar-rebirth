@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.monster
 
+import shina.wallwarRebirth.world.ArenaRuntime
 import eu.pb4.polymer.core.api.entity.PolymerEntity
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.protocol.game.ClientboundExplodePacket
@@ -69,6 +70,7 @@ class SummonedCreeper(type: EntityType<out SummonedCreeper>, level: Level) : Cre
         val knocks = HashMap<ServerPlayer, Vec3>()
         val definition = Monsters.byId(kindId) ?: Monsters.CREEPER
         val reach = MatchRules.CREEPER_FALLOFF
+        ArenaRuntime.blast(level, center, reach, definition.buildingDamage)
         val area = AABB.ofSize(center, (reach + 2.0) * 2.0, (reach + 2.0) * 2.0, (reach + 2.0) * 2.0)
         for (entity in level.getEntities(this, area)) {
             val living = entity as? LivingEntity ?: continue

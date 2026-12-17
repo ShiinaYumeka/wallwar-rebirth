@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.building
 
+import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
@@ -17,6 +18,32 @@ import java.util.*
 
 object CannonCrew {
     private val sneakArmed = HashSet<UUID>()
+    private val lastBanner = HashMap<UUID, Long>()
+
+    fun cannonInterval(site: SiteCoreBlockEntity): Int =
+        if (site.reinforceTwo.isEmpty) MatchRules.CANNON_INTERVAL else MatchRules.CANNON_INTERVAL * 7 / 10
+
+    fun showCountdown(player: ServerPlayer, remainingTicks: Int, force: Boolean = false) {
+        val ticks = remainingTicks.coerceAtLeast(0)
+        val tenths = if (ticks == 0) 0 else (ticks * 10 + MatchRules.TICKS_PER_SECOND - 1) / MatchRules.TICKS_PER_SECOND
+        val secondBucket = player.level().gameTime / MatchRules.TICKS_PER_SECOND
+        val key = (tenths.toLong() shl 32) xor secondBucket
+        if (!force && lastBanner[player.uuid] == key) return
+        lastBanner[player.uuid] = key
+        val message = if (tenths > 0) {
+            Component.literal("发射倒计时：${tenths / 10}.${tenths % 10} 秒 · 潜行退出")
+                .withStyle(ChatFormatting.GOLD)
+        } else {
+            Component.literal("炮台已就绪，等待目标进入射程 · 潜行退出")
+                .withStyle(ChatFormatting.GREEN)
+        }
+        player.displayClientMessage(message, true)
+    }
+
+    private fun clearCountdown(player: ServerPlayer) {
+        lastBanner.remove(player.uuid)
+        player.displayClientMessage(Component.empty(), true)
+    }
 
     @JvmStatic
     fun locked(player: Player): Boolean = (player.vehicle as? CannonShell)?.manned == true
@@ -43,6 +70,7 @@ object CannonCrew {
         site.setChanged()
         player.closeContainer()
         conceal(player, level, site.blockPos)
+        showCountdown(player, cannonInterval(site) - site.actionAge, force = true)
         return true
     }
 
@@ -82,6 +110,7 @@ object CannonCrew {
     }
 
     fun disconnect(player: ServerPlayer) {
+        lastBanner.remove(player.uuid)
         val site = waiting(player) ?: return
         site.gunner = null
         sneakArmed.remove(player.uuid)
@@ -93,6 +122,7 @@ object CannonCrew {
         site.gunner = null
         sneakArmed.remove(player.uuid)
         site.setChanged()
+        clearCountdown(player)
         reveal(player)
         player.startRiding(shell, true, true)
     }
@@ -151,6 +181,7 @@ object CannonCrew {
             site.setChanged()
         }
         sneakArmed.remove(player.uuid)
+        clearCountdown(player)
         reveal(player)
         val spot = beside(level, site)
         player.snapTo(spot.x, spot.y, spot.z, player.yRot, player.xRot)

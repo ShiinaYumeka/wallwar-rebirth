@@ -247,17 +247,22 @@ object MatchRoster {
         }
     }
 
+    internal fun outsideTutorial(current: MinecraftServer): List<ServerPlayer> =
+        current.playerList.players.filter { it.level().dimension() != MatchRules.TUTORIAL_DIMENSION }
+
     internal fun onlineMembers(current: MinecraftServer): List<ServerPlayer> =
-        current.playerList.players.filter { Match.members.containsKey(it.uuid) }
+        outsideTutorial(current).filter { Match.members.containsKey(it.uuid) }
 
     internal fun onlineTeam(current: MinecraftServer, team: String): List<Pair<ServerPlayer, Match.Member>> =
-        current.playerList.players.mapNotNull { player ->
+        outsideTutorial(current).mapNotNull { player ->
             val member = Match.members[player.uuid] ?: return@mapNotNull null
             if (member.team != team) return@mapNotNull null
             player to member
         }
 
     internal fun broadcast(current: MinecraftServer, text: String) {
-        current.playerList.broadcastSystemMessage(Component.literal(text), false)
+        val message = Component.literal(text)
+        current.sendSystemMessage(message)
+        outsideTutorial(current).forEach { it.sendSystemMessage(message) }
     }
 }

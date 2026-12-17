@@ -113,7 +113,7 @@ object Buildings {
         displayName = "特斯拉塔",
         category = BuildingCategory.NORMAL,
         maxLevel = 3,
-        structure = { _ -> WallwarMod.idOf("building/tesla/level_1") },
+        structure = { level -> WallwarMod.idOf("building/tesla/level_$level") },
         upgrades = listOf(
             UpgradeCost(2, listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TESLA_UPGRADE_2_COPPER, "铜锭"))),
             UpgradeCost(3, listOf(ItemAmount(Items.COPPER_INGOT, MatchRules.TESLA_UPGRADE_3_COPPER, "铜锭"))),

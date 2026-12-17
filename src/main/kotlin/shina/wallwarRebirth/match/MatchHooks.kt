@@ -1,5 +1,9 @@
 package shina.wallwarRebirth.match
 
+import shina.wallwarRebirth.world.ArenaBridges
+import shina.wallwarRebirth.world.ArenaRuntime
+import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.world.BridgeRepair
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
@@ -113,7 +117,7 @@ object MatchHooks {
         }
         PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
             if (player !is ServerPlayer) return@register true
-            if (FarmlandWork.isProtected(world, pos)) return@register false
+            if (ArenaRuntime.protectedBlock(world, pos) || FarmlandWork.isProtected(world, pos)) return@register false
             if (Match.restricted(player)) return@register false
             if (!SurfaceOres.harvest(world, player, pos, state)) return@register false
             if (Match.isArena(world) && !keepsDrop(state) && world is ServerLevel) {
@@ -159,6 +163,12 @@ object MatchHooks {
             }
             if (CannonCrew.busy(player)) return@register InteractionResult.FAIL
             val held = player.getItemInHand(hand)
+            val bridge = ArenaBridges.head(world, hit.blockPos)
+            if (bridge != null && held.item !is BuildingCoreItem && hand == InteractionHand.MAIN_HAND && !player.isShiftKeyDown) {
+                val result = BridgeRepair.tryAssign(bridge, player, null, hit.blockPos)
+                player.sendSystemMessage(Component.literal(result.second))
+                return@register InteractionResult.SUCCESS
+            }
             if (world.getBlockEntity(hit.blockPos) is SiteCoreBlockEntity &&
                 (held.`is`(ModItems.SKILL_CONQUEROR) || held.`is`(ModItems.SKILL_BASTION) ||
                     held.`is`(ModItems.SKILL_FARMER) || held.`is`(ModItems.SKILL_CARPENTER) ||
@@ -188,6 +198,10 @@ object MatchHooks {
             InteractionResult.PASS
         }
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_LOAD.register { entity, world ->
+            if (world.dimension() == MatchRules.DIMENSION && "wallwar_barrier_label" in entity.tags &&
+                !shina.wallwarRebirth.world.ArenaBarriers.ownsLabel(entity)) entity.discard()
+            if (world.dimension() == MatchRules.DIMENSION && "wallwar_bridge_label" in entity.tags &&
+                !ArenaBridges.ownsLabel(entity)) entity.discard()
             if (entity is SummonedVex) SummonedUnits.registerVex(entity)
             else if (entity is SummonedUnit) SummonedUnits.add(entity)
             if (entity is SummonedUnit) shina.wallwarRebirth.profession.Observer.onLoad(entity)
