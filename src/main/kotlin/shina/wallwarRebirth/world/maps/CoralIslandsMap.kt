@@ -11,7 +11,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 internal object CoralIslandsMap {
-    fun layout(size: Int, level: ServerLevel? = null) = ArenaLayout(size, ArenaTheme.CORAL_ISLANDS).apply {
+    fun layout(size: Int, level: ServerLevel? = null, decorated: Boolean = true) = ArenaLayout(size, ArenaTheme.CORAL_ISLANDS, decorated).apply {
         val edge = size / 2 - MatchRules.BUILDING_BORDER_CLEARANCE - 2
         val main = size / 6
         val center = size * 3 / 32
@@ -106,6 +106,7 @@ internal object CoralIslandsMap {
         ArenaOres.pile(this, port, -middle, 48)
         ArenaOres.pile(this, 0, -middle, 192, deep = true, groups = 2)
         ArenaOres.scatter(this)
+        if (decorated) scenery.plan(this)
         validate()
     }
 

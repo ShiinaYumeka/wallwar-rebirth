@@ -73,7 +73,15 @@ internal object ArenaOres {
         }.sortedBy {
             val dx = (it.x - x) * 2 + if (center) 1 else 0
             val dz = (it.z - z) * 2 + if (center) 1 else 0
-            dx * dx + dz * dz + edge(it.x, it.z) * radius * 3.0
+            val roughness = edge(it.x, it.z) * radius * 3.0
+            if (!plan.decorated) dx * dx + dz * dz + roughness
+            else {
+                // Volcanic ridges follow the long axis of the islands. In the
+                // plains expose oblique seams with a much rougher outer edge.
+                val across = if (plan.ocean) dz.toDouble() else (dx - dz) * 0.707
+                val radial = dx * dx + dz * dz
+                radial * 0.72 + across * across * 0.73 + roughness * 1.45
+            }
         }
         check(cells.size >= count)
         for (p in cells.take(count)) {

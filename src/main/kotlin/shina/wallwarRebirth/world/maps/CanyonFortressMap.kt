@@ -17,7 +17,7 @@ internal object CanyonFortressMap {
     const val FLOOR = LAND - MatchRules.CANYON_DEPTH
     const val HALF = MatchRules.CANYON_WIDTH / 2
 
-    fun layout(size: Int) = ArenaLayout(size, ArenaTheme.CANYON_FORTRESS).apply {
+    fun layout(size: Int, decorated: Boolean = true) = ArenaLayout(size, ArenaTheme.CANYON_FORTRESS, decorated).apply {
         val b = min + 1 + MatchRules.BASE_INSET
         val main = -size / 4
         val basin = min + 20
@@ -108,5 +108,6 @@ internal object CanyonFortressMap {
             ArenaOres.deposit(this, -22, sign * midOffset, 8, 7, 72, deep = false, elevation = LAND)
         }
         ArenaOres.scatter(this)
+        if (decorated) scenery.plan(this)
     }
 }

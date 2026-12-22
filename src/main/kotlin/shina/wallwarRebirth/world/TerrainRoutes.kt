@@ -39,6 +39,7 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         val h = IntArray(queue.size)
         for (x in plan.min + 1 until plan.max) for (z in plan.min + 1 until plan.max) {
             val p = plan.surface(x, z)
+            if (p in plan.scenery.solid) continue
             when (plan.city?.get(p)) {
                 CityCell.GROVE, CityCell.WALL, CityCell.POOL -> continue
                 else -> if (!plan.canyon && plan.blocked(p)) continue

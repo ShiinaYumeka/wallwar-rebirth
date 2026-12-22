@@ -19,7 +19,7 @@ internal object MossyRuinsMap {
     const val ALLEY_WIDTH = 12
     private const val BELT = 8
 
-    fun layout(size: Int) = ArenaLayout(size, ArenaTheme.MOSSY_RUINS).apply {
+    fun layout(size: Int, decorated: Boolean = true) = ArenaLayout(size, ArenaTheme.MOSSY_RUINS, decorated).apply {
         val grid = requireNotNull(city)
         val b = min + 1 + MatchRules.BASE_INSET
         val ring = -min - STREET_WIDTH - 1
@@ -107,9 +107,21 @@ internal object MossyRuinsMap {
             ArenaOres.deposit(this, b + 11, b, 7, 7, 64)
             ArenaOres.deposit(this, b, b + 11, 5, 5, 64)
         }
-        ArenaOres.deposit(this, -gate - 3, -pocket + 2, 9, 8, 80)
-        for (sign in listOf(-1, 1)) ArenaOres.deposit(this, shrine + 13, -1 - shrine + sign * 6, 5, 3, 40)
-        for (z in listOf(-13, 12)) ArenaOres.deposit(this, -13, z, 8, 8, 96, deep = true)
+        // Leave the home deposits and reactor pads intact. Move both exposed caches
+        // onto separate approaches so a single tower cannot cover both on large cities.
+        val reach = if (decorated) (-shrine - plaza + 1).coerceIn(14, 32) else 13
+        val vault = if (decorated) -outer + 6 else -gate - 3
+        ArenaOres.deposit(this, vault, -pocket + 2, 9, 8, 80)
+        if (decorated) {
+            ArenaOres.deposit(this, shrine + reach, -1 - shrine - 6, 6, 5, 40)
+            ArenaOres.deposit(this, shrine + 6, -1 - shrine - reach, 5, 6, 40)
+        } else {
+            for (sign in listOf(-1, 1)) ArenaOres.deposit(this, shrine + 13, -1 - shrine + sign * 6, 5, 3, 40)
+        }
+        val ringMine = if (decorated) plaza * 3 / 5 else 13
+        for (z in listOf(-ringMine, ringMine - 1)) {
+            ArenaOres.deposit(this, -ringMine, z, 8, 8, 96, deep = true)
+        }
         // Seed small seams beside each district before filling the remaining scatter budget.
         for (z in listOf(-ring, ring - 1)) {
             scatterSeeds += surface(-ring + 2, z)
@@ -121,5 +133,6 @@ internal object MossyRuinsMap {
         scatterSeeds += surface(b + 15, -b - 12)
         CityGardens.layout(this, grid)
         ArenaOres.scatter(this)
+        if (decorated) scenery.plan(this)
     }
 }

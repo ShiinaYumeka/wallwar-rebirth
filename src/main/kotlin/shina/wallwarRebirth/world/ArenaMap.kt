@@ -14,8 +14,10 @@ import shina.wallwarRebirth.world.maps.MossyRuinsMap
 
 internal data class ArenaMapSpec(
     val id: String, val name: String, val icon: Item, val subtitle: String,
-    val description: List<String>, val layout: (Int, ServerLevel?) -> ArenaLayout,
-)
+    val description: List<String>, private val factory: (Int, ServerLevel?, Boolean) -> ArenaLayout,
+) {
+    fun layout(size: Int, level: ServerLevel?, decorated: Boolean = true) = factory(size, level, decorated)
+}
 
 internal object ArenaMaps {
     const val RANDOM_ID = "random"
@@ -31,13 +33,13 @@ internal object ArenaMaps {
             listOf("暖水海洋 · 九岛十二桥", "宽桥可建造，短桥可修复", "无职业村民可消耗自身修复断桥"), CoralIslandsMap::layout),
         ArenaMapSpec(FROZEN_ID, "冰封高地", Items.BLUE_ICE, "山脚蓝冰 · 双层盘山雪山 · 反侧破冰登顶",
             listOf("高耸双层雪山 · 山脚环绕蓝冰快道", "两条盘山路登临山腰，绕至另一侧破冰墙抢峰顶大矿", "外围雪原对称布局基地与两翼反应堆"),
-            { size, _ -> FrozenHighlandsMap.layout(size) }),
+            { size, _, decorated -> FrozenHighlandsMap.layout(size, decorated) }),
         ArenaMapSpec(CANYON_ID, "裂谷要塞", Items.RED_SANDSTONE, "弯曲大裂谷 · 谷底反应堆 · 四角深矿高台",
             listOf("红砂岩裂谷 · 东西左右对峙", "四角高台藏深矿，反应堆坐落两端谷底", "凿开主桥崩岩或修通中桥发起总攻"),
-            { size, _ -> CanyonFortressMap.layout(size) }),
+            { size, _, decorated -> CanyonFortressMap.layout(size, decorated) }),
         ArenaMapSpec(RUINS_ID, "苔石遗迹", Items.MOSSY_STONE_BRICKS, "苔石古城 · 宽街暗院 · 中心四矿神庙环",
             listOf("对角古城遗迹 · 窄林隔断与宽阔主街", "中央神庙祭坛四矿环，遍布街角散矿", "击破腐木栅栏可抄近路突袭隐藏矿院"),
-            { size, _ -> MossyRuinsMap.layout(size) }),
+            { size, _, decorated -> MossyRuinsMap.layout(size, decorated) }),
     )
 
     fun find(id: String) = maps.find { it.id == id }
@@ -47,7 +49,9 @@ internal object ArenaMaps {
 
 internal enum class ArenaTheme { PLAINS, CORAL_ISLANDS, FROZEN_HIGHLANDS, CANYON_FORTRESS, MOSSY_RUINS }
 
-internal class ArenaLayout(val size: Int, val theme: ArenaTheme) {
+internal class ArenaLayout(val size: Int, val theme: ArenaTheme, val decorated: Boolean = true) {
+    val scenery = ArenaScenery()
+
     val ocean get() = theme == ArenaTheme.CORAL_ISLANDS
     val canyon get() = theme == ArenaTheme.CANYON_FORTRESS
     // Shared by repeated matches of the same map, independent of server seed and draw order.

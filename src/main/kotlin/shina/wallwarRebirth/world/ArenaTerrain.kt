@@ -91,7 +91,10 @@ internal object ArenaTerrain {
             }
         }
         for ((p, iron) in plan.scatter) put(p.x, p.y, p.z, if (iron) Blocks.IRON_ORE else Blocks.COPPER_ORE)
+        ArenaEcology.geology(level, plan)
         ArenaVegetation.generate(level, plan)
+        ArenaEcology.understory(level, plan)
+        plan.scenery.generate(level, plan)
     }
 
     private fun themedColumn(plan: ArenaLayout, p: BlockPos, sand: Double, fleck: Double, put: (Int, Block) -> Unit) {
@@ -100,7 +103,9 @@ internal object ArenaTerrain {
         val pattern = ((sand + fleck) * 9).toInt()
         when (plan.theme) {
             ArenaTheme.FROZEN_HIGHLANDS -> {
+                val ice = plan.scenery.ice(p)
                 for (y in bed until h) put(y, when {
+                    ice != null && y >= 64 && p !in plan.paths -> if (ice && y > 66) Blocks.BLUE_ICE else Blocks.PACKED_ICE
                     y <= 65 || (y + pattern / 4).mod(6) < 2 -> Blocks.DEEPSLATE
                     y in 69..70 || y == 75 || sand > 0.72 -> Blocks.PACKED_ICE
                     fleck > 0.4 -> Blocks.TUFF
@@ -113,8 +118,11 @@ internal object ArenaTerrain {
                         1, 2 -> Blocks.TUFF
                         else -> Blocks.SMOOTH_STONE
                     }
+                    ice != null -> if (ice) Blocks.BLUE_ICE else Blocks.PACKED_ICE
                     h == 65 -> Blocks.PACKED_ICE
                     h == 72 && sand > 0.8 -> Blocks.PACKED_ICE
+                    h in 70..76 && h != 72 && fleck + sand * 0.5 > 0.6 -> Blocks.PACKED_ICE
+                    h in 70..76 && h != 72 && fleck < -0.47 -> Blocks.ANDESITE
                     h in 70..77 && h != 72 && sand + fleck * 0.4 < -0.25 -> Blocks.COBBLED_DEEPSLATE
                     h in 70..77 && h != 72 && sand > 0.24 -> Blocks.PACKED_ICE
                     (h == 72 || h == 78) && listOf(p.north(), p.south(), p.east(), p.west()).any {
@@ -138,10 +146,15 @@ internal object ArenaTerrain {
                         sand < -0.55 -> Blocks.BLACKSTONE
                         fleck < -0.52 -> Blocks.BASALT
                         sand > 0.65 -> Blocks.RED_TERRACOTTA
-                        pattern.mod(4) == 0 -> Blocks.GRAVEL
+                        sand + fleck * 0.38 > 0.13 -> Blocks.GRAVEL
                         else -> Blocks.COBBLED_DEEPSLATE
                     }
-                    h < land -> if (sand < 0.2) Blocks.RED_SANDSTONE else Blocks.TERRACOTTA
+                    h < land -> when {
+                        h <= land - 5 && fleck < -0.26 -> Blocks.BROWN_TERRACOTTA
+                        h == land - 2 && sand > 0.0 -> Blocks.ORANGE_TERRACOTTA
+                        sand < 0.2 -> Blocks.RED_SANDSTONE
+                        else -> Blocks.TERRACOTTA
+                    }
                     h >= land + 3 && sand > -0.25 -> Blocks.SMOOTH_RED_SANDSTONE
                     sand + fleck * 0.33 > 0.45 -> Blocks.RED_SAND
                     sand < -0.52 -> Blocks.ORANGE_TERRACOTTA

@@ -7,7 +7,7 @@ import shina.wallwarRebirth.world.ArenaOres
 import net.minecraft.server.level.ServerLevel
 
 internal object PlainsMap {
-    fun layout(size: Int, level: ServerLevel? = null) = ArenaLayout(size, ArenaTheme.PLAINS).apply {
+    fun layout(size: Int, level: ServerLevel? = null, decorated: Boolean = true) = ArenaLayout(size, ArenaTheme.PLAINS, decorated).apply {
         val b = min + 1 + MatchRules.BASE_INSET
         base = surface(b, b).above()
         reactor = surface(b, -1 - b).above()
@@ -21,5 +21,6 @@ internal object PlainsMap {
         for (x in -3..-1) for (z in -split..split) reserve(surface(x, z))
         ArenaOres.pile(this, -split, -split, MatchRules.CENTER_ORE_COLUMNS / 2, deep = true, center = true)
         ArenaOres.scatter(this)
+        if (decorated) scenery.plan(this)
     }
 }

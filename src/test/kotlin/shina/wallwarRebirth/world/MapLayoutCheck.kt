@@ -65,6 +65,18 @@ class MapLayoutCheck {
     }
 
     @org.junit.jupiter.api.Test
+    fun oldMatchesKeepTheirOriginalResourceAndCollisionLayout() {
+        val old = MossyRuinsMap.layout(300, decorated = false)
+        val fresh = MossyRuinsMap.layout(300)
+        check(old.scenery.sites.isEmpty() && old.ores[old.surface(-13, -13)] == true)
+        check(old.base == fresh.base && old.reactor == fresh.reactor)
+        check(old.ores.size == fresh.ores.size && old.scatter.size == fresh.scatter.size)
+        check(old.ores.filterKeys { it.distSqr(old.base) <= 18 * 18 } ==
+            fresh.ores.filterKeys { it.distSqr(fresh.base) <= 18 * 18 })
+        check(fresh.scenery.sites == MossyRuinsMap.layout(300).scenery.sites)
+    }
+
+    @org.junit.jupiter.api.Test
     fun hostileDeploymentDurationScalesWithControlAndDistance() {
         val near = shina.wallwarRebirth.match.MatchPlacement.deploymentWeight(2.0)
         val far = shina.wallwarRebirth.match.MatchPlacement.deploymentWeight(14.0)
@@ -103,6 +115,8 @@ class MapLayoutCheck {
         val split = size / 9 + 1
         check(plain.ores[plain.surface(-split, -split)] == true)
         check(plain.ores[plain.surface(split - 1, split - 1)] == true)
+        plain.checkScenery()
+        coral.checkScenery()
         plain.checkTerrain()
         coral.checkTerrain()
         coral.checkLandings()
@@ -113,7 +127,7 @@ class MapLayoutCheck {
 }
 
 private fun ArenaLayout.checkRepeat(other: ArenaLayout) {
-    check(ores == other.ores && scatter == other.scatter)
+    check(ores == other.ores && scatter == other.scatter && scenery.sites == other.scenery.sites)
     val perKind = (size - 6) * (size - 6) / 128 * 2
     check(scatter.size == perKind * 2 && scatter.values.count { it } == perKind)
     for ((p, iron) in scatter) {
@@ -218,7 +232,30 @@ private fun ArenaLayout.checkLandings() {
     }
 }
 
+private fun ArenaLayout.checkScenery() {
+    check(scenery.sites.isNotEmpty()) { "No scenery on $theme $size" }
+    val occupied = hashSetOf<BlockPos>()
+    val deck = (bridges + fixedBridges).flatMap { it.deck }.map { it.atY(0) }.toSet()
+    for (site in scenery.sites) {
+        check(site.model.submerged == ocean)
+        for (offset in site.model.blocks.keys) {
+            val p = site.at(offset)
+            for (q in listOf(p, mirror(p))) {
+                val floor = surface(q.x, q.z)
+                check(occupied.add(q) && protected(q) && isBuildForbidden(q))
+                check(q.atY(0) !in deck && floor !in ores && floor !in scatter && floor !in paths)
+                check(reserved(q) && !blocked(q))
+                if (ocean) check(island(q.x, q.z) == 0)
+                if (city != null) check(city[q] == CityCell.COURT)
+                if (!ocean && q.y <= floor.y + 2) check(floor in scenery.solid)
+            }
+        }
+    }
+    if (ocean) check(scenery.sites.any { it.model == Landmark.WRECK }) { "Missing wreck $size" }
+}
+
 private fun ArenaLayout.checkExpansion(count: Int, hp: Int) {
+    checkScenery()
     val budget = (size - 6) * (size - 6) / 128 * if (city != null) 4 else 2
     check(scatter.size == 2 * budget && scatter.values.count { it } == budget)
     for ((p, iron) in scatter) {
@@ -317,6 +354,12 @@ private fun ArenaLayout.checkHighlands() {
     }
     check(ores.filterValues { it }.keys.all { it.y == 78 } && ores[surface(0, 0)] == true)
     check(ores.keys.count { it.y == 72 } == 192)
+    for (h in listOf(66, 68, 70, 72, 74, 76)) {
+        check((min..-1).any { x -> (min..max).any { z ->
+            val p = surface(x, z)
+            p.y == h && p !in paths && p !in ores && scenery.ice(p) != null
+        } }) { "Discontinuous glacier at height $h on $size" }
+    }
     val ice = mutableSetOf<BlockPos>()
     for (x in min..max) for (z in min..max) {
         val p = surface(x, z)
@@ -482,7 +525,8 @@ private fun ArenaLayout.checkRuins() {
     val dead = (min..max).sumOf { x -> (min..max).count { z -> grid[x,z] in setOf(CityCell.GROVE, CityCell.POOL, CityCell.WALL) } }
     check(dead * 100 <= size * size * (if (size >= 300) 15 else 25)) { "Sealed area $size $dead" }
     for (x in -7..6) for (z in -7..6) check(surface(x, z) !in ores && surface(x,z) !in scatter)
-    for (x in listOf(-13, 12)) for (z in listOf(-13, 12)) {
+    val mine = (size / 7).coerceIn(22, 36) * 3 / 5
+    for (x in listOf(-mine, mine - 1)) for (z in listOf(-mine, mine - 1)) {
         check(ores[surface(x,z)] == true)
     }
     check((1..7).all { grid[reactor.x, reactor.z - it] != CityCell.WALL || it == 7 })

@@ -56,12 +56,13 @@ internal object ArenaRuntime {
 
     fun save(level: ServerLevel, tag: CompoundTag) {
         if (!active(level)) return
+        tag.putBoolean("DecoratedTerrain", requireNotNull(navigation).layout.decorated)
         ArenaBridges.save(tag)
         ArenaBarriers.save(tag)
     }
 
     fun restore(level: ServerLevel, tag: CompoundTag) =
-        install(ArenaMaps.active().layout(Match.mapSize, level), level, tag)
+        install(ArenaMaps.active().layout(Match.mapSize, level, tag.getBooleanOr("DecoratedTerrain", false)), level, tag)
 
     fun finish() {
         ArenaBarriers.finish()

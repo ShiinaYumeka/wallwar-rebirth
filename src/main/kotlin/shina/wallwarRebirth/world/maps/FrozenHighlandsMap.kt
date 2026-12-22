@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal object FrozenHighlandsMap {
-    fun layout(size: Int) = ArenaLayout(size, ArenaTheme.FROZEN_HIGHLANDS).apply {
+    fun layout(size: Int, decorated: Boolean = true) = ArenaLayout(size, ArenaTheme.FROZEN_HIGHLANDS, decorated).apply {
         val b = min + 1 + MatchRules.BASE_INSET
         val foot = 35 + (size - 120) / 5
         val peak = 18 + (size - 120) / 15
@@ -36,7 +36,14 @@ internal object FrozenHighlandsMap {
             val toe = foot + (spur - 0.35) * (foot * 0.19) + contour(foot)
             val mouth = ((abs(z + 0.5) - 13) / 8).coerceIn(0.0, 1.0)
             val bank = r - (foot + (toe - foot) * mouth)
-            val high = peak + contour(peak) * 0.68 + (spur - 0.4) * 3
+            // Stagger the summit ledges. Keep the north/south gate cuts and the
+            // narrowest part of the bench fixed, fan out the two windward ridges.
+            val fold = if (decorated) {
+                val ridgeLine = abs(sin(angle + 0.64 + 0.09 * contour(peak)))
+                maxOf(0.0, 1.0 - ridgeLine * 4.2) * (peak * 0.24) -
+                    (1.0 - abs(sin(2 * angle + 0.35))) * 1.7
+            } else 0.0
+            val high = peak + contour(peak) * 0.68 + (spur - 0.4) * 3 + fold
             val upper = r - minOf(high, toe - 15.5)
 
             // Larger maps give the ridges longer scree fans, while the road mouths and
@@ -47,6 +54,15 @@ internal object FrozenHighlandsMap {
             val distance = maxOf(abs(x - b), minOf(abs(z - b), abs(z + b + 1)))
             val pad = distance <= 10 + talus * 2
             val plain = if (pad) 67 else 67 + (drift.symmetric(x, z) * 1.8).roundToInt().coerceIn(-1, 2)
+            // A winding icefall follows the fall line across both steps. Store the
+            // channel here so its surface and the exposed cliff faces agree.
+            if (decorated && bank < 0 && upper > -3.0) {
+                val channel = x - z * 0.57 + sin(r / 4.8) * 1.8 + talus * 1.6
+                val width = 1.4 + (r / foot) * 2.3 + 0.6 * talus
+                if (abs(channel) < width || abs(channel - 5.5) < 0.9 + talus) {
+                    scenery.icefall(x, z, abs(channel) < width * 0.52)
+                }
+            }
             val y = when {
                 bank >= 5.6 -> minOf(plain, 65 + ((bank - 5.6) * 0.55).toInt())
                 bank >= 0 -> 64
@@ -135,5 +151,6 @@ internal object FrozenHighlandsMap {
         ArenaOres.deposit(this, -shoulder, shoulder, 10, 10, 96, elevation = 72)
         ArenaOres.deposit(this, -1, 0, 15, 15, 200, deep = true, elevation = 78)
         ArenaOres.scatter(this)
+        if (decorated) scenery.plan(this)
     }
 }

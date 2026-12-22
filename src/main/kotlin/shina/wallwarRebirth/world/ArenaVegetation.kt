@@ -99,9 +99,10 @@ internal object ArenaVegetation {
         fun clear(p: BlockPos): Boolean {
             if (plan.reserved(p) || p in plan.ores || p in plan.scatter || plan.isBuildForbidden(p)) return false
             val edge = minOf(p.x - plan.min, p.z - plan.min, plan.max - p.z)
-            if (snow && (edge > 22 || p.y !in 66..69 || p in plan.paths ||
+            val belt = maxOf(22, plan.size / 5)
+            if (snow && (edge > belt || p.y !in 66..69 || p in plan.paths ||
                     maxOf(abs(p.x - plan.base.x), abs(p.z - plan.base.z)) <= 12)) return false
-            if (plan.canyon && (edge > 16 || p.x >= -25 || p.y < 68)) return false
+            if (plan.canyon && (edge > belt - 5 || p.x >= -25 || p.y < 68)) return false
             return level.getBlockState(p.above()).isAir
         }
         // Irregular outcrops follow the local surface, with staggered spires and broken edges.
@@ -129,7 +130,8 @@ internal object ArenaVegetation {
                 }
             }
         }
-        val limit = if (snow) maxOf(3, plan.size / 34) else maxOf(2, plan.size / 52)
+        val area = plan.size * plan.size
+        val limit = if (snow) maxOf(3, area / 6000) else maxOf(2, area / 8800)
         repeat(plan.size * 2) {
             if (landmarks.size >= limit) return@repeat
             val x = plan.min + 7 + random.nextInt(-plan.min - 14)
