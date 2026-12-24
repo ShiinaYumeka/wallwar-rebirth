@@ -30,14 +30,14 @@ object BuildingCombat {
         Buildings.TESLA.id -> teslaRange(site)
         Buildings.QUAKE.id -> MatchRules.QUAKE_RANGE
         Buildings.TOWER.id -> MatchRules.TOWER_RANGE[(site.buildingLevel - 1).coerceIn(0, MatchRules.TOWER_RANGE.lastIndex)]
-        Buildings.CANNON.id -> MatchRules.CANNON_RANGE
+        Buildings.CANNON.id -> MatchRules.CANNON_RANGE[MatchRules.cannonIndex(site.buildingLevel)]
         else -> 0.0
     }
 
     fun initialActionAge(definition: BuildingDefinition): Int = when (definition.id) {
         Buildings.TOWER.id -> MatchRules.TOWER_INTERVAL.first()
         Buildings.TESLA.id -> MatchRules.TESLA_INTERVAL.first()
-        Buildings.CANNON.id -> MatchRules.CANNON_INTERVAL
+        Buildings.CANNON.id -> MatchRules.CANNON_INTERVAL.first()
         Buildings.QUAKE.id -> MatchRules.QUAKE_INTERVAL.first()
         else -> 0
     }
@@ -200,7 +200,6 @@ object BuildingCombat {
         )
 
     private fun tickCannon(site: SiteCoreBlockEntity, level: ServerLevel) {
-        val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.CANNON_CENTER_DAMAGE.lastIndex)
         val interval = CannonCrew.cannonInterval(site)
         val crew = site.gunner != null && !site.diffuse.isEmpty
         val rider = if (crew) CannonCrew.rider(site, level) else null
@@ -214,7 +213,7 @@ object BuildingCombat {
         }
         site.actionAge = 0
         site.setChanged()
-        val damage = MatchRules.CANNON_CENTER_DAMAGE[index]
+        val damage = MatchRules.CANNON_CENTER_DAMAGE[MatchRules.cannonIndex(site.buildingLevel)]
         val wide = !site.reinforce.isEmpty
         if (rider != null) CannonShell.launchManned(level, site, rider, damage, wide)
         else CannonShell.launch(level, site, target, damage, wide)
@@ -227,7 +226,7 @@ object BuildingCombat {
             Vec3.atCenterOf(site.blockPos),
             site.team,
             site.blockPos,
-            MatchRules.CANNON_RANGE,
+            attackRange(site),
             MatchRules.CANNON_TIE_DISTANCE,
         )?.point
 

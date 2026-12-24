@@ -21,7 +21,7 @@ object CannonCrew {
     private val lastBanner = HashMap<UUID, Long>()
 
     fun cannonInterval(site: SiteCoreBlockEntity): Int =
-        if (site.reinforceTwo.isEmpty) MatchRules.CANNON_INTERVAL else MatchRules.CANNON_INTERVAL * 7 / 10
+        MatchRules.cannonInterval(MatchRules.cannonIndex(site.buildingLevel), reinforced = !site.reinforceTwo.isEmpty)
 
     fun showCountdown(player: ServerPlayer, remainingTicks: Int, force: Boolean = false) {
         val ticks = remainingTicks.coerceAtLeast(0)

@@ -8,6 +8,7 @@ import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.contract.WallwarTeams
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.monster.SummonedUnit
+import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.roundToInt
 
 /** Resolve damage per site, never per block. The actual struck part drives hit feedback. */
@@ -35,7 +36,8 @@ object BuildingBlast {
             else site.partPositions.firstOrNull {
                 hit(center, radiusSquared, it) && !level.getBlockState(it).isAir
             } ?: continue
-            site.damage(amount, struck, name, attacker)
+            val damage = if (site.buildingId == Buildings.WALL.id) MatchRules.wallBlastDamage(amount) else amount
+            if (damage > 0) site.damage(damage, struck, name, attacker)
         }
     }
 

@@ -36,13 +36,23 @@ class BuildingBlastTest {
     }
 
     @Test
+    fun wallResistanceFloorsAfterBuildingDamageIsRounded() {
+        check((0..4).all { MatchRules.wallBlastDamage(it) == 0 })
+        check(listOf(5, 8, 9, 10, 13, 30).map(MatchRules::wallBlastDamage) == listOf(1, 1, 1, 2, 2, 6))
+        val shots = MatchRules.CANNON_CENTER_DAMAGE
+        check(shots.map { MatchRules.wallBlastDamage(MatchRules.blastDamage(it)) } == listOf(1, 1, 2))
+    }
+
+    @Test
     fun cannonRebalanceKeepsGuidedAndHandThrownDamage() {
         val shots = MatchRules.CANNON_CENTER_DAMAGE
-        check(shots == listOf(10.0, 20.0, 30.0))
-        check(MatchRules.CANNON_INTERVAL == 9 * MatchRules.TICKS_PER_SECOND)
+        check(shots == listOf(20.0, 30.0, 40.0))
+        check(MatchRules.CANNON_RANGE == listOf(16.0, 24.0, 32.0))
+        check(shots.indices.map { MatchRules.cannonInterval(it, false) } == listOf(200, 160, 120))
+        check(shots.indices.map { MatchRules.cannonInterval(it, true) } == listOf(140, 112, 84))
         check(MatchRules.CANNON_BUILDING_FRACTION == 0.25)
-        check(shots.map(MatchRules::blastDamage) == listOf(3, 5, 8))
-        check(shots.map { MatchRules.blastDamage(it * MatchRules.CANNON_MANNED_DAMAGE_SCALE) } == listOf(3, 6, 9))
+        check(shots.map(MatchRules::blastDamage) == listOf(5, 8, 10))
+        check(shots.map { MatchRules.blastDamage(it * MatchRules.CANNON_MANNED_DAMAGE_SCALE) } == listOf(6, 9, 13))
         check(MatchRules.GUIDED_CANNON_CENTER_DAMAGE == 120.0)
         check(MatchRules.blastDamage(MatchRules.GUIDED_CANNON_CENTER_DAMAGE) == 30)
         check(MatchRules.SHOP_TNT_CENTER_DAMAGE == 30.0)

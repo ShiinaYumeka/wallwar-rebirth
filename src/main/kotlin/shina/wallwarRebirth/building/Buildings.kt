@@ -74,6 +74,7 @@ object Buildings {
         healthByLevel = MatchRules.WALL_HEALTH,
         icon = Items.STONE_BRICKS,
         summary = "阻挡敌人，蜘蛛会绕过",
+        details = listOf(LevelNote(1, "爆炸只造成 20% 的建筑伤害，向下取整")),
         footprint = Footprint.WALL_9,
         acceptsModules = true,
         acceptsDiffusion = true,
@@ -609,7 +610,7 @@ object Buildings {
     private fun cannonNote(index: Int): String {
         val center = MatchRules.CANNON_CENTER_DAMAGE[index]
         val building = MatchRules.blastDamage(center)
-        val seconds = MatchRules.CANNON_INTERVAL / MatchRules.TICKS_PER_SECOND
-        return "射程 ${MatchRules.CANNON_RANGE.toInt()}，间隔 $seconds 秒，中心伤害 ${center.toInt()}，建筑伤害 $building"
+        val seconds = MatchRules.secondsText(MatchRules.CANNON_INTERVAL[index])
+        return "射程 ${MatchRules.CANNON_RANGE[index].toInt()}，间隔 $seconds 秒，中心伤害 ${center.toInt()}，建筑伤害 $building"
     }
 }

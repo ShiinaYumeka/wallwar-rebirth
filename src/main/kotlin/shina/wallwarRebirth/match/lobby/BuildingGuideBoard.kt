@@ -258,12 +258,12 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
         )
     }
     Buildings.CANNON.id -> {
-        val range = MatchRules.CANNON_RANGE.toInt()
+        val range = MatchRules.CANNON_RANGE[index].toInt()
         val center = MatchRules.CANNON_CENTER_DAMAGE[index].toInt()
         val building = MatchRules.blastDamage(MatchRules.CANNON_CENTER_DAMAGE[index])
         listOf(
             GuideOption(Items.ENDER_EYE, "射程 $range", count = range),
-            intervalOption(MatchRules.CANNON_INTERVAL),
+            intervalOption(MatchRules.CANNON_INTERVAL[index]),
             GuideOption(Items.TNT, "中心伤害 $center", count = center),
             GuideOption(Items.STONE_BRICKS, "建筑伤害 $building", count = building),
         )

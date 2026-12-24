@@ -547,11 +547,11 @@ object TutorialDirector {
             TutorialMap.placeBuildingForced(level, BlockPos(wallX, wallTopY + 1, wallZ - 2), Buildings.TOWER, session.redTeam, Direction.EAST, 1)
             // 2. Good Cannon ON TOP of Wall A (south side).
             val topCannon = TutorialMap.placeBuildingForced(level, BlockPos(wallX, wallTopY + 1, wallZ + 2), Buildings.CANNON, session.redTeam, Direction.EAST, 1)
-            if (topCannon != null) topCannon.actionAge = MatchRules.CANNON_INTERVAL - 10
+            if (topCannon != null) topCannon.actionAge = MatchRules.CANNON_INTERVAL.first() - 10
             // 3. BAD Cannon directly BEHIND Wall A on ground level -> 60-deg arc slams right into the wall!
             val badCannon = TutorialMap.placeBuildingForced(level, BlockPos(wallX - 2, wallBaseY, wallZ), Buildings.CANNON, session.redTeam, Direction.EAST, 1)
             if (badCannon != null) {
-                badCannon.actionAge = MatchRules.CANNON_INTERVAL - 10
+                badCannon.actionAge = MatchRules.CANNON_INTERVAL.first() - 10
                 session.badCannonPos = badCannon.blockPos.immutable()
                 val label = Display.TextDisplay(EntityType.TEXT_DISPLAY, level).apply {
                     setPos(badCannon.blockPos.x + 0.5, badCannon.blockPos.y + 1.8, badCannon.blockPos.z + 0.5)

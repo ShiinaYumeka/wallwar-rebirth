@@ -10,6 +10,7 @@ object GameCopy {
         ),
         "wall" to listOf(
             "阻挡敌人前进",
+            "只承受 20% 的爆炸建筑伤害，向下取整",
             "唤灵·蜘蛛会绕过城墙",
         ),
         "tower" to listOf(
@@ -38,7 +39,7 @@ object GameCopy {
             "2 级生产间隔为 ⅔，3 级减半",
         ),
         "cannon" to listOf(
-            "每 ${MatchRules.secondsText(MatchRules.CANNON_INTERVAL)} 秒向 ${MatchRules.CANNON_RANGE.toInt()} 格内发射 TNT",
+            "射程 ${MatchRules.CANNON_RANGE.joinToString("/") { it.toInt().toString() }} 格，每 ${MatchRules.CANNON_INTERVAL.joinToString("/") { MatchRules.secondsText(it) }} 秒发射 TNT",
             "中心伤害 ${MatchRules.CANNON_CENTER_DAMAGE.joinToString("/") { it.toInt().toString() }}，建筑伤害 ${MatchRules.CANNON_CENTER_DAMAGE.joinToString("/") { MatchRules.blastDamage(it).toString() }}",
             "优先打唤灵，其次是玩家和建筑",
         ),

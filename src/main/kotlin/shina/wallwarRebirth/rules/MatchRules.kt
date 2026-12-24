@@ -131,6 +131,9 @@ object MatchRules {
     const val WALL_PRICE_COPPER = 12
     const val WALL_UPGRADE_2_COPPER = 12
     const val WALL_UPGRADE_3_COPPER = 12
+    // Apply to the already rounded building damage. Small blasts may deal zero.
+    fun wallBlastDamage(amount: Int): Int = amount / 5
+
     const val WALL_THORNS_DAMAGE = 4
     const val WALL_HEAL_AMOUNT = 1
     const val WALL_HEAL_TICKS = 2 * TICKS_PER_SECOND
@@ -198,9 +201,17 @@ object MatchRules {
     const val PILLAGER_TOWER_UPGRADE_3_BOOK = 6
 
     val CANNON_HEALTH = listOf(10, 10, 10)
-    const val CANNON_RANGE = 32.0
-    const val CANNON_INTERVAL = 9 * TICKS_PER_SECOND
-    val CANNON_CENTER_DAMAGE = listOf(10.0, 20.0, 30.0)
+    val CANNON_RANGE = listOf(16.0, 24.0, 32.0)
+    val CANNON_INTERVAL = listOf(10, 8, 6).map { it * TICKS_PER_SECOND }
+    val CANNON_CENTER_DAMAGE = listOf(20.0, 30.0, 40.0)
+
+    fun cannonIndex(level: Int) = level.coerceIn(1, CANNON_CENTER_DAMAGE.size) - 1
+
+    fun cannonInterval(rankIndex: Int, reinforced: Boolean): Int {
+        val ticks = CANNON_INTERVAL[rankIndex]
+        return if (reinforced) ticks * 7 / 10 else ticks
+    }
+
     const val CANNON_PRICE_COPPER = 32
     const val CANNON_UPGRADE_2_COPPER = 32
     const val CANNON_UPGRADE_3_COPPER = 32
