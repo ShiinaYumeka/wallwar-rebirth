@@ -12,6 +12,7 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
     private val queue = IntArray(if (plan.canyon) area * 2 else area)
     private val neighbors = intArrayOf(-1, 1, -n, n)
     private val routes = LinkedHashMap<Int, IntArray>(16, 0.75f, true)
+    private lateinit var edges: IntArray
     private var layers: IntArray? = null
     private var openBridges = emptyList<BridgeSpan>()
     private val component = IntArray(queue.size)
@@ -39,11 +40,15 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         val h = IntArray(queue.size)
         for (x in plan.min + 1 until plan.max) for (z in plan.min + 1 until plan.max) {
             val p = plan.surface(x, z)
-            if (p in plan.scenery.solid) continue
+            // Only permanent obstacles split a region. Removable scenery is
+            // steered around locally, without a map rebuild on each block break.
+            if (!plan.gated && p in plan.scenery.solid) continue
             when (plan.city?.get(p)) {
-                CityCell.GROVE, CityCell.WALL, CityCell.POOL -> continue
-                else -> if (!plan.canyon && plan.blocked(p)) continue
+                CityCell.WALL -> continue
+                CityCell.GROVE, CityCell.POOL -> if (!plan.gated) continue
+                else -> Unit
             }
+            if (!plan.canyon && plan.blocked(p)) continue
             // Ore deposits rise one block above the ground column.
             h[index(x, z)] = if (p in plan.ores) p.y + 1 else p.y
         }
@@ -53,6 +58,13 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
             if (!plan.blocked(plan.surface(x, z))) h[i + area] = CanyonFortressMap.LAND
         }
         if (plan.canyon) for (span in openBridges) for (p in span.deck) h[index(p.x, p.z) + area] = p.y
+        // Resolve elevation changes and bridge/floor transitions once per topology,
+        // not four times per visited cell for every summon and destination.
+        if (!::edges.isInitialized) edges = IntArray(queue.size * neighbors.size)
+        for (i in h.indices) {
+            if (h[i] == 0) continue
+            for (d in neighbors.indices) edges[i * 4 + d] = step(i, neighbors[d], h)
+        }
         layers = h
         return h
     }
@@ -72,22 +84,23 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
 
     private fun distances(target: Int, h: IntArray): IntArray {
         routes[target]?.let { return it }
-        val distance = IntArray(h.size) { -1 }
+        // Reuse the evicted field. No caller retains a reference beyond its search.
+        val distance = if (routes.size < 16) IntArray(h.size) else routes.remove(routes.keys.first())!!
+        distance.fill(-1)
         distance[target] = 0
         queue[0] = target
         var head = 0
         var tail = 1
         while (head < tail) {
             val at = queue[head++]
-            for (delta in neighbors) {
-                val next = step(at, delta, h)
+            for (d in 0..3) {
+                val next = edges[at * 4 + d]
                 if (next >= 0 && distance[next] < 0) {
                     distance[next] = distance[at] + 1
                     queue[tail++] = next
                 }
             }
         }
-        if (routes.size == 16) routes.remove(routes.keys.first())
         routes[target] = distance
         return distance
     }
@@ -117,8 +130,8 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
             var tail = 1
             while (head < tail) {
                 val at = queue[head++]
-                for (delta in neighbors) {
-                    val next = step(at, delta, h)
+                for (d in 0..3) {
+                    val next = edges[at * 4 + d]
                     if (next < 0 || component[next] != 0) continue
                     component[next] = id
                     queue[tail++] = next
@@ -143,8 +156,8 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         while (head < tail && localDistance[end] < 0) {
             val at = queue[head++]
             if (localDistance[at] >= limit) break
-            for (delta in neighbors) {
-                val next = step(at, delta, h)
+            for (d in 0..3) {
+                val next = edges[at * 4 + d]
                 if (next < 0 || localDistance[next] >= 0) continue
                 localDistance[next] = localDistance[at] + 1
                 queue[tail++] = next
@@ -155,16 +168,19 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         return reached
     }
 
-    private fun blockedSides(cell: Int, h: IntArray): Int {
+    private fun blockedSides(cell: Int): Int {
         var blocked = 0
-        for (delta in neighbors) {
-            if (step(cell, delta, h) < 0) blocked++
+        for (d in 0..3) {
+            if (edges[cell * 4 + d] < 0) blocked++
         }
         return blocked
     }
 
     private fun hasTallOre(cell: Int): Boolean =
         plan.surface(x(cell), z(cell)) in plan.ores
+
+    private fun decoration(cell: Int): Boolean =
+        plan.decorations?.nearGround(plan.surface(x(cell), z(cell))) == true
 
     private fun onPath(cell: Int): Boolean =
         plan.paths.isNotEmpty() && plan.surface(x(cell), z(cell)) in plan.paths
@@ -205,19 +221,21 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         if (clearLine && previous == target) return null
         val dist = distances(target, h)
         val startDist = dist[at]
-        if (startDist < 0 || startDist <= 10) return null
+        if (startDist <= 10) return null
         // Advance in stable buckets while steering away from cliff edges and 2-high ore blocks.
-        val stop = ((startDist - 8) / 8 * 8).coerceAtLeast(0)
+        // A reactor or base goal can be a solid block. Keep the last waypoint
+        // outside its footprint and let vanilla handle the interaction range.
+        val stop = ((startDist - 8) / 8 * 8).coerceAtLeast(if (plan.gated) 5 else 0)
         fun bestStep(from: Int): Int {
             var best = -1
             var score = Int.MAX_VALUE
-            for (delta in neighbors) {
-                val next = step(from, delta, h)
+            for (d in 0..3) {
+                val next = edges[from * 4 + d]
                 if (next < 0 || dist[next] != dist[from] - 1) continue
                 val a = x(next) - goal.x
                 val b = z(next) - goal.z
-                val orePenalty = if (hasTallOre(next)) 500_000 else 0
-                val cliffPenalty = blockedSides(next, h) * 200_000
+                val orePenalty = if (hasTallOre(next) || decoration(next)) 500_000 else 0
+                val cliffPenalty = blockedSides(next) * 200_000
                 val pathPenalty = if (plan.paths.isNotEmpty() && !onPath(next)) 20_000 else 0
                 val cost = a * a + b * b + orePenalty + cliffPenalty + pathPenalty
                 if (cost < score) {
@@ -232,11 +250,12 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
             if (best < 0) return null
             at = best
         }
-        while (hasTallOre(at) && dist[at] > 1) {
+        while ((hasTallOre(at) || decoration(at)) && dist[at] > 1) {
             val best = bestStep(at)
             if (best < 0) break
             at = best
         }
+        if (plan.gated && dist[at] < 5) return null
         return BlockPos(x(at), h[at] + 1, z(at))
     }
 }

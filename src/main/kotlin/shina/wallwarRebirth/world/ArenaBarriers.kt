@@ -36,7 +36,6 @@ internal class BarrierSpan(val id: String, val name: String, val blocks: List<Bl
 }
 
 internal object ArenaBarriers {
-    var dirty = false
     private var plan: ArenaLayout? = null
     private val cells = hashMapOf<BlockPos, BarrierSpan>()
 
@@ -56,6 +55,7 @@ internal object ArenaBarriers {
                 } else if (level.getBlockState(p).`is`(material) && !SiteCores.ownsBlock(level, p)) {
                     level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
                 }
+                if (layout.gated) level.pathTypeCache.invalidate(p)
             }
         }
     }
@@ -77,7 +77,6 @@ internal object ArenaBarriers {
     }
 
     fun clear() {
-        dirty = false
         cells.clear()
         plan = null
     }
@@ -112,7 +111,7 @@ internal object ArenaBarriers {
     }
 
     fun blast(level: ServerLevel, center: Vec3, radius: Double, amount: Int) {
-        if (level.dimension() != MatchRules.DIMENSION || !Match.isFight() || amount <= 0) return
+        if (!ArenaRuntime.active(level) || !Match.isFight() || amount <= 0) return
         // Unique IDs are checked at install. Never apply damage in the per-block loop.
         for (span in plan?.barriers.orEmpty()) {
             if (span.health > 0 && span.blocks.any { AABB(it).distanceToSqr(center) <= radius * radius }) {
@@ -131,9 +130,11 @@ internal object ArenaBarriers {
                 cells.remove(p)
                 level.levelEvent(2001, p, Block.getId(level.getBlockState(p)))
                 level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
+                // The vanilla cache can retain FENCE until the chunk is ticking.
+                if (plan?.gated == true) level.pathTypeCache.invalidate(p)
             }
             level.players().forEach { it.sendSystemMessage(Component.literal("【${span.name}】已被凿穿！")) }
         } else display(level)
-        dirty = true
+        ArenaRuntime.changed(level)
     }
 }

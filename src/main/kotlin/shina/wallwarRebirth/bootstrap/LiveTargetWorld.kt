@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.bootstrap
 
+import java.util.IdentityHashMap
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.phys.AABB
@@ -10,54 +12,60 @@ import shina.wallwarRebirth.targeting.ActorTarget
 import shina.wallwarRebirth.targeting.CoreTarget
 import shina.wallwarRebirth.targeting.TargetWorld
 import shina.wallwarRebirth.targeting.Targeting
+import shina.wallwarRebirth.tutorial.TutorialRaiderEntity
 
 object LiveTargetWorld : TargetWorld {
-    private var stamp = Long.MIN_VALUE
-    private var stamped: ServerLevel? = null
-    private var playerCache: List<ActorTarget> = emptyList()
-    private var summonCache: List<ActorTarget> = emptyList()
-    private var coreCache: List<CoreTarget> = emptyList()
+    private class Snapshot(val time: Long) {
+        var players: List<ActorTarget>? = null
+        var summons: List<ActorTarget>? = null
+        var cores: List<CoreTarget>? = null
+    }
+
+    private val snapshots = IdentityHashMap<ServerLevel, Snapshot>()
+    private val raiders = IdentityHashMap<ServerLevel, MutableSet<TutorialRaiderEntity>>()
+
+    internal fun init() {
+        ServerEntityEvents.ENTITY_LOAD.register { entity, level ->
+            if (entity is TutorialRaiderEntity) raiders.getOrPut(level) { linkedSetOf() }.add(entity)
+        }
+        ServerEntityEvents.ENTITY_UNLOAD.register { entity, level ->
+            if (entity is TutorialRaiderEntity) raiders[level]?.remove(entity)
+        }
+    }
+
+    internal fun clear(level: ServerLevel) {
+        snapshots.remove(level)
+        raiders.remove(level)
+    }
+
+    private fun snapshot(level: ServerLevel): Snapshot {
+        val current = snapshots[level]
+        if (current != null && current.time == level.gameTime) return current
+        return Snapshot(level.gameTime).also { snapshots[level] = it }
+    }
 
     override fun players(level: ServerLevel): List<ActorTarget> {
-        snapshot(level)
-        return playerCache
+        val cache = snapshot(level)
+        return cache.players ?: buildList {
+            for (player in level.players()) {
+                if (Targeting.canTargetPlayer(player)) add(ActorTarget(player, player.team?.name.orEmpty()))
+            }
+            for (raider in raiders[level].orEmpty()) {
+                if (raider.isAlive && !raider.isRemoved) add(ActorTarget(raider, raider.raiderTeam))
+            }
+        }.also { cache.players = it }
     }
 
     override fun summons(level: ServerLevel): List<ActorTarget> {
-        snapshot(level)
-        return summonCache
+        val cache = snapshot(level)
+        return cache.summons ?: SummonedUnits.inLevel(level).map { unit ->
+            ActorTarget(unit.living(), unit.summonedTeam)
+        }.toList().also { cache.summons = it }
     }
 
     override fun cores(level: ServerLevel): List<CoreTarget> {
-        snapshot(level)
-        return coreCache
-    }
-
-    private fun snapshot(level: ServerLevel) {
-        val time = level.gameTime
-        if (stamp == time && stamped === level) return
-        stamp = time
-        stamped = level
-        val livePlayers = level.players().mapNotNull { player ->
-            if (!Targeting.canTargetPlayer(player)) return@mapNotNull null
-            ActorTarget(player, player.team?.name ?: "")
-        }
-        val raiders = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
-            level.allEntities.mapNotNull { entity ->
-                val raider = entity as? shina.wallwarRebirth.tutorial.TutorialRaiderEntity ?: return@mapNotNull null
-                if (!raider.isAlive || raider.isRemoved) return@mapNotNull null
-                ActorTarget(raider, raider.raiderTeam)
-            }
-        } else {
-            emptyList()
-        }
-        playerCache = if (raiders.isEmpty()) livePlayers else livePlayers + raiders
-        summonCache = SummonedUnits.all().mapNotNull { unit ->
-            val living = unit.living()
-            if (living.level() !== level) return@mapNotNull null
-            ActorTarget(living, unit.summonedTeam)
-        }
-        coreCache = SiteCores.inLevel(level).map { core ->
+        val cache = snapshot(level)
+        return cache.cores ?: SiteCores.inLevel(level).map { core ->
             val definition = Buildings.byId(core.buildingId)
             CoreTarget(
                 entityId = core.blockPos.hashCode(),
@@ -68,9 +76,9 @@ object LiveTargetWorld : TargetWorld {
                 defensive = definition?.defensive == true,
                 base = core.buildingId == Buildings.BASE.id,
                 box = box(level, core.blockPos),
-                summonTargetable = core.canBeTargetedBySummons(time),
+                summonTargetable = core.canBeTargetedBySummons(cache.time),
             )
-        }
+        }.also { cache.cores = it }
     }
 
     private fun box(level: ServerLevel, pos: BlockPos): AABB {

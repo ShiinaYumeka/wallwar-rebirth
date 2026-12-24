@@ -21,7 +21,6 @@ import net.minecraft.world.item.context.UseOnContext
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.storage.LevelData
-import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.item.MatchMenuItem
 import shina.wallwarRebirth.item.ModItems
 import shina.wallwarRebirth.item.PortableTerminalItem
@@ -116,8 +115,6 @@ object TutorialManager {
 
     fun sessionAt(x: Double, z: Double): TutorialSession? =
         sessionsBySlot.values.firstOrNull { it.bounds.contains(x, z) }
-
-    fun slotBoundsFor(from: Vec3): SlotBounds? = sessionAt(from.x, from.z)?.bounds
 
     fun insideSlot(entity: Entity): Boolean {
         val session = sessionAt(entity.x, entity.z) ?: return false

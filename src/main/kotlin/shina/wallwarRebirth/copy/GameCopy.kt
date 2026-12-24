@@ -17,6 +17,13 @@ object GameCopy {
             "箭速 2/3/4，基础伤害 2",
             "没有可直射的目标时，可射掉挡路的木板",
         ),
+        "hive" to listOf(
+            "建成自带 1 只守卫蜂，最多 ${MatchRules.HIVE_CAPACITY.joinToString("/")} 只",
+            "每 ${MatchRules.HIVE_BROOD_SECONDS.joinToString("/")} 秒孵化一只，满巢停产",
+            "警戒半径 ${MatchRules.HIVE_RADIUS.joinToString("/")} 格，优先玩家和唤灵，其次建筑",
+            "每 ${MatchRules.secondsText(MatchRules.HIVE_ATTACK_TICKS)} 秒蜇击，生物伤害 ${MatchRules.HIVE_STING.toInt()}，建筑伤害 ${MatchRules.HIVE_SIEGE}",
+            "远离蜂巢或生命降至 ${MatchRules.HIVE_RETREAT_HP.toInt()} 时撤回，受伤返巢休养 ${MatchRules.HIVE_RECOVERY_TICKS / 20} 秒",
+        ),
         "tesla" to listOf(
             "每 5/4/3 秒电击 16 格内的敌人",
             "闪电伤害 6/10/14，优先打玩家",
@@ -31,8 +38,8 @@ object GameCopy {
             "2 级生产间隔为 ⅔，3 级减半",
         ),
         "cannon" to listOf(
-            "每 10 秒向 32 格内发射 TNT",
-            "中心伤害 20/30/40，建筑伤害 5/8/10",
+            "每 ${MatchRules.secondsText(MatchRules.CANNON_INTERVAL)} 秒向 ${MatchRules.CANNON_RANGE.toInt()} 格内发射 TNT",
+            "中心伤害 ${MatchRules.CANNON_CENTER_DAMAGE.joinToString("/") { it.toInt().toString() }}，建筑伤害 ${MatchRules.CANNON_CENTER_DAMAGE.joinToString("/") { MatchRules.blastDamage(it).toString() }}",
             "优先打唤灵，其次是玩家和建筑",
         ),
         "relay" to listOf(
@@ -107,7 +114,7 @@ object GameCopy {
         "guided_cannon" to listOf(
             "每队限 1 座",
             "16 格内伤建筑，32 格内伤敌方生物",
-            "中心伤害 120，建筑伤害 30",
+            "中心伤害 ${MatchRules.GUIDED_CANNON_CENTER_DAMAGE.toInt()}，建筑伤害 ${MatchRules.blastDamage(MatchRules.GUIDED_CANNON_CENTER_DAMAGE)}",
             "摧毁范围内的非建筑木板",
             "在面板开炮，左键选点，再按左键确认",
             "潜行取消，确认后进入冷却",

@@ -5,6 +5,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.world.Container
 import org.slf4j.LoggerFactory
 import shina.wallwarRebirth.shop.gui.MaterialConsumeAccess
+import shina.wallwarRebirth.targeting.Targeting
 
 internal object ShopPurchase {
     private val logger = LoggerFactory.getLogger(ShopPurchase::class.java)
@@ -15,6 +16,7 @@ internal object ShopPurchase {
         deliver: (MaterialConsumeAccess.DeductResult.Success) -> Unit,
     ): MaterialConsumeAccess.DeductResult.Success? {
         val player = access.getPlayer()
+        if (Targeting.isAiming(player.uuid)) return null
         val restoreInventory = checkpoint(player.inventory)
         val restoreCrafting = checkpoint(player.inventoryMenu.craftSlots)
         val team = player.team

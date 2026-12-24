@@ -171,6 +171,7 @@ internal class SummonedTargets(
     fun inReach(entity: LivingEntity, radius: Double): Boolean = isHostileActor(entity) && distance(entity) <= radius
 
     fun isHostileActor(entity: LivingEntity): Boolean = when (entity) {
+        is HiveBee -> entity.hostileTo(unit.summonedTeam)
         is ServerPlayer -> isHostilePlayer(entity)
         is SummonedUnit -> unit !== entity && unit.summonedTeam != entity.summonedTeam
         else -> false

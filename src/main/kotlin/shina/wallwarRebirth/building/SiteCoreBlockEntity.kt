@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
+import shina.wallwarRebirth.world.ArenaRuntime
 import net.minecraft.core.Direction
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
@@ -34,8 +35,6 @@ import shina.wallwarRebirth.shop.match.TeamWarehouses
 import shina.wallwarRebirth.util.playNotifySound
 import shina.wallwarRebirth.util.showTitle
 import java.util.*
-import kotlin.math.max
-import kotlin.math.min
 
 class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSites.TYPE, pos, state), CrossbowSite {
     override var buildingId: String = ""
@@ -45,6 +44,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var facing: String = Direction.SOUTH.serializedName
     var age: Int = 0
     var fallAge: Int = 0
+    internal var colony: HiveColony? = null
     var actionAge: Int = 0
     var weaponCooldown: Int = 0
     var producedMonster: String = "zombie"
@@ -81,7 +81,9 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     internal var lordFortified = false
     internal var defenseFormationUntil = 0L
     internal var echoing = false
-    val partPositions: MutableList<BlockPos> = ArrayList()
+    private val parts = SiteParts(blockPos)
+    val partPositions: MutableList<BlockPos> get() = parts
+    internal val partBounds get() = parts.bounds
     internal var shapedPartsReady = false
     internal val coveredBelow: MutableList<CoveredBlock> = ArrayList()
     internal val mineralAges: MutableMap<String, Int> = HashMap()
@@ -211,6 +213,8 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         this.facing = facing.serializedName
         age = 0
         fallAge = 0
+        colony?.recall()
+        colony = if (definition.id == Buildings.HIVE.id) HiveColony() else null
         actionAge = BuildingCombat.initialActionAge(definition)
         weaponCooldown = SuperWeapons.cooldownTicks(definition, initialLevel)
         edgarBarracks = false
@@ -244,6 +248,12 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             BuildingStyles.apply(world, blockPos, definition, buildingLevel, facing, emptyList(), { pos, state -> rememberCovered(pos, state) }),
         )
         setChanged()
+        ArenaRuntime.constructionTerrain(world)?.decorations?.let { decorations ->
+            val cells = BuildingFootprints.cells(definition, blockPos, facing)
+            val low = partPositions.minOfOrNull { it.y } ?: blockPos.y
+            val high = partPositions.maxOfOrNull { it.y } ?: blockPos.y
+            decorations.clearFootprint(world, cells, minOf(low, blockPos.y), maxOf(high, blockPos.y + 2))
+        }
         if (!raised) BuildingPlacement.settle(world, this, 0)
         return null
     }
@@ -254,7 +264,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         val carried = world.getBlockState(blockPos)
         if (carried.block !is SiteCoreBlock) return null
         val occupant = world.getBlockState(to)
-        if (!occupant.isAir && !BuildingStyles.isNonSolid(world, to)) return null
+        if (!occupant.isAir && !BuildingStyles.isNonSolid(world, to) && !ArenaRuntime.replaceableDecoration(world, to)) return null
         world.setBlock(to, carried, Block.UPDATE_ALL)
         world.setBlock(blockPos, Blocks.AIR.defaultBlockState(), CLEAR_MOVED)
         return world.getBlockEntity(to) as? SiteCoreBlockEntity
@@ -293,23 +303,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
 
     internal fun canBeTargetedBySummons(now: Long): Boolean = now >= defenseFormationUntil
 
-    fun encloses(pos: BlockPos): Boolean {
-        var minX = blockPos.x
-        var minY = blockPos.y
-        var minZ = blockPos.z
-        var maxX = minX
-        var maxY = minY
-        var maxZ = minZ
-        for (part in partPositions) {
-            minX = min(minX, part.x)
-            minY = min(minY, part.y)
-            minZ = min(minZ, part.z)
-            maxX = max(maxX, part.x)
-            maxY = max(maxY, part.y)
-            maxZ = max(maxZ, part.z)
-        }
-        return pos.x in minX..maxX && pos.y in minY..maxY && pos.z in minZ..maxZ
-    }
+    fun encloses(pos: BlockPos): Boolean = parts.encloses(pos)
 
     fun damage(amount: Int, struck: BlockPos = blockPos, attackerName: String? = null, attacker: LivingEntity? = null) {
         storedDamage(amount, struck, attackerName, attacker)
@@ -410,6 +404,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     }
 
     override fun setRemoved() {
+        colony?.recall()
         SiteCores.remove(this)
         super.setRemoved()
     }
@@ -444,6 +439,13 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         if (!BuildingStyles.hasUpgradeLayout(world, definition, next.toLevel)) {
             player.sendSystemMessage(Component.literal("缺少升级所需的建筑样式"))
             return false
+        }
+        // The upper tiers extend the roof beyond the original eaves.
+        if (definition.id == Buildings.HIVE.id) {
+            BuildingStyles.rejection(world, blockPos, definition, next.toLevel, facingDirection())?.let {
+                player.sendSystemMessage(Component.literal(it))
+                return false
+            }
         }
         InventoryCosts.take(player, storage, warehouse, next.costs)
         if (buildingId == Buildings.WALL.id) {

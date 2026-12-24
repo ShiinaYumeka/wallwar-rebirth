@@ -188,6 +188,7 @@ internal class SummonedRetreat(
 
     private fun isEnemy(target: LivingEntity): Boolean {
         if (target === mob || target.level() !== mob.level() || !target.isAlive || target.isRemoved) return false
+        if (target is HiveBee) return target.hostileTo(unit.summonedTeam)
         if (mob is SummonedMiner || mob is SummonedVillager) {
             return when (target) {
                 is ServerPlayer -> Targeting.canTargetPlayer(target) &&

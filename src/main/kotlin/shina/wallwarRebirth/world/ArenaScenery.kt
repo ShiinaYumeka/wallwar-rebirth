@@ -91,8 +91,10 @@ internal class ArenaScenery {
                     val q = site.at(offset)
                     val ground = surface(q.x, q.z)
                     val foot = if (!ocean && offset.y == 1) ground.y else q.y
-                    indestructible(q.x, q.z, foot..q.y)
-                    forbidBuild(q.x, q.z)
+                    if (!gated) {
+                        indestructible(q.x, q.z, foot..q.y)
+                        forbidBuild(q.x, q.z)
+                    }
                     if (!ocean && q.y <= ground.y + 2) {
                         solid += ground
                         solid += mirror(ground)
@@ -129,6 +131,19 @@ internal class ArenaScenery {
                 place(Landmark.IDOL, groups + 1, 24)
                 place(Landmark.COLONNADE, groups * 2, 14)
                 place(Landmark.CAIRN, groups * 4, 13)
+                if (temple) {
+                    val shrine = Site(Landmark.TEMPLE, surface(0, 0), 0)
+                    sites += shrine
+                    for (offset in shrine.model.blocks.keys) {
+                        val q = shrine.at(offset)
+                        reserve(q)
+                        if (offset.y <= 2) {
+                            val p = surface(q.x, q.z)
+                            solid += p
+                            solid += mirror(p)
+                        }
+                    }
+                }
             }
         }
     }
@@ -149,8 +164,10 @@ internal class ArenaScenery {
                         else -> Blocks.COARSE_DIRT
                     }
                     level.setBlock(q.below(), foundation.defaultBlockState(), Block.UPDATE_NONE)
+                    map.decorations?.record(q.below(), foundation)
                 }
                 level.setBlock(q, state, Block.UPDATE_NONE)
+                map.decorations?.record(q, block)
             }
         }
     }

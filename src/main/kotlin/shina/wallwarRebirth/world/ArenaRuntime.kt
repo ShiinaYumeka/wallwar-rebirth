@@ -11,8 +11,9 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.match.MatchPersistence
 import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.world.maps.FrozenHighlandsMap
+import shina.wallwarRebirth.world.maps.MossyRuinsMap
 
 /** Match-scoped terrain services, independent of whether the map has repairable bridges. */
 internal object ArenaRuntime {
@@ -28,12 +29,15 @@ internal object ArenaRuntime {
 
     private val tickingChunks = mutableSetOf<ChunkPos>()
     private var owner: ServerLevel? = null
+    private var saveAt = Long.MAX_VALUE
     private var navigation: ArenaNavigation? = null
 
     fun install(layout: ArenaLayout, level: ServerLevel, saved: CompoundTag? = null) {
         check(level.dimension() == MatchRules.DIMENSION)
         clear()
         owner = level
+        if (saved != null) layout.decorations?.restore(saved.getCompoundOrEmpty("Decorations"))
+        SurfaceOres.install(level, layout, restored = saved != null)
         val routes = ArenaNavigation(layout)
         navigation = routes
         ArenaBarriers.install(layout, level, saved)
@@ -56,13 +60,27 @@ internal object ArenaRuntime {
 
     fun save(level: ServerLevel, tag: CompoundTag) {
         if (!active(level)) return
-        tag.putBoolean("DecoratedTerrain", requireNotNull(navigation).layout.decorated)
+        val layout = requireNotNull(navigation).layout
+        tag.putBoolean("DecoratedTerrain", layout.decorated)
+        tag.putBoolean("GatedTerrain", layout.gated)
+        if (layout.city != null) tag.putBoolean("TemplePlaza", layout.temple)
+        layout.decorations?.let { tag.put("Decorations", it.save()) }
         ArenaBridges.save(tag)
         ArenaBarriers.save(tag)
     }
 
-    fun restore(level: ServerLevel, tag: CompoundTag) =
-        install(ArenaMaps.active().layout(Match.mapSize, level, tag.getBooleanOr("DecoratedTerrain", false)), level, tag)
+    fun restore(level: ServerLevel, tag: CompoundTag) {
+        val decorated = tag.getBooleanOr("DecoratedTerrain", false)
+        val gated = tag.getBooleanOr("GatedTerrain", false)
+        val map = ArenaMaps.active()
+        val layout = when (map.id) {
+            ArenaMaps.FROZEN_ID -> FrozenHighlandsMap.layout(Match.mapSize, decorated, gated)
+            ArenaMaps.RUINS_ID -> MossyRuinsMap.layout(Match.mapSize, decorated, gated,
+                temple = gated && tag.getBooleanOr("TemplePlaza", false))
+            else -> map.layout(Match.mapSize, level, decorated)
+        }
+        install(layout, level, tag)
+    }
 
     fun finish() {
         ArenaBarriers.finish()
@@ -77,26 +95,43 @@ internal object ArenaRuntime {
 
     fun clear() {
         finish()
+        owner?.let { SurfaceOres.clearCache(it) }
         ArenaBarriers.clear()
         ArenaBridges.clear()
         navigation = null
         owner = null
+        saveAt = Long.MAX_VALUE
+    }
+
+    // Match owns persistence. Batch damage until the next second and flush
+    // completed repairs at the end of this tick, outside entity iteration.
+    fun changed(level: ServerLevel, immediate: Boolean = false) {
+        if (!active(level)) return
+        val now = level.gameTime
+        val interval = MatchRules.TICKS_PER_SECOND.toLong()
+        val deadline = if (immediate) now else now + (interval - now % interval) % interval
+        saveAt = minOf(saveAt, deadline)
+    }
+
+    fun saveDue(level: ServerLevel) = active(level) && level.gameTime >= saveAt
+
+    fun saved(level: ServerLevel) {
+        if (active(level)) saveAt = Long.MAX_VALUE
     }
 
     fun tick(level: ServerLevel) {
-        if (!active(level) || !Match.worldReady || Match.phase == Match.Phase.SETTLE) return
-        if (level.gameTime % MatchRules.TICKS_PER_SECOND != 0L) return
-        if (ArenaBridges.dirty || ArenaBarriers.dirty) {
-            MatchPersistence.save(level.server)
-            ArenaBridges.dirty = false
-            ArenaBarriers.dirty = false
-        }
+        if (!active(level) || level.gameTime % MatchRules.TICKS_PER_SECOND != 0L) return
         ArenaBarriers.display(level)
         ArenaBridges.tick(level)
     }
 
     fun active(level: Level) = owner === level
     private fun routes(level: Level) = if (active(level)) navigation else null
+    fun constructionTerrain(level: Level) = routes(level)?.layout?.takeIf { it.gated }
+
+    fun replaceableDecoration(level: ServerLevel, pos: BlockPos) =
+        routes(level)?.layout?.decorations?.replaceable(level, pos) == true
+
     fun ocean(level: Level) = routes(level)?.layout?.ocean == true
     fun restricted(level: Level, p: BlockPos) = routes(level)?.layout?.isBuildForbidden(p) == true
     fun permanent(level: Level, p: BlockPos) = routes(level)?.layout?.protected(p) == true

@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shina.wallwarRebirth.building.BuildingBlast;
 import shina.wallwarRebirth.world.ArenaRuntime;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -25,15 +26,24 @@ public class ServerExplosionMixin {
     @Inject(method = "explode", at = @At("HEAD"))
     private void wallwar$terrainDamage(CallbackInfoReturnable<Integer> ci) {
         ServerExplosion blast = (ServerExplosion) (Object) this;
+        BuildingBlast.vanilla(blast);
         ArenaRuntime.INSTANCE.blast(blast.level(), blast.center(), blast.radius(), Math.round(blast.radius()));
     }
 
     @Inject(method = "interactWithBlocks", at = @At("HEAD"))
     private void wallwar$protectTerrain(List<BlockPos> positions, CallbackInfo ci) {
         ServerExplosion blast = (ServerExplosion) (Object) this;
+        BuildingBlast.protect(blast.level(), positions);
         if (ArenaRuntime.INSTANCE.active(blast.level())) {
             positions.removeIf(p -> ArenaRuntime.INSTANCE.protectedBlock(blast.level(), p));
         }
+    }
+
+    @Inject(method = "interactWithBlocks", at = @At("RETURN"))
+    private void wallwar$discardDestroyedScenery(List<BlockPos> positions, CallbackInfo ci) {
+        ServerExplosion blast = (ServerExplosion) (Object) this;
+        var plan = ArenaRuntime.INSTANCE.constructionTerrain(blast.level());
+        if (plan != null) plan.getDecorations().afterExplosion(blast.level(), positions);
     }
 
     @WrapOperation(method = "hurtEntities", at = @At(value = "INVOKE", target =

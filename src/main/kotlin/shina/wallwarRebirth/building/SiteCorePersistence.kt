@@ -63,6 +63,7 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     output.putString("Facing", facing)
     output.putInt("Age", age)
     output.putInt("FallAge", fallAge)
+    colony?.let { output.putIntArray("HiveRest", it.snapshot()) }
     output.putInt("ActionAge", actionAge)
     output.putInt("WeaponCooldown", weaponCooldown)
     output.putString("ProducedMonster", producedMonster)
@@ -144,6 +145,12 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     facing = input.getStringOr("Facing", Direction.SOUTH.serializedName)
     age = input.getIntOr("Age", 0)
     fallAge = input.getIntOr("FallAge", 0)
+    colony?.recall()
+    colony = if (buildingId == Buildings.HIVE.id) {
+        buildingLevel = buildingLevel.coerceIn(1, MatchRules.HIVE_CAPACITY.size)
+        val capacity = MatchRules.HIVE_CAPACITY[buildingLevel - 1]
+        HiveColony(input.getIntArray("HiveRest").orElseGet { intArrayOf(0) }.take(capacity))
+    } else null
     actionAge = input.getIntOr("ActionAge", 0)
     val fullCooldown = Buildings.byId(buildingId)?.let { SuperWeapons.cooldownTicks(it, buildingLevel) } ?: 0
     // A previously relocated weapon may have saved zero before its first cooldown could finish.

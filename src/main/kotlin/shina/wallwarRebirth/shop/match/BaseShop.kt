@@ -18,6 +18,7 @@ import net.minecraft.world.item.component.ItemAttributeModifiers
 import net.minecraft.world.item.enchantment.Enchantments
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.building.BuildingDefinition
+import shina.wallwarRebirth.building.SuperWeaponAim
 import shina.wallwarRebirth.building.BuildingMenus
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.ModuleSlot
@@ -70,7 +71,12 @@ object BaseShop {
             player.sendSystemMessage(Component.literal("敌方打不开"))
             return
         }
-        val currentPage = if (locked(site, page, access)) Page.WAREHOUSE else page
+        val remote = SuperWeaponAim.reconActive(player)
+        val currentPage = when {
+            remote -> Page.BASE
+            locked(site, page, access) -> Page.WAREHOUSE
+            else -> page
+        }
         val goods = listings(currentPage, player)
         val sheets = when (currentPage) {
             Page.WAREHOUSE -> 2
@@ -79,7 +85,7 @@ object BaseShop {
         }
         val current = sheet.coerceIn(0, (sheets - 1).coerceAtLeast(0))
         val items = ArrayList<ShopItemWithIndex>()
-        for (tab in Page.entries) {
+        if (!remote) for (tab in Page.entries) {
             items.add(Tab(tab.tabSlot, tab, currentPage, site, access))
         }
         if (currentPage == Page.BUILDING) {
@@ -185,6 +191,7 @@ object BaseShop {
             building(1, 2, ModItems.CORE_TOWER, Buildings.TOWER),
             building(2, 2, ModItems.CORE_TESLA, Buildings.TESLA),
             building(3, 2, ModItems.CORE_SCARECROW, Buildings.SCARECROW),
+            building(4, 2, ModItems.CORE_HIVE, Buildings.HIVE),
             building(0, 3, ModItems.CORE_CANNON, Buildings.CANNON),
             building(1, 3, ModItems.CORE_QUAKE, Buildings.QUAKE),
             building(0, 4, ModItems.CORE_GUIDED_CANNON, Buildings.GUIDED_CANNON),
@@ -325,6 +332,7 @@ private class PageGui(
     }
 
     fun stillOpen(): Boolean {
+        if (SuperWeaponAim.reconActive(player) && page != BaseShop.Page.BASE) return false
         val world = site.level
         if (world == null || world.getBlockEntity(site.blockPos) !== site) return false
         val inTutorial = shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(world)

@@ -87,7 +87,12 @@ internal object ArenaVegetation {
 
     private fun themed(level: ServerLevel, plan: ArenaLayout) {
         fun pair(p: BlockPos, block: Block) {
-            for (q in listOf(p, plan.mirror(p))) level.setBlock(q, block.defaultBlockState(), Block.UPDATE_NONE)
+            for (q in listOf(p, plan.mirror(p))) {
+                level.setBlock(q, block.defaultBlockState(), Block.UPDATE_NONE)
+                if (plan.decorations != null && block != Blocks.SNOW && q.y > plan.surface(q.x, q.z).y) {
+                    plan.decorations.record(q, block)
+                }
+            }
         }
         val snow = plan.theme == ArenaTheme.FROZEN_HIGHLANDS
         val features = level.registryAccess().lookupOrThrow(Registries.CONFIGURED_FEATURE)
@@ -171,6 +176,10 @@ internal object ArenaVegetation {
                     val state = level.getBlockState(q)
                     if (q == p || state.`is`(BlockTags.LEAVES) || state.`is`(BlockTags.LOGS)) {
                         level.setBlock(plan.mirror(q), state.rotate(Rotation.CLOCKWISE_180), Block.UPDATE_NONE)
+                        if (q != p && state.`is`(BlockTags.LOGS)) {
+                            plan.decorations?.record(q, state.block)
+                            plan.decorations?.record(plan.mirror(q), state.block)
+                        }
                     }
                 }
             }

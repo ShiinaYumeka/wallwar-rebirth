@@ -106,7 +106,7 @@ object ModItems {
     @JvmField
     val SKILL_WORMHOLE: Item = professionSkill("skill_portable_shop", "便携商店", Classes.WORMHOLE)
 
-    val SKILL_MECHANIC: Item = professionSkill("skill_tactical_mark", "战术标记", Classes.MECHANIC)
+    val SKILL_MECHANIC: Item = professionSkill("skill_tactical_mark", "空中指挥", Classes.MECHANIC)
 
     @JvmField
     val TERMINAL: Item = register("portable_terminal") { properties ->
@@ -311,6 +311,9 @@ object ModItems {
     val CORE_TOWER: Item = core("core_tower", "弩架核心", Items.CROSSBOW, "tower")
 
     @JvmField
+    val CORE_HIVE: Item = core("core_hive", "蜂巢核心", Items.BEE_NEST, "hive")
+
+    @JvmField
     val CORE_TESLA: Item = core("core_tesla", "特斯拉塔核心", Items.LIGHTNING_ROD, "tesla")
 
     @JvmField
@@ -399,6 +402,7 @@ object ModItems {
         EGG_VILLAGER
         CORE_WALL
         CORE_TOWER
+        CORE_HIVE
         CORE_TESLA
         CORE_BARRACKS
         CORE_CANNON

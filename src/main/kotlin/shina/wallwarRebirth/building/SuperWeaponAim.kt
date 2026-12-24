@@ -50,7 +50,6 @@ object SuperWeaponAim {
         var selected: BlockPos? = null,
         var lastClickTick: Long = Long.MIN_VALUE,
         var sneakArmed: Boolean = false,
-        var ignoreUseSwing: Boolean = false,
     )
 
     private val sessions = HashMap<UUID, Session>()
@@ -86,7 +85,6 @@ object SuperWeaponAim {
         player.closeContainer()
         if (recon != null) {
             session.sneakArmed = !player.lastClientInput.shift()
-            session.ignoreUseSwing = true
         }
         sessions[player.uuid] = session
         conceal(player, session)
@@ -132,22 +130,17 @@ object SuperWeaponAim {
     fun handleClick(player: ServerPlayer): Boolean {
         val session = sessions[player.uuid] ?: return false
         if (expireRecon(player, session)) return true
-        if (session.recon != null && session.ignoreUseSwing) return true
+        if (session.recon != null) return true
         val level = player.level()
         val site = siteOf(level, session)
         if (!canContinue(player, level, session, site)) {
             cancel(player, site)
             return true
         }
-        val surface = surfaceOf(level, player, session.recon != null) ?: return true
+        val surface = surfaceOf(level, player) ?: return true
         val now = level.gameTime
         if (session.lastClickTick != Long.MIN_VALUE && now - session.lastClickTick < 4L) return true
         session.lastClickTick = now
-        val recon = session.recon
-        if (recon != null) {
-            confirmRecon(player, recon, surface)
-            return true
-        }
         site ?: return true
         val selected = session.selected
         if (selected == null || selected != surface) {
@@ -160,37 +153,69 @@ object SuperWeaponAim {
         return true
     }
 
+    fun reconActive(player: Player): Boolean = sessions[player.uuid]?.recon != null
+
     @JvmStatic
     fun reconUse(player: ServerPlayer): Boolean {
         val session = sessions[player.uuid] ?: return false
         if (session.recon == null) return false
-        session.ignoreUseSwing = true
+        if (expireRecon(player, session)) return true
+        val level = player.level()
+        if (!canContinue(player, level, session, null)) {
+            cancel(player, null)
+            return true
+        }
+        if (player.containerMenu !== player.inventoryMenu || session.lastClickTick == level.gameTime) return true
+        session.lastClickTick = level.gameTime
+        // Ignore packet block coordinates. Resolve the first real hit, including roofs
+        // made from vanilla blocks that have no SiteStructureBlockEntity.
+        // Stop the ray at the arena edge before Minecraft asks for off-map chunks.
+        val first = -Match.mapSize / 2
+        val eye = player.eyePosition
+        val look = player.getViewVector(1f)
+        fun reach(pos: Double, direction: Double) = when {
+            direction > 0 -> (first + Match.mapSize - pos) / direction
+            direction < 0 -> (first - pos) / direction
+            else -> Double.POSITIVE_INFINITY
+        }
+        val limit = minOf(512.0, reach(eye.x, look.x), reach(eye.z, look.z))
+        if (limit <= 0.0) return true
+        val hit = player.pick(limit, 1f, false) as? net.minecraft.world.phys.BlockHitResult ?: return true
+        if (hit.type != net.minecraft.world.phys.HitResult.Type.BLOCK) return true
+        val pos = hit.blockPos
+        if (pos.x !in first until first + Match.mapSize || pos.z !in first until first + Match.mapSize) return true
+        val site = SiteCores.find(level, pos) ?: SiteCores.partOwner(level, pos) ?: return true
+        if (!site.canManage(player)) {
+            player.sendSystemMessage(Component.literal("只能远程操作己方建筑"))
+            return true
+        }
+        BuildingMenus.open(player, site)
         return true
-    }
-
-    @JvmStatic
-    fun endClientTick(player: ServerPlayer) {
-        sessions[player.uuid]?.ignoreUseSwing = false
     }
 
     @JvmStatic
     fun reconInput(player: ServerPlayer, shift: Boolean) {
         val session = sessions[player.uuid] ?: return
-        val recon = session.recon ?: return
+        if (session.recon == null) return
         if (expireRecon(player, session)) return
         if (!shift) {
             session.sneakArmed = true
             return
         }
         if (!session.sneakArmed) return
-        val charge = canContinue(player, player.level(), session, null) && Observer.canAim(player, recon.team)
+        finishRecon(player, session)
+    }
+
+    private fun finishRecon(player: ServerPlayer, session: Session) {
+        val charge = canContinue(player, player.level(), session, null)
         cancel(player, null)
         if (charge) startReconCooldown(player)
     }
 
     fun disconnect(player: ServerPlayer) {
         val session = sessions[player.uuid] ?: return
-        cancel(player, siteOf(player.level(), session))
+        if (session.recon != null) finishRecon(player, session)
+        else cancel(player, siteOf(player.level(), session))
     }
 
     fun settle(server: MinecraftServer) {
@@ -223,30 +248,8 @@ object SuperWeaponAim {
 
     private fun canContinue(player: ServerPlayer, level: ServerLevel, session: Session, site: SiteCoreBlockEntity?): Boolean {
         if (player.level() !== level || !Match.isArena(level) || !Match.isFight() || !player.isAlive || !canUseAimView(player)) return false
-        if (session.recon != null) return true
+        if (session.recon != null) return Observer.canAim(player, session.recon.team)
         return site != null && SuperWeapons.ready(site) && site.isAlly(player)
-    }
-
-    private fun confirmRecon(player: ServerPlayer, recon: Recon, surface: BlockPos) {
-        if (!Observer.canAim(player, recon.team)) return
-        val level = player.level()
-        val destination = if (Observer.owns(level, recon.team, Buildings.TELEPORT_SPIRE)) {
-            standableAt(level, surface) ?: standableNear(level, surface, null)
-        } else null
-        sessions.remove(player.uuid)
-        reveal(player)
-        player.clearTitle()
-        startReconCooldown(player)
-        val center = Vec3.atBottomCenterOf(surface.above())
-        Observer.markEnemies(player, recon.team, center)
-        if (Observer.owns(level, recon.team, Buildings.GUIDED_CANNON)) {
-            CannonShell.detonateThrownAt(level, recon.team, center)
-        }
-        if (destination == null) returnFromRecon(player, recon)
-        else {
-            snap(player, destination)
-            SuperWeaponParticles.arrival(level, player.position())
-        }
     }
 
     private fun startReconCooldown(player: ServerPlayer) {
@@ -258,15 +261,13 @@ object SuperWeaponAim {
         val recon = session.recon ?: return false
         val level = player.level()
         if (recon.remainingTicks(level.server) > 0) return false
-        if (canContinue(player, level, session, null) && Observer.canAim(player, recon.team)) {
-            startReconCooldown(player)
-        }
-        cancel(player, null)
+        finishRecon(player, session)
         return true
     }
 
     private fun cancel(player: ServerPlayer, site: SiteCoreBlockEntity?) {
         val session = sessions.remove(player.uuid) ?: return
+        if (session.recon != null && player.containerMenu !== player.inventoryMenu) player.closeContainer()
         reveal(player)
         player.clearTitle()
         val recon = session.recon
@@ -400,7 +401,7 @@ object SuperWeaponAim {
         val recon = session.recon
         if (recon != null) {
             val seconds = Math.ceilDiv(recon.remainingTicks(player.level().server), MatchRules.TICKS_PER_SECOND)
-            player.showTitle(Component.literal("战术标记 · ${seconds}秒"), Component.literal("左键标记地表，Shift 取消"), 0, 30, 0)
+            player.showTitle(Component.literal("空中指挥 · ${seconds}秒"), Component.literal("右键操作己方建筑，Shift 返回"), 0, 30, 0)
             return
         }
         val selected = session.selected != null
@@ -426,7 +427,7 @@ object SuperWeaponAim {
         return site
     }
 
-    private fun surfaceOf(level: ServerLevel, player: ServerPlayer, recon: Boolean): BlockPos? {
+    private fun surfaceOf(level: ServerLevel, player: ServerPlayer): BlockPos? {
         val hit = player.pick(512.0, 0f, false)
         val looked = if (hit is net.minecraft.world.phys.BlockHitResult && hit.type != net.minecraft.world.phys.HitResult.Type.MISS) {
             hit.blockPos
@@ -437,11 +438,6 @@ object SuperWeaponAim {
             if (t < 0) return null
             val point = player.eyePosition.add(look.scale(t.coerceAtMost(512.0)))
             BlockPos.containing(point.x, point.y, point.z)
-        }
-        if (recon) {
-            val first = -Match.mapSize / 2
-            val last = first + Match.mapSize
-            if (looked.x !in first until last || looked.z !in first until last) return null
         }
         return highestSurface(level, looked.x, looked.z)
     }

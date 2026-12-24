@@ -88,7 +88,7 @@ class BuildingPanelGui(
             if (site.demolish(viewer)) close()
         })
         if (definition.id == Buildings.RELAY.id) {
-            setSlot(ACTION_SLOT, GuiElement(openShopIcon()) { _, clickType, _, _ ->
+            if (!SuperWeaponAim.reconActive(viewer)) setSlot(ACTION_SLOT, GuiElement(openShopIcon()) { _, clickType, _, _ ->
                 if (!clickType.isLeft || clickType.shift) return@GuiElement
                 val world = site.level as? ServerLevel ?: return@GuiElement
                 val base = Relay.teamBase(world, site.team)
@@ -271,6 +271,7 @@ class BuildingPanelGui(
         builder.appendLore(line("类别：${definition.categoryText()}"))
         builder.appendLore(line("生命：${site.health}/${site.maxHealth(definition)}"))
         builder.appendLore(line("队伍：${shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(site.team).ifEmpty { "无" }}"))
+        site.colony?.let { builder.appendLore(line(it.status(site))) }
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
         val copy = GameCopy.buildingLines(definition.id)
         if (copy.isNotEmpty()) {

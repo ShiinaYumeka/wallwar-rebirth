@@ -110,8 +110,9 @@ object Match : MatchPort {
     fun attach(current: MinecraftServer) {
         server = current
         ArenaRuntime.clear()
-        selectedMapId = ArenaMaps.RANDOM_ID
-        activeMapId = ArenaMaps.PLAINS_ID
+        clearCountdowns()
+        clearResetRequests()
+        MatchSurrender.clear()
         MatchPersistence.load(current)
         MatchWorld.release(current)
     }
@@ -120,8 +121,12 @@ object Match : MatchPort {
         shina.wallwarRebirth.building.BuildingDeployment.clear()
         shina.wallwarRebirth.tutorial.TutorialManager.stop(current)
         MatchWorld.release(current)
-        MatchPersistence.save(current)
-        ArenaRuntime.clear()
+        try {
+            MatchPersistence.save(current)
+        } finally {
+            ArenaRuntime.clear()
+            server = null
+        }
     }
 
     fun tick(current: MinecraftServer) {
@@ -134,7 +139,10 @@ object Match : MatchPort {
         }
         val arena = current.getLevel(MatchRules.DIMENSION)
         if (arena != null) {
-            ArenaRuntime.tick(arena)
+            if (worldReady && phase != Phase.SETTLE) {
+                ArenaRuntime.tick(arena)
+                if (ArenaRuntime.saveDue(arena)) MatchPersistence.save(current)
+            }
             if (arena.dayTime != MatchRules.DAY_TIME) arena.dayTime = MatchRules.DAY_TIME
             arena.setWeatherParameters(6000, 0, false, false)
         }
@@ -442,6 +450,10 @@ object Match : MatchPort {
     internal fun beginReset() {
         restorePhase(Phase.SETTLE, pendingReset = true)
         worldReady = false
+        clearCountdowns()
+    }
+
+    private fun clearCountdowns() {
         generating = false
         loadDeadline = -1
         watchBuildTick = -1

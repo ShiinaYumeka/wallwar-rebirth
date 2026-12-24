@@ -18,6 +18,7 @@ import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.monster.HiveBee
 import shina.wallwarRebirth.monster.SummonedPillager
 import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.monster.navigation.StandingTargets
@@ -146,6 +147,7 @@ internal class PillagerAi(private val unit: SummonedPillager) {
         ) return false
         return when (target) {
             is ServerPlayer -> Targeting.canTargetPlayer(target) && Targeting.hostile(unit.summonedTeam, target.team?.name.orEmpty())
+            is HiveBee -> target.hostileTo(unit.summonedTeam)
             is SummonedUnit -> Targeting.hostile(unit.summonedTeam, target.summonedTeam)
             else -> false
         }

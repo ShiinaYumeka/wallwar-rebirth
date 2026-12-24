@@ -55,6 +55,7 @@ class SiteCoreBlock(properties: Properties) : BaseEntityBlock(properties), Polym
         CoreForm.LECTERN -> Blocks.LECTERN.defaultBlockState()
         CoreForm.ENCHANTING_TABLE -> Blocks.ENCHANTING_TABLE.defaultBlockState()
         CoreForm.BARREL -> Blocks.BARREL.defaultBlockState()
+        CoreForm.BEE_NEST -> Blocks.BEE_NEST.defaultBlockState()
         CoreForm.HAY_BLOCK -> Blocks.HAY_BLOCK.defaultBlockState()
         CoreForm.BREWING_STAND -> Blocks.BREWING_STAND.defaultBlockState()
     }
@@ -199,6 +200,7 @@ enum class CoreForm : StringRepresentable {
     ENCHANTING_TABLE,
     BARREL,
     HAY_BLOCK,
+    BEE_NEST,
     BREWING_STAND,
     ;
 

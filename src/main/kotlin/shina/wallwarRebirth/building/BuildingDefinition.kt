@@ -37,14 +37,14 @@ data class UpgradeCost(val toLevel: Int, val costs: List<ItemAmount>) {
 
 data class LevelNote(val minLevel: Int, val text: String)
 
-enum class Footprint {
-    SQUARE_7,
-    SQUARE_9,
-    SQUARE_5,
-    SQUARE_3,
-    SQUARE_1,
-    WALL_9,
-    RECT_11_9,
+enum class Footprint(internal val halfWidth: Int, internal val halfDepth: Int = halfWidth) {
+    SQUARE_7(3),
+    SQUARE_9(4),
+    SQUARE_5(2),
+    SQUARE_3(1),
+    SQUARE_1(0),
+    WALL_9(4, 0),
+    RECT_11_9(5, 4),
 }
 
 data class MineralOutput(

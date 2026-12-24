@@ -90,18 +90,14 @@ object FarmlandWork {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
         if (!liveFarmland(site, level, site.team)) return false to "目标农田已失效"
         val origin = Vec3.atCenterOf(site.blockPos)
-        val villagers = SummonedUnits.all().asSequence()
-            .mapNotNull { it as? SummonedVillager }
+        val villagers = SummonedUnits.villagers(level)
             .filter { villager ->
-                villager.isAlive &&
-                    villager.level() === level &&
-                    villager.unemployed() &&
+                villager.unemployed() &&
                     villager.summonedTeam.isNotEmpty() &&
                     villager.summonedTeam == site.team &&
                     !villager.mind.called() &&
                     !MineralReactorCapture.isBusy(villager) && !BridgeRepair.isBusy(villager)
             }
-            .toList()
         val chosen = villagers.minWithOrNull(
             compareBy<SummonedVillager> { Relay.bucket(origin.distanceTo(it.position())) }
                 .thenBy { it.health }
@@ -133,7 +129,7 @@ object FarmlandWork {
 
     fun nearestIdle(level: ServerLevel, team: String, origin: Vec3, seeker: SummonedVillager): SiteCoreBlockEntity? {
         if (team.isEmpty() || BridgeRepair.isBusy(seeker) || MineralReactorCapture.isBusy(seeker)) return null
-        return SiteCores.all()
+        return SiteCores.inLevel(level)
             .filter { core ->
                 liveFarmland(core, level, team) &&
                     !seeker.workSiteDeferred(core.blockPos) &&
@@ -155,7 +151,7 @@ object FarmlandWork {
         accept: (BlockPos) -> Boolean = { true },
     ): SiteCoreBlockEntity? {
         if (team.isEmpty()) return null
-        return SiteCores.all()
+        return SiteCores.inLevel(level)
             .filter { core -> liveFarmland(core, level, team) && accept(core.blockPos) }
             .minWithOrNull(
                 compareBy<SiteCoreBlockEntity> { Relay.bucket(origin.distanceTo(Vec3.atCenterOf(it.blockPos))) }
@@ -201,11 +197,8 @@ object FarmlandWork {
         core.partPositions.count { pos -> cropOf(level, pos)?.mature == true }
 
     fun farmerCount(level: ServerLevel, core: SiteCoreBlockEntity): Int =
-        SummonedUnits.all().count { unit ->
-            val villager = unit as? SummonedVillager ?: return@count false
-            villager.isAlive &&
-                villager.level() === level &&
-                villager.summonedTeam == core.team &&
+        SummonedUnits.villagers(level).count { villager ->
+            villager.summonedTeam == core.team &&
                 (
                     (villager.isFarmer() && !villager.mind.following() &&
                         (villager.assignedFarm == core.blockPos || workSite(villager, level) == core.blockPos)) ||
@@ -214,9 +207,8 @@ object FarmlandWork {
         }
 
     fun hasCaretaker(level: ServerLevel, site: SiteCoreBlockEntity, except: SummonedVillager? = null): Boolean =
-        SummonedUnits.all().any { unit ->
-            val villager = unit as? SummonedVillager ?: return@any false
-            if (villager === except || !villager.isAlive || villager.level() !== level || villager.summonedTeam != site.team) {
+        SummonedUnits.villagers(level).any { villager ->
+            if (villager === except || villager.summonedTeam != site.team) {
                 return@any false
             }
             if (villager.mind.callDestination() == site.blockPos) return@any true
@@ -239,7 +231,7 @@ object FarmlandWork {
     ): WheatPlot? {
         var best: WheatPlot? = null
         var bestDist = Double.POSITIVE_INFINITY
-        for (core in SiteCores.all()) {
+        for (core in SiteCores.inLevel(level)) {
             if (!liveFarmland(core, level, team)) continue
             if (hasCaretaker(level, core, except = seeker)) continue
             for (pos in core.partPositions) {
@@ -265,7 +257,7 @@ object FarmlandWork {
         accept: (BlockPos) -> Boolean = { true },
     ): SiteCoreBlockEntity? {
         if (team.isEmpty()) return null
-        return SiteCores.all()
+        return SiteCores.inLevel(level)
             .filter { core ->
                 liveFarmland(core, level, team) &&
                     accept(core.blockPos) &&
@@ -287,7 +279,7 @@ object FarmlandWork {
     ): WheatPlot? {
         var best: WheatPlot? = null
         var bestDist = Double.POSITIVE_INFINITY
-        for (core in SiteCores.all()) {
+        for (core in SiteCores.inLevel(level)) {
             if (!liveFarmland(core, level, team)) continue
             for (pos in core.partPositions) {
                 if (!accept(pos)) continue
@@ -377,23 +369,18 @@ object FarmlandWork {
     }
 
     private fun claimed(level: ServerLevel, pos: BlockPos, seeker: SummonedVillager): Boolean =
-        SummonedUnits.all().any { unit ->
-            val villager = unit as? SummonedVillager ?: return@any false
+        SummonedUnits.villagers(level).any { villager ->
             villager !== seeker &&
-                villager.isAlive &&
-                villager.level() === level &&
                 villager.unemployed() &&
                 villager.mind.callDestination() == pos
         }
 
     private fun nearestSeeker(level: ServerLevel, team: String, site: SiteCoreBlockEntity): SummonedVillager? {
         val origin = Vec3.atCenterOf(site.blockPos)
-        return SummonedUnits.all().mapNotNull { unit ->
-            val villager = unit as? SummonedVillager ?: return@mapNotNull null
-            if (!villager.isAlive || villager.level() !== level) return@mapNotNull null
-            if (!villager.unemployed() || villager.summonedTeam != team || villager.mind.called() || BridgeRepair.isBusy(villager) || MineralReactorCapture.isBusy(villager)) return@mapNotNull null
-            if (villager.workSiteDeferred(site.blockPos)) return@mapNotNull null
-            villager
+        return SummonedUnits.villagers(level).filter { villager ->
+            villager.unemployed() && villager.summonedTeam == team && !villager.mind.called() &&
+                !BridgeRepair.isBusy(villager) && !MineralReactorCapture.isBusy(villager) &&
+                !villager.workSiteDeferred(site.blockPos)
         }.minWithOrNull(
             compareBy<SummonedVillager> { Relay.bucket(origin.distanceTo(it.position())) }
                 .thenBy { it.health }

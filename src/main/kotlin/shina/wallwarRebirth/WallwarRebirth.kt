@@ -19,6 +19,7 @@ import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.match.MatchHooks
 import shina.wallwarRebirth.monster.ModMonsters
 import shina.wallwarRebirth.monster.SummonPorts
+import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.targeting.TargetWorlds
 import shina.wallwarRebirth.item.PolymerLoreListener
@@ -39,6 +40,7 @@ class WallwarRebirth : ModInitializer {
         Ports.gameplayEvents = TutorialGameplayEvents
         Ports.buildingRules = TutorialBuildingRules
         TargetWorlds.world = LiveTargetWorld
+        LiveTargetWorld.init()
         ModComponents.init()
         ModItems.init()
         ModSites.init()
@@ -59,7 +61,11 @@ class WallwarRebirth : ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register { server ->
             Match.stop(server)
         }
-        ServerWorldEvents.UNLOAD.register { _, level -> SiteCores.clear(level) }
+        ServerWorldEvents.UNLOAD.register { _, level ->
+            LiveTargetWorld.clear(level)
+            SummonedUnits.clear(level)
+            SiteCores.clear(level)
+        }
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ ->
             dispatcher.register(WallwarCommands.root.node)
         }

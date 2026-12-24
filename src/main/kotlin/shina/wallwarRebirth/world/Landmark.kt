@@ -29,6 +29,58 @@ internal class Landmark(val name: String, val submerged: Boolean = false, draw: 
     }
 
     companion object {
+        // Western half of a roofless sanctuary. Mirroring joins the four
+        // arches around an open oculus, with an eight-wide cross at ground level.
+        val TEMPLE = Landmark("sunken_sanctuary") {
+            for (x in -7..-1) for (z in -7..6) {
+                val u = -1 - x
+                val v = maxOf(z, -1 - z)
+                val radius = maxOf(u, v)
+                val lane = minOf(u, v)
+                val patina = (x * 13 + z * 7 + x * z).mod(11)
+                if (lane >= 4) {
+                    if (lane == 6) continue
+                    put(x, z, 1) { Blocks.MOSSY_COBBLESTONE }
+                    put(x, z, 2) { Blocks.CHISELED_STONE_BRICKS }
+                    if (radius == 5 || lane == 5) {
+                        for (y in 3..5) put(x, z, y) {
+                            when {
+                                y == 4 && lane == 5 && radius == 6 -> Blocks.SEA_LANTERN
+                                y == 4 -> Blocks.CHISELED_STONE_BRICKS
+                                (patina + y) % 3 == 0 -> Blocks.MOSSY_STONE_BRICKS
+                                else -> Blocks.TUFF_BRICKS
+                            }
+                        }
+                    }
+                }
+                if (radius !in 4..6 || lane == 6) continue
+                // Stepped corbels and a copper frieze, broken at the corners.
+                if (lane >= 3) put(x, z, 6) { Blocks.CHISELED_STONE_BRICKS }
+                if (lane >= 2) put(x, z, 7) { Blocks.MOSSY_STONE_BRICKS }
+                if (radius == 5 || lane >= 3) put(x, z, 8) {
+                    if (patina < 4) Blocks.MOSSY_COBBLESTONE else Blocks.STONE_BRICKS
+                }
+                if (radius == 5) put(x, z, 9) {
+                    if (lane == 0) Blocks.CHISELED_STONE_BRICKS else Blocks.WAXED_OXIDIZED_CUT_COPPER
+                }
+                if (radius == 6 && lane < 3) put(x, z, 8) {
+                    if (lane == 0) Blocks.SEA_LANTERN else Blocks.CHISELED_STONE_BRICKS
+                }
+                if (lane >= 4) {
+                    if (radius != 5) put(x, z, 9) { Blocks.MOSS_BLOCK }
+                    if (radius == 5) put(x, z, 10) { Blocks.CRACKED_STONE_BRICKS }
+                    if (lane == 5) {
+                        put(x, z, 11) { Blocks.SEA_LANTERN }
+                        put(x, z, 12) { Blocks.WAXED_OXIDIZED_CUT_COPPER }
+                    }
+                } else if (lane == 0 && radius == 5) {
+                    put(x, z, 10) { Blocks.WAXED_CUT_COPPER }
+                } else if (radius == 4 && lane == 3 && patina < 6) {
+                    put(x, z, 9) { Blocks.MOSS_BLOCK }
+                }
+            }
+        }
+
         val CAMP = Landmark("survey_camp") {
             // A slumped canvas ridge tent, two guy posts and a cold fire pit.
             for (x in -3..1) for (z in -2..2) {

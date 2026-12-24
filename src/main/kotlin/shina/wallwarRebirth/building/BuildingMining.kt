@@ -42,7 +42,7 @@ object BuildingMining {
         if (SiteCoreBlock.protectedShape(state) != null || FarmlandWork.isProtected(level, pos)) return 0f
         val core = resolve(level, pos, state) ?: return 0f
         if (core.isAlly(player) || !player.mainHandItem.`is`(ItemTags.PICKAXES)) return 0f
-        if (protectedFloor(core, pos) || FarmlandWork.isPart(core, pos)) return 0f
+        if (protectedLayer(core, pos) || FarmlandWork.isPart(core, pos)) return 0f
         val amount = vanilla()
         if (amount > 0f) noteMining(player, core)
         return amount
@@ -60,7 +60,7 @@ object BuildingMining {
         if (SiteCoreBlock.protectedShape(state) != null || FarmlandWork.isProtected(level, pos)) return
         val core = resolve(level, pos, state) ?: return
         if (core.isAlly(player) || !player.mainHandItem.`is`(ItemTags.PICKAXES)) return
-        if (protectedFloor(core, pos) || FarmlandWork.isPart(core, pos)) return
+        if (protectedLayer(core, pos) || FarmlandWork.isPart(core, pos)) return
         core.damage(digDamage(player), pos, player.scoreboardName, player)
         feedback(level, player, pos)
     }
@@ -68,6 +68,7 @@ object BuildingMining {
     @JvmStatic
     fun step(player: ServerPlayer, pos: BlockPos, state: BlockState): Float {
         val level = player.level()
+        if (!holds(state) && FarmlandWork.isProtected(level, pos)) return 0f
         if (!ArenaRuntime.protectedBlock(level, pos)) return state.getDestroyProgress(player, level, pos)
         if (ArenaRuntime.permanent(level, pos) || ArenaBridges.head(level, pos) != null) return 0f
         return net.minecraft.world.level.block.Blocks.DEEPSLATE.defaultBlockState().getDestroyProgress(player, level, pos)
@@ -160,10 +161,20 @@ object BuildingMining {
         return null
     }
 
-    private fun protectedFloor(core: SiteCoreBlockEntity, pos: BlockPos): Boolean {
-        if (pos.y != core.blockPos.y - 1) return false
-        val id = core.buildingId
-        return id == Buildings.BASE.id || id == Buildings.BARRACKS.id || id == Buildings.PILLAGER.id
+    // Template offsets are relative to the core, including multi-layer foundations.
+    // Keep the accessible walls and supporting columns attackable below the eaves.
+    internal fun protectedLayer(core: SiteCoreBlockEntity, pos: BlockPos): Boolean {
+        val dy = pos.y - core.blockPos.y
+        if (dy <= 0) return dy < 0
+        val roof = when (core.buildingId) {
+            Buildings.BARRACKS.id, Buildings.BREWING_SHED.id, Buildings.LIBRARY.id,
+            Buildings.ENCHANTING_TABLE.id, Buildings.RELAY.id, Buildings.CRYSTAL_FURNACE.id -> 3
+            Buildings.PILLAGER.id, Buildings.TESLA.id, Buildings.QUAKE.id -> 4
+            Buildings.HIVE.id, Buildings.GRANARY.id, Buildings.WALL.id, Buildings.TELEPORT_SPIRE.id,
+            Buildings.GUIDED_CANNON.id -> 2
+            else -> 1
+        }
+        return dy >= roof
     }
 
     private data class MineAttempt(val team: String, val expiresAt: Long, val level: ServerLevel)

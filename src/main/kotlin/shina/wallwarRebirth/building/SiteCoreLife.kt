@@ -147,6 +147,9 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     facing = from.facing
     age = from.age
     fallAge = 0
+    from.colony?.recall()
+    colony = from.colony
+    from.colony = null
     actionAge = from.actionAge
     weaponCooldown = from.weaponCooldown
     producedMonster = from.producedMonster

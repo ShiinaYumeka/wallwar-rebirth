@@ -69,10 +69,10 @@ object MatchHooks {
         ServerTickEvents.END_WORLD_TICK.register(BuildingOwnershipParticles::tick)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> Match.onJoin(handler.player) }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, server ->
-            SkillCooldownDisplay.disconnect(handler.player)
             shina.wallwarRebirth.building.BuildingDeployment.disconnect(handler.player)
             CannonCrew.disconnect(handler.player)
             SuperWeaponAim.disconnect(handler.player)
+            SkillCooldownDisplay.disconnect(handler.player)
             shina.wallwarRebirth.tutorial.TutorialManager.onDisconnect(handler.player)
             Match.onLeave(server)
         }
@@ -115,15 +115,18 @@ object MatchHooks {
         ServerLivingEntityEvents.AFTER_DAMAGE.register { entity, _, _, damageTaken, _ ->
             if (entity is ServerPlayer && damageTaken > 0f) shina.wallwarRebirth.building.BuildingDeployment.hurt(entity)
         }
+        PlayerBlockBreakEvents.AFTER.register { world, _, pos, _, _ ->
+            ArenaRuntime.constructionTerrain(world)?.decorations?.forget(pos)
+        }
         PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
             if (player !is ServerPlayer) return@register true
-            if (ArenaRuntime.protectedBlock(world, pos) || FarmlandWork.isProtected(world, pos)) return@register false
+            if (BuildingMining.holds(world, pos, state)) return@register false
             if (Match.restricted(player)) return@register false
             if (!SurfaceOres.harvest(world, player, pos, state)) return@register false
             if (Match.isArena(world) && !keepsDrop(state) && world is ServerLevel) {
                 world.levelEvent(LevelEvent.PARTICLES_DESTROY_BLOCK, pos, Block.getId(state))
                 world.playSound(null, pos, state.soundType.breakSound, SoundSource.BLOCKS, 1f, 1f)
-                world.destroyBlock(pos, false, player)
+                if (world.destroyBlock(pos, false, player)) ArenaRuntime.constructionTerrain(world)?.decorations?.forget(pos)
                 return@register false
             }
             true
@@ -142,7 +145,7 @@ object MatchHooks {
                 BuildingMining.syncRejectedUse(player)
                 return@register InteractionResult.FAIL
             }
-            if (SuperWeaponAim.reconUse(player)) return@register InteractionResult.FAIL
+            if (SuperWeaponAim.reconActive(player)) return@register InteractionResult.FAIL
             InteractionResult.PASS
         }
         UseItemCallback.EVENT.register { player, _, hand ->

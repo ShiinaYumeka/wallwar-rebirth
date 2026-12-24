@@ -47,6 +47,19 @@ object SummonedUnits {
         }
     }
 
+    // Read-only scans on the server thread. Keep all() for actions that may
+    // mutate the registry (discarding units, commands, callbacks).
+    internal fun inLevel(level: ServerLevel): Sequence<SummonedUnit> = units.asSequence().filter {
+        val living = it.living()
+        living.level() === level && !living.isRemoved && living.isAlive
+    }
+
+    internal fun villagers(level: ServerLevel) = inLevel(level).filterIsInstance<SummonedVillager>()
+
+    internal fun clear(level: ServerLevel) {
+        units.removeIf { it.living().level() === level }
+    }
+
     fun all(): List<SummonedUnit> {
         units.removeIf { unit ->
             val entity = unit as Entity

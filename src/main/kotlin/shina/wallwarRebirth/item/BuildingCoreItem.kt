@@ -29,6 +29,7 @@ import shina.wallwarRebirth.item.core.PolymerInteractionType
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.match.MatchPersistence
 import shina.wallwarRebirth.match.MatchPlacement
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.profession.CarpenterTowers
 import shina.wallwarRebirth.profession.CommandPosts
@@ -102,7 +103,7 @@ class BuildingCoreItem(
         }
         val hit = BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(feet), context.clickedFace, feet, false)
         val place = BlockPlaceContext(player, context.hand, ItemStack.EMPTY, hit)
-        if (!world.getBlockState(feet).canBeReplaced(place)) {
+        if (!world.getBlockState(feet).canBeReplaced(place) && !ArenaRuntime.replaceableDecoration(world, feet)) {
             player.reportBuilding("这个位置不能放置")
             return InteractionResult.FAIL
         }

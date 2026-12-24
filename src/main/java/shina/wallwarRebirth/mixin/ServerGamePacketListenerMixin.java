@@ -19,6 +19,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import shina.wallwarRebirth.building.SuperWeaponAim;
 import shina.wallwarRebirth.building.BuildingMining;
 import shina.wallwarRebirth.item.CommandItem;
 import shina.wallwarRebirth.item.ReturnLobbyItem;
@@ -41,6 +42,11 @@ public class ServerGamePacketListenerMixin {
         target = "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;ackBlockChangesUpTo(I)V",
         shift = At.Shift.AFTER), cancellable = true)
     private void wallwar$denyItemUseWhileMining(ServerboundUseItemPacket packet, CallbackInfo ci) {
+        if (SuperWeaponAim.INSTANCE.reconActive(player)) {
+            if (packet.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND) SuperWeaponAim.reconUse(player);
+            ci.cancel();
+            return;
+        }
         if (!wallwar$mining().miningLocked()) return;
         BuildingMining.syncRejectedUse(player);
         ci.cancel();
@@ -50,6 +56,11 @@ public class ServerGamePacketListenerMixin {
         target = "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;ackBlockChangesUpTo(I)V",
         shift = At.Shift.AFTER), cancellable = true)
     private void wallwar$denyBlockUseWhileMining(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
+        if (SuperWeaponAim.INSTANCE.reconActive(player)) {
+            if (packet.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND) SuperWeaponAim.reconUse(player);
+            ci.cancel();
+            return;
+        }
         if (!wallwar$mining().miningLocked()) return;
         var hit = packet.getHitResult();
         var level = player.level();

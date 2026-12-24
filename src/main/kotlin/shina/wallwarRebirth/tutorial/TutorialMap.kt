@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.tutorial
 
+import shina.wallwarRebirth.world.SurfaceOres
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
@@ -309,6 +310,7 @@ object TutorialMap {
         session.reactorPos = installEnemyReactor(level, reactorPos, session.blueTeam, Direction.EAST)
 
         // Corner ore pile: 32 deepslate iron + 32 deepslate copper (two 4x8 layers).
+        SurfaceOres.registerRegion(level, b.minX + 1 until b.maxX, b.minZ + 1 until b.maxZ)
         placeOrePile(level, at(originX, ORE_ORIGIN_OFFSET))
 
         // Preset friendly walls for Step 7 (Wall A) and Step 8 (Wall B).
@@ -334,6 +336,7 @@ object TutorialMap {
 
     fun clearSlot(level: ServerLevel, session: TutorialSession) {
         val b = session.bounds
+        SurfaceOres.removeRegion(level, BlockPos(session.originX, 0, 0))
         // Remove all SiteCores in this slot first so their structures/displays/labels clean up properly.
         val cores = SiteCores.inLevel(level).filter { b.contains(it.blockPos) }
         for (core in cores) {
@@ -481,8 +484,11 @@ object TutorialMap {
         for (dx in 0 until 8) {
             for (dz in 0 until 4) {
                 val block = if ((dx + dz) % 2 == 0) iron else copper
-                level.setBlock(BlockPos(origin.x + dx, origin.y, origin.z + dz), block, Block.UPDATE_ALL)
-                level.setBlock(BlockPos(origin.x + dx, origin.y + 1, origin.z + dz), block, Block.UPDATE_ALL)
+                for (dy in 0..1) {
+                    val pos = origin.offset(dx, dy, dz)
+                    level.setBlock(pos, block, Block.UPDATE_ALL)
+                    SurfaceOres.noteOrePlaced(level, pos)
+                }
             }
         }
     }

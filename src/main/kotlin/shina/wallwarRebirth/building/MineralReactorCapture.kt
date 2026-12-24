@@ -352,11 +352,8 @@ object MineralReactorCapture {
 
     private fun nearestUnemployed(world: ServerLevel, site: SiteCoreBlockEntity, team: String): SummonedVillager? {
         val origin = Vec3.atCenterOf(site.blockPos)
-        return SummonedUnits.all().filterIsInstance<SummonedVillager>().filter { villager ->
-            villager.isAlive &&
-                !villager.isRemoved &&
-                villager.level() === world &&
-                villager.unemployed() &&
+        return SummonedUnits.villagers(world).filter { villager ->
+            villager.unemployed() &&
                 villager.summonedTeam == team &&
                 !villager.mind.called() &&
                 villager.uuid !in jobs && !BridgeRepair.isBusy(villager) &&

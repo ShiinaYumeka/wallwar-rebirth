@@ -24,7 +24,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.ServerExplosion
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
-import shina.wallwarRebirth.building.SiteCoreBlockEntity
+import shina.wallwarRebirth.building.BuildingBlast
 import shina.wallwarRebirth.mixin.CreeperAccess
 import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.rules.MatchRules
@@ -37,7 +37,6 @@ class SummonedCreeper(type: EntityType<out SummonedCreeper>, level: Level) : Cre
     override var kindId: String = Monsters.CREEPER.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)
-    var siegeTarget: SiteCoreBlockEntity? = null
     private var doomed = false
 
     init {
@@ -52,7 +51,7 @@ class SummonedCreeper(type: EntityType<out SummonedCreeper>, level: Level) : Cre
         if (kindId == Monsters.CHARGED_CREEPER.id) entityData.set(CreeperAccess.wallwarPoweredData(), true)
     }
 
-    fun arm(live: Boolean, building: SiteCoreBlockEntity?) {
+    fun arm(live: Boolean) {
         if (doomed) {
             swellDir = 1
             navigation.stop()
@@ -60,13 +59,11 @@ class SummonedCreeper(type: EntityType<out SummonedCreeper>, level: Level) : Cre
             return
         }
         swellDir = if (live) 1 else -1
-        siegeTarget = if (live) building else null
     }
 
     fun burst() {
         val level = level() as? ServerLevel ?: return
         val center = position()
-        val building = siegeTarget
         val knocks = HashMap<ServerPlayer, Vec3>()
         val definition = Monsters.byId(kindId) ?: Monsters.CREEPER
         val reach = MatchRules.CREEPER_FALLOFF
@@ -92,15 +89,9 @@ class SummonedCreeper(type: EntityType<out SummonedCreeper>, level: Level) : Cre
             living.push(push)
             if (living is ServerPlayer) knocks[living] = push
         }
-        if (building != null && !building.isRemoved && building.health > 0 && building.level === level) {
-            building.damageFromMonster(
-                this,
-                summonedTeam,
-                definition.buildingDamage,
-                building.blockPos,
-                definition.displayName,
-            )
-        }
+        BuildingBlast.damage(
+            level, center, MatchRules.CREEPER_POWER, definition.buildingDamage, summonedTeam, this, definition.displayName,
+        )
         val particle = ParticleTypes.EXPLOSION_EMITTER
         val sound = SoundEvents.GENERIC_EXPLODE
         val debris = WeightedList.of<net.minecraft.core.particles.ExplosionParticleInfo>()
@@ -189,6 +180,7 @@ class SummonedCreeper(type: EntityType<out SummonedCreeper>, level: Level) : Cre
 
     private fun teamOf(entity: LivingEntity): String? = when (entity) {
         is Player -> if (!Targeting.canTargetPlayer(entity)) null else entity.team?.name ?: ""
+        is HiveBee -> entity.defenderTeam.takeIf { it.isNotEmpty() }
         is SummonedUnit -> entity.summonedTeam
         else -> null
     }

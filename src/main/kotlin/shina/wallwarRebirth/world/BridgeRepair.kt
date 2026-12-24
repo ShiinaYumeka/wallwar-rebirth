@@ -37,7 +37,7 @@ internal object BridgeRepair {
         val head = start ?: selected?.let { ArenaBridges.repairHead(bridge, it.blockPosition()) }
             ?: return false to "请选择桥头或村民"
         if (head !in bridge.span.heads) return false to "桥头无效"
-        val mob = selected ?: SummonedUnits.all().filterIsInstance<SummonedVillager>()
+        val mob = selected ?: SummonedUnits.villagers(level)
             .filter { available(it, level, team) && ArenaRuntime.reachable(level, it.blockPosition(), head) }
             .minByOrNull { head.distToCenterSqr(it.position()) }
             ?: return false to "没有空闲的无职业村民"

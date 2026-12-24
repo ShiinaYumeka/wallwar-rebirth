@@ -149,7 +149,7 @@ object Classes {
             { ModItems.SKILL_LORD },
             Items.SHIELD,
             "你放置的弩架和特斯拉电塔生命上限 +5",
-            "防御阵型：使 16 格内我方弩架和电塔\n25 秒内免受唤灵攻击，冷却 120 秒",
+            "防御阵型：使 16 格内我方弩架和电塔\n25 秒内免受唤灵攻击，冷却 ${MatchRules.LORD_SKILL_COOLDOWN_TICKS / MatchRules.TICKS_PER_SECOND} 秒",
         ),
         Spec(
             WORMHOLE,
@@ -165,7 +165,7 @@ object Classes {
             { ModItems.SKILL_MECHANIC },
             Items.SPYGLASS,
             "手持技能物品时显示全图双方存活唤灵数量",
-            "战术标记：俯瞰 ${MatchRules.MECHANIC_AIM_SECONDS} 秒，左键标记\n可标记对局地图内任意地表点\n使 ${MatchRules.MECHANIC_MARK_RADIUS.toInt()} 格内敌人发光 ${MatchRules.MECHANIC_GLOW_SECONDS} 秒，并在左侧聊天栏记录分类数量\n传送尖塔与晶核制导炮可联动\n标记、超时或按 Shift 结束后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
+            "空中指挥：俯瞰战场 ${MatchRules.MECHANIC_AIM_SECONDS} 秒\n瞄准己方建筑并右键操作面板，不可购物\n按 Shift 提前返回，结束后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
         ),
     )
 
@@ -248,7 +248,7 @@ object Classes {
             MECHANIC -> if (shina.wallwarRebirth.building.SuperWeaponAim.tryStartRecon(player)) {
                 Cast(null, null)
             } else {
-                Cast("现在不能进入战术标记视角", null)
+                Cast("现在不能进入空中指挥视角", null)
             }
             else -> null
         }

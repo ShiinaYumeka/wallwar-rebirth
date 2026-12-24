@@ -38,23 +38,6 @@ public class SuperWeaponClickMixin {
         if (SuperWeaponAim.handleClick(player)) ci.cancel();
     }
 
-    @Inject(
-        method = {"handleUseItem", "handleUseItemOn"},
-        at = @At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V",
-            shift = At.Shift.AFTER
-        )
-    )
-    private void wallwar$ignoreUseSwing(CallbackInfo ci) {
-        SuperWeaponAim.reconUse(player);
-    }
-
-    @Inject(method = "handleClientTickEnd", at = @At("RETURN"))
-    private void wallwar$resetUseSwing(CallbackInfo ci) {
-        SuperWeaponAim.endClientTick(player);
-    }
-
     @Inject(method = "handlePlayerInput", at = @At("RETURN"))
     private void wallwar$cancelReconOnShift(ServerboundPlayerInputPacket packet, CallbackInfo ci) {
         SuperWeaponAim.reconInput(player, packet.input().shift());

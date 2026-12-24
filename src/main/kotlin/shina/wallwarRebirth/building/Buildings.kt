@@ -4,7 +4,6 @@ import net.minecraft.world.item.Items
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.ceil
-import kotlin.math.floor
 
 object Buildings {
     val BASE = BuildingDefinition(
@@ -104,6 +103,27 @@ object Buildings {
         ),
         acceptsModules = true,
         acceptsDiffusion = true,
+        defensive = true,
+    )
+
+    val HIVE = BuildingDefinition(
+        id = "hive",
+        displayName = "蜂巢",
+        category = BuildingCategory.NORMAL,
+        maxLevel = 3,
+        structure = { level -> WallwarMod.idOf("building/hive/level_$level") },
+        purchaseCosts = listOf(ItemAmount(Items.WHEAT, MatchRules.HIVE_PRICE_WHEAT, "小麦")),
+        upgrades = MatchRules.HIVE_UPGRADES.mapIndexed { index, count ->
+            UpgradeCost(index + 2, listOf(ItemAmount(Items.WHEAT, count, "小麦")))
+        },
+        production = emptyList(),
+        healthByLevel = MatchRules.HIVE_HEALTH,
+        icon = Items.BEE_NEST,
+        summary = "自动孵化守卫蜂，遇敌出巢，残血返巢休养",
+        details = MatchRules.HIVE_CAPACITY.mapIndexed { i, count ->
+            LevelNote(i + 1, "警戒半径 ${MatchRules.HIVE_RADIUS[i]} 格，每 ${MatchRules.HIVE_BROOD_SECONDS[i]} 秒孵化一只，最多 $count 只")
+        },
+        footprint = Footprint.SQUARE_5,
         defensive = true,
     )
 
@@ -540,14 +560,14 @@ object Buildings {
     private fun brewingCost(books: Int, wheat: Int) =
         listOf(ItemAmount(Items.BOOK, books, "书"), ItemAmount(Items.WHEAT, wheat, "小麦"))
 
-    private val all = listOf(BASE, WALL, TOWER, TESLA, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, LIBRARY, ENCHANTING_TABLE, GRANARY, SCARECROW, BREWING_SHED, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
+    private val all = listOf(BASE, WALL, TOWER, TESLA, HIVE, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, LIBRARY, ENCHANTING_TABLE, GRANARY, SCARECROW, BREWING_SHED, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
 
     fun byId(id: String): BuildingDefinition? = all.firstOrNull { it.id == id }
 
     fun neutral(id: String): Boolean = byId(id)?.neutral == true
 
     fun isCombatDefense(id: String): Boolean =
-        id == TOWER.id || id == TESLA.id || id == CANNON.id || id == QUAKE.id
+        id == HIVE.id || id == TOWER.id || id == TESLA.id || id == CANNON.id || id == QUAKE.id
 
     private fun towerNote(index: Int): String {
         val range = MatchRules.TOWER_RANGE[index].toInt()
@@ -567,7 +587,7 @@ object Buildings {
 
     private fun guidedNote(index: Int): String {
         val seconds = MatchRules.GUIDED_CANNON_COOLDOWN[index] / MatchRules.TICKS_PER_SECOND
-        return "冷却 $seconds 秒，中心伤害 ${MatchRules.GUIDED_CANNON_CENTER_DAMAGE.toInt()}，建筑伤害 ${floor(MatchRules.GUIDED_CANNON_CENTER_DAMAGE * MatchRules.CANNON_BUILDING_FRACTION + 0.5).toInt()}"
+        return "冷却 $seconds 秒，中心伤害 ${MatchRules.GUIDED_CANNON_CENTER_DAMAGE.toInt()}，建筑伤害 ${MatchRules.blastDamage(MatchRules.GUIDED_CANNON_CENTER_DAMAGE)}"
     }
 
     private fun spireNote(index: Int): String {
@@ -588,7 +608,7 @@ object Buildings {
 
     private fun cannonNote(index: Int): String {
         val center = MatchRules.CANNON_CENTER_DAMAGE[index]
-        val building = floor(center * MatchRules.CANNON_BUILDING_FRACTION + 0.5).toInt()
+        val building = MatchRules.blastDamage(center)
         val seconds = MatchRules.CANNON_INTERVAL / MatchRules.TICKS_PER_SECOND
         return "射程 ${MatchRules.CANNON_RANGE.toInt()}，间隔 $seconds 秒，中心伤害 ${center.toInt()}，建筑伤害 $building"
     }

@@ -14,7 +14,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal object FrozenHighlandsMap {
-    fun layout(size: Int, decorated: Boolean = true) = ArenaLayout(size, ArenaTheme.FROZEN_HIGHLANDS, decorated).apply {
+    @JvmOverloads
+    fun layout(size: Int, decorated: Boolean = true, gated: Boolean = decorated) = ArenaLayout(
+        size, ArenaTheme.FROZEN_HIGHLANDS, decorated, gated,
+    ).apply {
         val b = min + 1 + MatchRules.BASE_INSET
         val foot = 35 + (size - 120) / 5
         val peak = 18 + (size - 120) / 15

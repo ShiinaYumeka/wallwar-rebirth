@@ -14,6 +14,31 @@ import kotlin.math.abs
 class MapLayoutCheck {
     @ParameterizedTest
     @ValueSource(ints = [120, 160, 300])
+    fun recycledDistanceFieldsKeepBridgeAndFloorSeparate(size: Int) {
+        val map = CanyonFortressMap.layout(size)
+        val routes = requireNotNull(map.terrainRoutes)
+        val bridge = map.bridges.single()
+        val start = bridge.from.above()
+        val goal = bridge.to.above()
+        routes.updateBridges(listOf(bridge))
+        val floor = map.surface(0, 0)
+        val floorDistance = routes.distance(start, floor)
+        check(floorDistance > bridge.length)
+        val distance = routes.distance(start, goal)
+        val waypoint = routes.waypoint(start, goal)
+        val targets = (-24..24).map { map.surface(24, it) }.filter { routes.reachable(start, it) }
+        check(targets.size > 16)
+        for (target in targets) check(routes.distance(start, target) > 0)
+        check(routes.distance(start, goal) == distance)
+        check(routes.waypoint(start, goal) == waypoint)
+        check(routes.distance(start, floor) == floorDistance)
+        routes.updateBridges(emptyList())
+        check(routes.distance(start, goal) > distance)
+        check(routes.reachable(floor, map.reactor))
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [120, 160, 300])
     fun islandRoutesTrackDeckConnectivity(size: Int) {
         val plan = CoralIslandsMap.layout(size)
         val nav = ArenaNavigation(plan)
@@ -74,6 +99,21 @@ class MapLayoutCheck {
         check(old.ores.filterKeys { it.distSqr(old.base) <= 18 * 18 } ==
             fresh.ores.filterKeys { it.distSqr(fresh.base) <= 18 * 18 })
         check(fresh.scenery.sites == MossyRuinsMap.layout(300).scenery.sites)
+    }
+
+    @org.junit.jupiter.api.Test
+    fun preGateMatchesKeepTheirRoutesAndDecorations() {
+        val previous = MossyRuinsMap.layout(160, decorated = true, gated = true, temple = false)
+        check(previous.ores.count { (p, deep) -> deep && previous.city?.get(p) == CityCell.PLAZA } == 288)
+        check(previous.scenery.sites.none { it.model == Landmark.TEMPLE })
+        val old = MossyRuinsMap.layout(160, decorated = true, gated = false)
+        val pocket = old.ores.keys.first { old.city?.get(it) == CityCell.POCKET }
+        check(old.ores[pocket] == false && old.barriers.all { it.maxHealth == 40 })
+        check(requireNotNull(old.terrainRoutes).reachable(old.base, pocket))
+        old.checkScenery()
+        val snow = FrozenHighlandsMap.layout(160, decorated = true, gated = false)
+        check(snow.barriers.all { it.maxHealth == 50 })
+        snow.checkScenery()
     }
 
     @org.junit.jupiter.api.Test
@@ -242,11 +282,11 @@ private fun ArenaLayout.checkScenery() {
             val p = site.at(offset)
             for (q in listOf(p, mirror(p))) {
                 val floor = surface(q.x, q.z)
-                check(occupied.add(q) && protected(q) && isBuildForbidden(q))
+                check(occupied.add(q) && protected(q) == !gated && isBuildForbidden(q) == !gated)
                 check(q.atY(0) !in deck && floor !in ores && floor !in scatter && floor !in paths)
                 check(reserved(q) && !blocked(q))
                 if (ocean) check(island(q.x, q.z) == 0)
-                if (city != null) check(city[q] == CityCell.COURT)
+                if (city != null) check(city[q] == if (site.model == Landmark.TEMPLE) CityCell.PLAZA else CityCell.COURT)
                 if (!ocean && q.y <= floor.y + 2) check(floor in scenery.solid)
             }
         }
@@ -262,7 +302,7 @@ private fun ArenaLayout.checkExpansion(count: Int, hp: Int) {
         check(scatter[mirror(p)] == iron && !reserved(p) && !isBuildForbidden(p))
         check(p !in ores && p == surface(p.x, p.z))
     }
-    if (size in listOf(120, 160, 300)) checkBuildingChain()
+    if (!gated && size in listOf(120, 160, 300)) checkBuildingChain()
     check(ores.size == 960 && ores.all { (p, deep) -> ores[mirror(p)] == deep && !reserved(p) })
     check(ores.keys.none { protected(it) || protected(it.above()) })
     check(barriers.size == count && barriers.all { it.maxHealth == hp })
@@ -285,6 +325,7 @@ private fun ArenaLayout.checkExpansion(count: Int, hp: Int) {
             while (true) {
                 p = travel.waypoint(p, g) ?: break
                 check(steps.add(p) && !isBuildForbidden(p)) { "Street loop $p to $g" }
+                check(p.x != g.x || p.z != g.z) { "Waypoint inside destination $g at $size" }
             }
         }
     }
@@ -294,15 +335,65 @@ private fun ArenaLayout.checkExpansion(count: Int, hp: Int) {
     if (theme == ArenaTheme.FROZEN_HIGHLANDS) {
         check(!routes.reachable(base, surface(0, 0))) { "Unsealed summit $size" }
     }
+    if (gated) checkGateAccess()
     val preOpenDist = if (canyon) routes.distance(base, mirror(base)) else -1
     for (span in barriers) {
-        open(span)
+        if (!gated) open(span)
         check(span.blocks.none(::blocked))
         if (!canyon) check(span.blocks.none(::isBuildForbidden))
     }
+    if (gated) checkBuildingChain()
     if (canyon) {
         val postOpenDist = routes.distance(base, mirror(base))
         check(postOpenDist in 1 until preOpenDist) { "Main bridge barrier did not shorten canyon route at $size ($preOpenDist -> $postOpenDist)" }
+    }
+}
+
+// Check both directions against the same terrain service used by MatchPlacement.
+// Breaking the first gate must not authorize a shortcut through the opposite one.
+private fun ArenaLayout.checkGateAccess() {
+    val routes = requireNotNull(terrainRoutes)
+    val grid = city
+    if (grid != null) {
+        for (left in listOf(true, false)) {
+            val room = (min..max).flatMap { x ->
+                if ((x < 0) != left) emptyList() else (min..max).filter { z -> grid[x, z] == CityCell.POCKET }
+                    .map { z -> surface(x, z) }
+            }
+            check(room.size >= 380)
+            check(room.count { ores[it] == true } == 96)
+            check(room.none { routes.reachable(base, it) || routes.reachable(mirror(base), it) })
+            val lanes = barriers.first { (it.blocks.first().x < 0) == left }.blocks.map { it.x }.toSet()
+            check(lanes.size == 6 && room.filter { it.x in lanes }.none { it in ores || it in scatter })
+            check(room.all { p ->
+                listOf(p.north(), p.south(), p.east(), p.west()).all { q ->
+                    grid[q] in setOf(CityCell.POCKET, CityCell.GATE) || (wallHeight[q] ?: 0) >= 4
+                }
+            })
+        }
+    }
+    fun endpoints(span: BarrierSpan): Pair<BlockPos, BlockPos> {
+        if (grid == null) {
+            val peak = 18 + (size - 120) / 15
+            val a = surface(-7, -peak - 2)
+            val b = surface(-12, -peak + 6)
+            return if (span.blocks.first().x < 0) a to b else mirror(a) to mirror(b)
+        }
+        val mid = span.blocks[span.blocks.size / 2]
+        val dir = if ((mid.z < 0) != span.id.contains("inner")) 1 else -1
+        return surface(mid.x, mid.z - 4 * dir) to surface(mid.x, mid.z + 6 * dir)
+    }
+    for (gate in barriers) {
+        val (a, b) = endpoints(gate)
+        check(a.distSqr(b) <= 256 && !isBuildForbidden(a) && !isBuildForbidden(b)) { "Blocked gate approach ${gate.id} $size $a $b" }
+        check(!canExtend(a, b) && !canExtend(b, a)) { "Leaking gate ${gate.id} $size" }
+        open(gate)
+        check(canExtend(a, b) && canExtend(b, a)) { "Blocked entrance ${gate.id} $size" }
+        check(routes.reachable(base, b) && routes.reachable(mirror(base), b))
+        if (grid != null) {
+            check(ores.keys.filter { grid[it] == CityCell.POCKET && (it.x < 0) == (b.x < 0) }
+                .all { routes.reachable(base, it) })
+        }
     }
 }
 
@@ -317,6 +408,7 @@ private fun ArenaLayout.checkBuildingChain() {
             val q = p.offset(dx, 0, dz)
             if (q != surface(q.x, q.z) || q in ores || q in scatter || isBuildForbidden(q.above())) return
         }
+        if (gated && p in scenery.solid) return
         pending += p
     }
     for (x in min + 5..max - 5 step 4) for (z in min + 5..max - 5 step 4) site(surface(x, z))
@@ -335,17 +427,29 @@ private fun ArenaLayout.checkBuildingChain() {
             val b = candidates.next()
             if (a.distSqr(b) > MatchRules.BUILDING_PLACE_NEAR * MatchRules.BUILDING_PLACE_NEAR ||
                 maxOf(abs(a.x - b.x), abs(a.z - b.z)) < 3) continue
+            if (!canExtend(a, b)) continue
             queue.addLast(b)
             candidates.remove()
         }
     }
     check(seen.any { it.distSqr(mirror(base).below()) <= 256 }) { "Broken expansion chain $theme $size" }
     if (theme == ArenaTheme.FROZEN_HIGHLANDS) check(seen.any { it.y == 78 })
-    if (city != null) check(seen.any { city[it] == CityCell.PLAZA })
+    if (city != null) {
+        check(seen.any { city[it] == CityCell.PLAZA })
+        for (left in listOf(true, false)) {
+            check(seen.any { city[it] == CityCell.POCKET && (it.x < 0) == left }) { "No 3x3 mining relay at $size" }
+        }
+    }
 }
 
 private fun ArenaLayout.checkHighlands() {
-    checkExpansion(2, 50)
+    val ramp = paths.first { it.y == 76 && it.x == -10 }
+    val step = surface(ramp.x, ramp.z + 1)
+    check(step.y == 77 && !crossesSummit(ramp, setOf(ramp, step)))
+    val ledge = paths.filter { it.y == 75 }.minBy { it.x }
+    check(surface(ledge.x - 1, ledge.z).y == 78)
+    check(crossesSummit(ledge, setOf(ledge, ledge.west())))
+    checkExpansion(2, 30)
     check(base.y == 68 && reactor.y == 68 && surface(0, 0).y == 78)
     val routes = requireNotNull(terrainRoutes)
     check(routes.reachable(base, surface(0, 0))) {
@@ -496,7 +600,7 @@ private fun ArenaLayout.checkCanyon() {
 }
 
 private fun ArenaLayout.checkRuins() {
-    checkExpansion(4, 40)
+    checkExpansion(4, 20)
     val grid = requireNotNull(city)
     check(base.x == base.z && reactor.x == base.x + 3 && reactor.z == -1 - reactor.x)
     val roads = setOf(CityCell.STREET, CityCell.ALLEY, CityCell.GATE)
@@ -513,21 +617,35 @@ private fun ArenaLayout.checkRuins() {
     for (i in min + 1 until max) {
         for (j in min + 1..min + 10) check(grid[i, j] == CityCell.STREET && grid[j, i] == CityCell.STREET)
         if (i in min + 11 until -(size / 7).coerceIn(22, 36)) {
-            for (j in -6..5) check(grid[i, j] == CityCell.ALLEY && grid[j, i] == CityCell.ALLEY)
+            for (j in -6..5) {
+                val bay = i in min + 11..min + 17 && j in -5..4
+                check(grid[i, j] == (if (bay) CityCell.COURT else CityCell.ALLEY))
+                check(grid[j, i] == CityCell.ALLEY)
+            }
         }
     }
-    check(ores.filterValues { it }.keys.all { grid[it] == CityCell.PLAZA && it.x !in -3..2 && it.z !in -3..2 })
-    check(ores.keys.count { grid[it] == CityCell.POCKET } == 160)
+    val shrine = scenery.sites.single { it.model == Landmark.TEMPLE }
+    check(shrine.anchor == surface(0, 0))
+    check(shrine.model.blocks.keys.all { it.y > 5 || (it.x <= -5 && it.z !in -4..3) })
+    check(shrine.model.blocks.keys.maxOf { it.y } == 12)
+    val deep = ores.filterValues { it }.keys
+    check(deep.size == 288)
+    check(deep.count { it.x in min + 11..min + 17 && it.z in -5..4 } == 48)
+    for (x in min + 11..min + 22) for (z in -11..10) {
+        if (z !in -5..4) check(grid[x, z] == CityCell.ALLEY)
+    }
+    check(ores.none { (p, rich) -> grid[p] == CityCell.PLAZA && rich })
+    check(ores.count { (p, deep) -> deep && grid[p] == CityCell.POCKET } == 192)
     check(barriers.all { it.blocks.size == MatchRules.RUINS_WALL_HEIGHT * 6 })
     for (x in listOf(-1, 1)) for (z in listOf(-1, 1)) {
-        check(ores.count { (p, deep) -> deep && p.x * x > 0 && p.z * z > 0 } == 96)
+        check(ores.count { (p, rich) -> !rich && grid[p] == CityCell.PLAZA && p.x * x > 0 && p.z * z > 0 } == 32)
     }
     val dead = (min..max).sumOf { x -> (min..max).count { z -> grid[x,z] in setOf(CityCell.GROVE, CityCell.POOL, CityCell.WALL) } }
     check(dead * 100 <= size * size * (if (size >= 300) 15 else 25)) { "Sealed area $size $dead" }
     for (x in -7..6) for (z in -7..6) check(surface(x, z) !in ores && surface(x,z) !in scatter)
     val mine = (size / 7).coerceIn(22, 36) * 3 / 5
     for (x in listOf(-mine, mine - 1)) for (z in listOf(-mine, mine - 1)) {
-        check(ores[surface(x,z)] == true)
+        check(ores[surface(x,z)] == false)
     }
     check((1..7).all { grid[reactor.x, reactor.z - it] != CityCell.WALL || it == 7 })
     check(grid[reactor.x, reactor.z - 8] == CityCell.WALL)

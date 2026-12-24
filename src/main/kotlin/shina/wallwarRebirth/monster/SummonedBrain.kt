@@ -78,7 +78,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var holdEpochSeen = 0
     private var returningHome = false
     private var fuseLive = false
-    private var fuseBuilding: SiteCoreBlockEntity? = null
     var enchantedByTable: Boolean = false
     private val travelSpeed = when (mob) {
         is SummonedIllusioner -> MatchRules.ILLUSIONER_WALK_SPEED
@@ -431,13 +430,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     }
 
     internal fun armCreeper() {
-        (mob as? SummonedCreeper)?.arm(fuseLive, fuseBuilding)
+        (mob as? SummonedCreeper)?.arm(fuseLive)
     }
 
     private fun prepare(level: ServerLevel): Boolean {
         if (!mob.isAlive) return false
         fuseLive = false
-        fuseBuilding = null
         // Villagers also run this step while following, after their work AI has prepared movement.
         if (mob !is SummonedVillager) SummonedUnits.prepareMovement(unit)
         if (meleeCooldown > 0) meleeCooldown--
@@ -500,11 +498,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     fun onDamaged(level: ServerLevel, source: DamageSource) {
         if (source.`is`(DamageTypes.THORNS) || witchRetreat?.active == true) return
         val sourceEntity = source.entity as? LivingEntity
+        val threat = sourceEntity?.takeIf { it is ServerPlayer || it is SummonedUnit || it is HiveBee }
         if (minerRetreat != null) {
             val dangerPos = sourceEntity?.position() ?: source.sourcePosition ?: mob.position()
             mining.markDanger(dangerPos)
-            if (sourceEntity != null && (sourceEntity is ServerPlayer || sourceEntity is SummonedUnit)) {
-                minerRetreat.hurtBy(sourceEntity)
+            if (threat != null) {
+                minerRetreat.hurtBy(threat)
             } else {
                 minerRetreat.evadeDanger(dangerPos)
             }
@@ -512,8 +511,8 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }
         if (villagerRetreat != null) {
             val dangerPos = sourceEntity?.position() ?: source.sourcePosition ?: mob.position()
-            if (sourceEntity != null && (sourceEntity is ServerPlayer || sourceEntity is SummonedUnit)) {
-                villagerRetreat.hurtBy(sourceEntity)
+            if (threat != null) {
+                villagerRetreat.hurtBy(threat)
             } else {
                 villagerRetreat.evadeDanger(dangerPos)
             }
@@ -528,7 +527,12 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }
         val attacker = sourceEntity?.let(targets::redirectActor)
         if (attacker != null && Targeting.canSeek(attacker) && shouldKeepCurrentTarget(level, attacker)) return
-        val chosen = CounterTargeting.select(
+        // A hive defender is a valid direct attacker, not a commandable summon.
+        // Do not scan the world or add every flying bee to the summon target lists.
+        val chosen = if (attacker is HiveBee) {
+            if (!targets.inReach(attacker, chaseRadius)) return
+            attacker
+        } else CounterTargeting.select(
             TargetWorlds.world,
             level,
             mob.position(),
@@ -688,7 +692,9 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             enterPath()
             return
         }
-        if (focus is ServerPlayer && !Targeting.canTargetPlayer(focus)) {
+        if ((focus is ServerPlayer && !Targeting.canTargetPlayer(focus)) ||
+            (focus is HiveBee && !targets.isHostileActor(focus))
+        ) {
             enterPath()
             return
         }
@@ -710,7 +716,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         if (Targeting.distanceToBox(origin, attacker.boundingBox) > range) return
         val hiddenPlayer = attacker is ServerPlayer && attacker.isInvisible
         if (!hiddenPlayer && shouldKeepCurrentTarget(level, attacker)) return
-        val chosen = if (hiddenPlayer) attacker
+        val chosen = if (hiddenPlayer || attacker is HiveBee) attacker
         else HoldTargeting.select(TargetWorlds.world, level, origin, unit.summonedTeam, range, mob) ?: attacker
         if (chosen is ServerPlayer && !Targeting.canTargetPlayer(chosen)) return
         if (Targeting.distanceToBox(origin, chosen.boundingBox) > range) return
@@ -818,7 +824,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
                 mob.navigation.stop()
                 mob.lookControl.setLookAt(Vec3.atCenterOf(hit.pos))
                 fuseLive = true
-                fuseBuilding = hit.core
             } else {
                 approachSiege(level, core)
             }
@@ -923,7 +928,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private fun tickCounter(level: ServerLevel) {
         var focus = living(level, focusId)?.let(targets::redirectActor)
         val focusOk = focus != null && canKeepFocus(focus) && targets.inReach(focus, chaseRadius)
-        val enemies = if (!focusOk || livingScanDue()) targets.enemiesInRadius(level, chaseRadius, ::canKeepFocus) else null
+        val enemies = if (!focusOk || (focus !is HiveBee && livingScanDue())) targets.enemiesInRadius(level, chaseRadius, ::canKeepFocus) else null
         if (!focusOk) {
             focus = enemies?.let(targets::nearestEnemy)
             focusId = focus?.uuid

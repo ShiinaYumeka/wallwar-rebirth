@@ -48,13 +48,13 @@ internal object CityGardens {
                 if (wet.any { surface(it.x, it.z) != it || it.y != plan.base.y - 1 || !available(it) }) return@repeat
                 for (q in wet) {
                     grid[q.x, q.z] = CityCell.POOL
-                    forbidBuild(q.x, q.z)
+                    if (gated) reserve(q) else forbidBuild(q.x, q.z)
                 }
             } else {
                 val ruin = (-3..3).any { a -> (-3..3).any { b -> grid[x + a, z + b] == CityCell.WALL } }
                 if (!ruin && patches(x, z) < 0.32) return@repeat
                 grid[x, z] = CityCell.GROVE
-                forbidBuild(x, z)
+                if (gated) reserve(p) else forbidBuild(x, z)
             }
             sites += p
         }
@@ -65,6 +65,8 @@ internal object CityGardens {
         fun pair(p: BlockPos, state: BlockState) {
             level.setBlock(p, state, Block.UPDATE_NONE)
             level.setBlock(plan.mirror(p), state.rotate(Rotation.CLOCKWISE_180), Block.UPDATE_NONE)
+            plan.decorations?.record(p, state.block)
+            plan.decorations?.record(plan.mirror(p), state.block)
         }
         fun plant(p: BlockPos, block: Block) {
             val floor = plan.surface(p.x, p.z)
@@ -74,7 +76,11 @@ internal object CityGardens {
         val leaves = Blocks.JUNGLE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true)
         for (x in plan.min..-1) for (z in plan.min..plan.max) {
             val p = plan.surface(x, z)
-            if (grid[p] == CityCell.POOL && random.nextInt(8) == 0) pair(p.above(), Blocks.LILY_PAD.defaultBlockState())
+            if (grid[p] == CityCell.POOL) {
+                plan.decorations?.record(p, Blocks.WATER)
+                plan.decorations?.record(plan.mirror(p), Blocks.WATER)
+                if (random.nextInt(8) == 0) pair(p.above(), Blocks.LILY_PAD.defaultBlockState())
+            }
             if (grid[p] != CityCell.GROVE) continue
             if (random.nextInt(3) == 0) {
                 val h = 2 + random.nextInt(3)

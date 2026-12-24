@@ -29,19 +29,15 @@ object LibraryWork {
 
     fun existingLibrarian(level: ServerLevel, team: String): SummonedVillager? {
         if (team.isEmpty()) return null
-        return SummonedUnits.all().asSequence()
-            .mapNotNull { it as? SummonedVillager }
-            .firstOrNull { it.isAlive && it.level() === level && it.summonedTeam == team && it.isLibrarian() }
+        return SummonedUnits.villagers(level)
+            .firstOrNull { it.summonedTeam == team && it.isLibrarian() }
     }
 
     fun incomingCandidate(level: ServerLevel, team: String, libraryPos: BlockPos): SummonedVillager? {
         if (team.isEmpty()) return null
-        return SummonedUnits.all().asSequence()
-            .mapNotNull { it as? SummonedVillager }
+        return SummonedUnits.villagers(level)
             .firstOrNull {
-                it.isAlive &&
-                    it.level() === level &&
-                    it.summonedTeam == team &&
+                it.summonedTeam == team &&
                     !it.isLibrarian() &&
                     it.mind.callDestination() == libraryPos
             }
@@ -57,18 +53,14 @@ object LibraryWork {
             return false to "已有唤灵·村民正在赶往大图书馆"
         }
         val origin = Vec3.atCenterOf(site.blockPos)
-        val villagers = SummonedUnits.all().asSequence()
-            .mapNotNull { it as? SummonedVillager }
+        val villagers = SummonedUnits.villagers(level)
             .filter { villager ->
-                villager.level() === level &&
-                    villager.isAlive &&
-                    !villager.isLibrarian() &&
+                !villager.isLibrarian() &&
                     villager.summonedTeam.isNotEmpty() &&
                     villager.summonedTeam == site.team &&
                     !villager.mind.called() &&
                     !MineralReactorCapture.isBusy(villager) && !BridgeRepair.isBusy(villager)
             }
-            .toList()
         val chosen = villagers.minWithOrNull(
             compareBy<SummonedVillager> { !it.unemployed() }
                 .thenBy { Relay.bucket(origin.distanceTo(it.position())) }

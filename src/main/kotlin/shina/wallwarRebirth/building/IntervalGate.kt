@@ -12,6 +12,12 @@ object IntervalGate {
 
     fun due(age: Int, interval: Int): Boolean = age >= interval
 
+    /** Tick once before acquiring targets. Only a successful attack resets the timer. */
+    internal fun ready(site: SiteCoreBlockEntity, interval: Int): Boolean {
+        site.actionAge = advance(site.actionAge, interval, counting = true)
+        return due(site.actionAge, interval)
+    }
+
     /** Count even while idle, then hold at the interval until a target exists. */
     fun step(age: Int, interval: Int, hasTarget: Boolean): Pair<Int, Boolean> {
         val next = if (age < interval) age + 1 else age

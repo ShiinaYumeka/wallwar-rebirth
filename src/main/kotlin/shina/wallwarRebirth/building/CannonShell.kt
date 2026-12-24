@@ -31,6 +31,7 @@ import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.util.playNotifySound
 import shina.wallwarRebirth.util.showTitle
 import shina.wallwarRebirth.monster.ModMonsters
+import shina.wallwarRebirth.monster.HiveBee
 import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.targeting.Targeting
 import xyz.nucleoid.packettweaker.PacketContext
@@ -285,12 +286,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
     private fun enemy(entity: Entity): Boolean {
         val living = entity as? LivingEntity ?: return false
         if (!living.isAlive) return false
-        if (living is Player && !Targeting.canTargetPlayer(living)) return false
-        val other = when (living) {
-            is Player -> living.team?.name ?: ""
-            is SummonedUnit -> living.summonedTeam
-            else -> return false
-        }
+        val other = teamOf(living) ?: return false
         return other.isNotEmpty() && WallwarTeams.hostile(other, cannonTeam)
     }
 
@@ -365,17 +361,12 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             }
         }
         val attacker = if (manned) creditedPlayer(level) else null
-        val amount = floor(centerDamage * MatchRules.CANNON_BUILDING_FRACTION + 0.5).toInt()
-        ArenaRuntime.blast(level, center, powerRadius, amount)
-        for (site in SiteCores.all()) {
-            if (site.level !== level || site.isRemoved || site.health <= 0 || site.buildingId.isEmpty()) continue
-            if (!thrown && site.blockPos == corePos) continue
-            if (thrown && site.buildingId == Buildings.BASE.id) continue
-            if (!WallwarTeams.hostile(cannonTeam, site.team)) continue
-            val box = coreBox(level, site.blockPos)
-            if (distanceToBox(center, box) > powerRadius) continue
-            site.damage(amount, site.blockPos, attacker?.scoreboardName, attacker)
-        }
+        val damage = MatchRules.blastDamage(centerDamage)
+        ArenaRuntime.blast(level, center, powerRadius, damage)
+        BuildingBlast.damage(
+            level, center, powerRadius, damage,
+            cannonTeam, attacker, attacker?.scoreboardName, if (thrown) null else corePos,
+        )
         if (guided || manned) {
             clearPlanks(level, center, powerRadius)
         }
@@ -459,6 +450,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
     private fun teamOf(entity: LivingEntity): String? = when (entity) {
         is Player -> if (!Targeting.canTargetPlayer(entity)) null else entity.team?.name ?: ""
         is SummonedUnit -> entity.summonedTeam
+        is HiveBee -> entity.defenderTeam
         else -> null
     }
 
@@ -541,17 +533,11 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             level.playSound(null, player.blockPosition(), SoundEvents.TNT_PRIMED, SoundSource.PLAYERS, 1f, 1f)
         }
 
-        internal fun detonateThrownAt(level: ServerLevel, team: String, center: Vec3) {
-            val shell = thrownShell(level, team)
-            shell.setPos(center.x, center.y, center.z)
-            shell.detonate(level, center)
-        }
-
         private fun thrownShell(level: ServerLevel, team: String): CannonShell = CannonShell(ModMonsters.CANNON_SHELL, level).apply {
             thrown = true
             cannonTeam = team
             corePos = BlockPos.ZERO
-            centerDamage = MatchRules.CANNON_CENTER_DAMAGE[1]
+            centerDamage = MatchRules.SHOP_TNT_CENTER_DAMAGE
             powerRadius = MatchRules.CANNON_POWER
             falloff = MatchRules.CANNON_FALLOFF
         }
@@ -594,19 +580,6 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             shell.creditedPlayerId = player.uuid
             level.addFreshEntity(shell)
             CannonCrew.embark(site, player, shell)
-        }
-
-        private fun coreBox(level: ServerLevel, pos: BlockPos): AABB {
-            val shape = level.getBlockState(pos).getCollisionShape(level, pos)
-            if (shape.isEmpty) return AABB(pos)
-            return shape.bounds().move(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble())
-        }
-
-        private fun distanceToBox(origin: Vec3, box: AABB): Double {
-            val dx = if (origin.x in box.minX..box.maxX) 0.0 else origin.x.coerceIn(box.minX, box.maxX) - origin.x
-            val dy = if (origin.y in box.minY..box.maxY) 0.0 else origin.y.coerceIn(box.minY, box.maxY) - origin.y
-            val dz = if (origin.z in box.minZ..box.maxZ) 0.0 else origin.z.coerceIn(box.minZ, box.maxZ) - origin.z
-            return sqrt(dx * dx + dy * dy + dz * dz)
         }
     }
 }

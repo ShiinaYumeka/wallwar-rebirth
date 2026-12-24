@@ -22,7 +22,6 @@ import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.building.BuildingMining
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.match.MatchPersistence
 import shina.wallwarRebirth.rules.MatchRules
 
 internal class ArenaBridge(val span: BridgeSpan) {
@@ -87,7 +86,6 @@ internal class ArenaBridge(val span: BridgeSpan) {
 internal object ArenaBridges {
     private var navigation: ArenaNavigation? = null
     private val bridges = mutableListOf<ArenaBridge>()
-    var dirty = false
     private val cells = HashMap<BlockPos, ArenaBridge>()
     private val heads = HashMap<BlockPos, ArenaBridge>()
 
@@ -141,7 +139,6 @@ internal object ArenaBridges {
 
     fun clear() {
         navigation = null
-        dirty = false
         bridges.clear()
         cells.clear()
         heads.clear()
@@ -187,7 +184,7 @@ internal object ArenaBridges {
             announce(level, bridge, "【${bridge.span.name}】已坍塌！")
         }
         bridge.display(level)
-        dirty = true
+        ArenaRuntime.changed(level)
         return true
     }
 
@@ -204,7 +201,7 @@ internal object ArenaBridges {
         bridge.protectedUntil = level.gameTime + MatchRules.BRIDGE_REPAIR_INVULNERABLE_TICKS
         announce(level, bridge, "$team 修复了【${bridge.span.name}】，获得 30 秒保护")
         bridge.display(level)
-        MatchPersistence.save(level.server)
+        ArenaRuntime.changed(level, immediate = true)
     }
 
     private fun announce(level: ServerLevel, bridge: ArenaBridge, message: String) {

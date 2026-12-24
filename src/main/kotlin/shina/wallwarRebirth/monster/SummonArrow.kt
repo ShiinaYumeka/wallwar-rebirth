@@ -38,6 +38,7 @@ class SummonArrow(type: EntityType<out SummonArrow>, level: Level) : Arrow(type,
         if (target is Player && !Targeting.canTargetPlayer(target)) return false
         val ownerEntity = getOwner()
         if (ownerEntity != null && ownerEntity.isAlliedTo(target)) return false
+        if (target is HiveBee) return target.hostileTo(ownerTeam)
         val other = when (target) {
             is Player -> target.team?.name ?: ""
             is SummonedUnit -> target.summonedTeam

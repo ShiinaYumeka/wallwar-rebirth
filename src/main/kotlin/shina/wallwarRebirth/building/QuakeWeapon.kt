@@ -28,13 +28,12 @@ object QuakeWeapon {
     fun tick(site: SiteCoreBlockEntity, level: ServerLevel) {
         if (Match.phase != Match.Phase.FIGHT) return
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.QUAKE_INTERVAL.lastIndex)
-        val interval = MatchRules.QUAKE_INTERVAL[index]
+        if (!IntervalGate.ready(site, MatchRules.QUAKE_INTERVAL[index])) return
         val origin = Vec3.atCenterOf(site.blockPos)
         val target = select(site, level, origin, MatchRules.QUAKE_RANGE)
         val relay = if (target == null && !site.diffuse.isEmpty) relayOf(site, level) else null
-        val (nextAge, fire) = IntervalGate.step(site.actionAge, interval, target != null || relay != null)
-        site.actionAge = nextAge
-        if (!fire) return
+        if (target == null && relay == null) return
+        site.actionAge = 0
         site.setChanged()
         if (target != null) {
             strike(site, level, target, link = null)

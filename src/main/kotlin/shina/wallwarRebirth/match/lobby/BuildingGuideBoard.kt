@@ -13,7 +13,6 @@ import shina.wallwarRebirth.copy.DescriptionStyle
 import shina.wallwarRebirth.copy.GameCopy
 import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.ceil
-import kotlin.math.floor
 
 private data class GuideBuilding(
     val id: String,
@@ -129,6 +128,7 @@ private fun guideBuildings(): List<GuideBuilding> = listOf(
     GuideBuilding(Buildings.BASE.id, Buildings.BASE.displayName, Buildings.BASE, Items.BEACON),
     GuideBuilding(Buildings.WALL.id, Buildings.WALL.displayName, Buildings.WALL, Items.STONE_BRICKS),
     GuideBuilding(Buildings.TOWER.id, Buildings.TOWER.displayName, Buildings.TOWER, Items.CROSSBOW),
+    GuideBuilding(Buildings.HIVE.id, Buildings.HIVE.displayName, Buildings.HIVE, Items.BEE_NEST),
     GuideBuilding(Buildings.TESLA.id, Buildings.TESLA.displayName, Buildings.TESLA, Items.LIGHTNING_ROD),
     GuideBuilding(Buildings.BARRACKS.id, Buildings.BARRACKS.displayName, Buildings.BARRACKS, Items.CRAFTER),
     GuideBuilding(Buildings.CANNON.id, Buildings.CANNON.displayName, Buildings.CANNON, Items.DISPENSER),
@@ -260,7 +260,7 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
     Buildings.CANNON.id -> {
         val range = MatchRules.CANNON_RANGE.toInt()
         val center = MatchRules.CANNON_CENTER_DAMAGE[index].toInt()
-        val building = floor(MatchRules.CANNON_CENTER_DAMAGE[index] * MatchRules.CANNON_BUILDING_FRACTION + 0.5).toInt()
+        val building = MatchRules.blastDamage(MatchRules.CANNON_CENTER_DAMAGE[index])
         listOf(
             GuideOption(Items.ENDER_EYE, "射程 $range", count = range),
             intervalOption(MatchRules.CANNON_INTERVAL),
@@ -279,7 +279,7 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
     Buildings.GUIDED_CANNON.id -> {
         val cooldown = MatchRules.GUIDED_CANNON_COOLDOWN[index]
         val center = MatchRules.GUIDED_CANNON_CENTER_DAMAGE.toInt()
-        val building = floor(MatchRules.GUIDED_CANNON_CENTER_DAMAGE * MatchRules.CANNON_BUILDING_FRACTION + 0.5).toInt()
+        val building = MatchRules.blastDamage(MatchRules.GUIDED_CANNON_CENTER_DAMAGE)
         listOf(
             GuideOption(Items.CLOCK, "冷却 ${MatchRules.secondsText(cooldown)} 秒", count = wholeSeconds(cooldown)),
             GuideOption(Items.TNT, "中心伤害 $center", count = center),
@@ -331,6 +331,10 @@ private fun seekLines(definition: BuildingDefinition): List<String> = when (defi
     Buildings.TOWER.id -> listOf(
         "优先直射无遮挡的唤灵，其次是玩家",
         "无直射目标时，可射掉挡路的木板",
+    )
+    Buildings.HIVE.id -> listOf(
+        "优先攻击附近的敌方玩家和唤灵，其次攻击敌方建筑",
+        "超出警戒圈 ${MatchRules.HIVE_LEASH_EXTRA} 格或生命降至 ${MatchRules.HIVE_RETREAT_HP.toInt()} 时返巢",
     )
     Buildings.TESLA.id -> listOf(
         "跳过有蓄风的目标，优先电击玩家",

@@ -13,8 +13,8 @@ internal object ArenaTerrain {
 
     fun generate(level: ServerLevel, plan: ArenaLayout) {
         val bed = plan.bed
-        SurfaceOres.clearCache(level)
         val cursor = BlockPos.MutableBlockPos()
+        val pathCache = if (plan.gated) level.pathTypeCache else null
         fun put(x: Int, y: Int, z: Int, block: Block) {
             level.setBlock(cursor.set(x, y, z), block.defaultBlockState(), Block.UPDATE_NONE)
         }
@@ -30,6 +30,9 @@ internal object ArenaTerrain {
             for (p in listOf(floor, opposite)) {
                 val top = level.getHeight(Heightmap.Types.WORLD_SURFACE, p.x, p.z)
                 for (y in bed + 1 until top) put(p.x, y, p.z, Blocks.AIR)
+                // Bulk writes before chunks start ticking can leave the previous
+                // arena's BLOCKED/FENCE entries at foot and head height (incl. ore).
+                if (pathCache != null) for (y in p.y..p.y + 3) pathCache.invalidate(cursor.set(p.x, y, p.z))
             }
             fun pair(y: Int, block: Block) {
                 put(x, y, z, block)

@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.Level
+import net.minecraft.world.phys.Vec3
 import shina.wallwarRebirth.building.BuildingDefinition
 import shina.wallwarRebirth.building.BuildingFootprints
 import shina.wallwarRebirth.building.Buildings
@@ -73,17 +74,29 @@ object MatchPlacement {
             if (bases.any { chebyshev(cell, it.second) <= MatchRules.BASE_FORBID }) return "离基地太近"
         }
         if (bases.none { it.first == team }) return "没有队伍"
-        if (!independent && !hasFriendlyNearby(level, origin, team)) {
+        if (independent) return null
+        val terrain = ArenaRuntime.constructionTerrain(level)
+        if (terrain != null && terrain.crossesSummit(origin, cells)) return "建筑占地不能横跨峰顶断崖"
+        var obstructed = false
+        val connected = hasNearbyBuilding(level, origin, { core ->
+            val reachable = terrain == null || terrain.canExtend(core.blockPos, origin)
+            if (!reachable) obstructed = true
+            reachable
+        }) { friendly(it, team) }
+        if (!connected) {
+            if (obstructed) return if (terrain?.city != null) "请绕过残墙或击破腐木栅栏，沿通路延伸建筑"
+                else "请沿山路延伸建筑，登顶需击碎冰墙"
             val landing = ArenaBridges.nearLanding(level, origin)
             if (!landing || cells.none { hasFriendlyNearby(level, it, team) }) return "只能放在己方建筑 16 格内"
         }
         return null
     }
 
+    private fun friendly(core: SiteCoreBlockEntity, team: String) =
+        core.team == team && core.buildingId != Buildings.MINERAL_REACTOR.id && !core.commandPost
+
     fun hasFriendlyNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean =
-        hasNearbyBuilding(level, origin) {
-            it.team == team && it.buildingId != Buildings.MINERAL_REACTOR.id && !it.commandPost
-        }
+        hasNearbyBuilding(level, origin) { friendly(it, team) }
 
     internal fun hasHostileNearby(level: ServerLevel, origin: BlockPos, team: String): Boolean =
         team.isNotEmpty() && hasNearbyBuilding(level, origin) {
@@ -93,12 +106,13 @@ object MatchPlacement {
     internal fun deploymentTicks(level: ServerLevel, origin: BlockPos, team: String): Int {
         if (team.isEmpty()) return 0
         val range = MatchRules.BUILDING_PLACE_NEAR
+        val center = origin.center
         var friendlyWeight = 0.0
         var hostileWeight = 0.0
         var hasHostile = false
         for (core in SiteCores.inLevel(level)) {
             if (core.buildingId.isEmpty() || core.health <= 0 || core.isRemoved || core.team.isEmpty()) continue
-            val distance = nearestDistance(origin, core, range) ?: continue
+            val distance = nearestDistance(origin, center, core, range) ?: continue
             val weight = deploymentWeight(distance, range)
             when {
                 core.team == team -> friendlyWeight += weight
@@ -123,51 +137,38 @@ object MatchPlacement {
         )
     }
 
-    private fun nearestDistance(origin: BlockPos, core: SiteCoreBlockEntity, range: Double): Double? {
+    private fun nearestDistance(origin: BlockPos, center: Vec3, core: SiteCoreBlockEntity, range: Double): Double? {
         val limitSq = range * range
-        var bestSq = distanceSq(origin, core.blockPos)
-        for (part in core.partPositions) {
-            val sq = distanceSq(origin, part)
-            if (sq < bestSq) bestSq = sq
-        }
-        val definition = Buildings.byId(core.buildingId)
-        if (definition != null) {
-            for (cell in BuildingFootprints.cells(definition, core.blockPos, core.facingDirection())) {
-                val sq = distanceSq(origin, cell)
-                if (sq < bestSq) bestSq = sq
-            }
+        var bestSq = footprintDistanceSq(origin, core)
+        if (core.partBounds.distanceToSqr(center) <= minOf(bestSq, limitSq)) {
+            for (part in core.partPositions) bestSq = minOf(bestSq, origin.distSqr(part))
         }
         return if (bestSq <= limitSq) sqrt(bestSq) else null
     }
 
-    private fun distanceSq(origin: BlockPos, other: BlockPos): Double {
-        val dx = (origin.x + 0.5) - (other.x + 0.5)
-        val dy = (origin.y + 0.5) - (other.y + 0.5)
-        val dz = (origin.z + 0.5) - (other.z + 0.5)
-        return dx * dx + dy * dy + dz * dz
+    private fun footprintDistanceSq(origin: BlockPos, core: SiteCoreBlockEntity): Double {
+        val shape = Buildings.byId(core.buildingId)?.footprint ?: return origin.distSqr(core.blockPos)
+        return BuildingFootprints.distanceSq(shape, core.blockPos, core.facingDirection(), origin)
     }
 
-    private inline fun hasNearbyBuilding(level: ServerLevel, origin: BlockPos, matches: (SiteCoreBlockEntity) -> Boolean): Boolean {
-        val range = MatchRules.BUILDING_PLACE_NEAR
+    // Parts can supply the vanilla 3D range, but the walk must start at
+    // that same building's ground column. Check at most once per nearby core.
+    private inline fun hasNearbyBuilding(
+        level: ServerLevel,
+        origin: BlockPos,
+        connected: (SiteCoreBlockEntity) -> Boolean = { true },
+        matches: (SiteCoreBlockEntity) -> Boolean,
+    ): Boolean {
+        val rangeSq = MatchRules.BUILDING_PLACE_NEAR * MatchRules.BUILDING_PLACE_NEAR
+        val center = origin.center
         for (core in SiteCores.inLevel(level)) {
             if (core.buildingId.isEmpty() || core.health <= 0 || !matches(core)) continue
-            if (within(origin, core.blockPos, range)) return true
-            for (part in core.partPositions) {
-                if (within(origin, part, range)) return true
-            }
-            val definition = Buildings.byId(core.buildingId) ?: continue
-            for (cell in BuildingFootprints.cells(definition, core.blockPos, core.facingDirection())) {
-                if (within(origin, cell, range)) return true
-            }
+            val nearby = footprintDistanceSq(origin, core) <= rangeSq ||
+                (core.partBounds.distanceToSqr(center) <= rangeSq &&
+                    core.partPositions.any { origin.distSqr(it) <= rangeSq })
+            if (nearby && connected(core)) return true
         }
         return false
-    }
-
-    private fun within(origin: BlockPos, other: BlockPos, range: Double): Boolean {
-        val dx = (origin.x + 0.5) - (other.x + 0.5)
-        val dy = (origin.y + 0.5) - (other.y + 0.5)
-        val dz = (origin.z + 0.5) - (other.z + 0.5)
-        return dx * dx + dy * dy + dz * dz <= range * range
     }
 
     private fun tutorialRejection(

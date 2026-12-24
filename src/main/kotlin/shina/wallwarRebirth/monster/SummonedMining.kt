@@ -118,6 +118,7 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
 
     fun load(input: ValueInput) {
         minerCargo = input.getIntOr("MinerCargo", 0)
+        miningOre = null
         minerTicks = input.getIntOr("MinerTicks", 0)
         depositPos = readBrainPos(input, "Deposit")
         assignedAnchor = readBrainPos(input, "AssignedAnchor")
@@ -137,39 +138,42 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
             return
         }
         forceDeliver = false
-        minerPile.removeAll { !SurfaceOres.isMineableOre(level, BlockPos.of(it)) }
+        SurfaceOres.stepSharedOreCache(level, mob.blockPosition())
+        // Other miners can remove this target. Only revalidate the rest when choosing again.
+        val previous = miningOre
+        if (previous != null && !SurfaceOres.isMineableOre(level, BlockPos.of(previous))) {
+            minerPile.remove(previous)
+            miningOre = null
+            minerTicks = 0
+        }
+        if (miningOre == null) minerPile.removeAll { !SurfaceOres.isMineableOre(level, BlockPos.of(it)) }
         deferredOres.values.removeIf { mob.tickCount >= it }
         if ((mob.tickCount + mob.id) % MatchRules.TICKS_PER_SECOND == 0) {
+            val safe = safeOreFilter(level)
             val current = miningOre?.let(BlockPos::of)
-            if (current != null && !isSafeOre(level, current)) {
+            if (current != null && !safe(current)) {
                 minerPile.clear()
                 miningOre = null
                 minerTicks = 0
                 longTravel.reset()
             }
-        }
-        if (minerPile.isEmpty() && (mob.tickCount + mob.id) % MatchRules.TICKS_PER_SECOND == 0) {
-            val found = if (anchorSite != null) {
-                val anchorCenter = Vec3.atCenterOf(anchorSite.blockPos)
-                val local = SurfaceOres.nearestPile(level, anchorCenter, deferredOres.keys) { pos ->
-                    isSafeOre(level, pos) && Vec3.atCenterOf(pos).distanceToSqr(anchorCenter) <= ANCHOR_WORK_RADIUS_SQR
-                }
-                if (local.isNotEmpty()) {
-                    local
-                } else {
-                    if (minerCargo >= MatchRules.MINER_ORES_PER_CYCLE) {
+            if (minerPile.isEmpty()) {
+                val from = anchorSite?.let { Vec3.atCenterOf(it.blockPos) } ?: mob.position()
+                if (anchorSite != null) {
+                    SurfaceOres.nearestPileWithin(level, from, deferredOres.keys, ANCHOR_WORK_RADIUS_SQR, safe)
+                        .mapTo(minerPile) { it.asLong() }
+                    if (minerPile.isEmpty() && minerCargo >= MatchRules.MINER_ORES_PER_CYCLE) {
                         forceDeliver = true
                         deliver(level)
                         return
                     }
-                    SurfaceOres.nearestPile(level, anchorCenter, deferredOres.keys) { isSafeOre(level, it) }
                 }
-            } else {
-                SurfaceOres.nearestPile(level, mob.position(), deferredOres.keys) { isSafeOre(level, it) }
+                if (minerPile.isEmpty()) {
+                    SurfaceOres.nearestPile(level, from, deferredOres.keys, safe).mapTo(minerPile) { it.asLong() }
+                }
             }
-            minerPile.addAll(found.map { it.asLong() })
         }
-        val target = miningOre?.takeIf { it in minerPile && it !in deferredOres } ?: closestOre()
+        val target = miningOre ?: closestOre()
         if (miningOre != target) minerTicks = 0
         miningOre = target
         if (target == null) {
@@ -276,25 +280,33 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
         ) { distanceToCore(pos) <= reach }
     }
 
-    private fun isSafeOre(level: ServerLevel, pos: BlockPos): Boolean {
-        if (!ArenaRuntime.reachable(level, mob.blockPosition(), pos)) return false
-        val center = Vec3.atCenterOf(pos)
-        for (zone in dangerZones) {
-            if (zone.pos.distanceToSqr(center) <= DANGER_RADIUS_SQR) return false
-        }
+    private data class TowerRange(val pos: BlockPos, val radiusSquared: Double)
+
+    // Tower ownership and upgrades are stable during a single search, not across ticks.
+    private fun safeOreFilter(level: ServerLevel): (BlockPos) -> Boolean {
         val myTeam = unit.summonedTeam
-        if (myTeam.isEmpty()) return true
-        for (site in SiteCores.inLevel(level)) {
-            if (site.isRemoved || site.health <= 0 || !Buildings.isCombatDefense(site.buildingId)) continue
-            if (!Targeting.hostile(myTeam, site.team)) continue
-            val avoidRange = BuildingCombat.attackRange(site) + TOWER_SAFE_MARGIN
-            if (Vec3.atCenterOf(site.blockPos).distanceToSqr(center) <= avoidRange * avoidRange) return false
+        val towers = if (myTeam.isEmpty()) emptyList() else SiteCores.inLevel(level).mapNotNull { site ->
+            if (site.health <= 0 || !Buildings.isCombatDefense(site.buildingId) ||
+                !Targeting.hostile(myTeam, site.team)) return@mapNotNull null
+            val range = BuildingCombat.attackRange(site) + TOWER_SAFE_MARGIN
+            TowerRange(site.blockPos, range * range)
         }
+        val source = mob.blockPosition()
+        return { pos ->
+            dangerZones.none { pos.distToCenterSqr(it.pos) <= DANGER_RADIUS_SQR } &&
+                towers.none { it.pos.distSqr(pos) <= it.radiusSquared } &&
+                ArenaRuntime.reachable(level, source, pos) &&
+                (myTeam.isEmpty() || !hasThreat(level, Vec3.atCenterOf(pos), myTeam))
+        }
+    }
+
+    private fun hasThreat(level: ServerLevel, center: Vec3, myTeam: String): Boolean {
         val threatBox = AABB.ofSize(center, ENEMY_SAFE_RADIUS * 2.0, ENEMY_SAFE_RADIUS * 2.0, ENEMY_SAFE_RADIUS * 2.0)
-        val hasThreat = level.getEntitiesOfClass(LivingEntity::class.java, threatBox) { entity ->
+        return level.getEntitiesOfClass(LivingEntity::class.java, threatBox) { entity ->
             if (entity === mob || !entity.isAlive || entity.isRemoved) return@getEntitiesOfClass false
             when (entity) {
                 is ServerPlayer -> Targeting.canTargetPlayer(entity) && Targeting.hostile(myTeam, entity.team?.name.orEmpty())
+                is HiveBee -> entity.hostileTo(myTeam)
                 is SummonedUnit -> {
                     if (!Targeting.canSeek(entity) || !Targeting.hostile(myTeam, entity.summonedTeam)) return@getEntitiesOfClass false
                     val def = Monsters.byId(entity.kindId)
@@ -303,7 +315,6 @@ internal class SummonedMining(private val mob: Mob, private val unit: SummonedUn
                 else -> false
             }
         }.isNotEmpty()
-        return !hasThreat
     }
 
     private fun deferDeposit(pos: BlockPos) {

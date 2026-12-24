@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.StainedGlassPaneBlock
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import shina.wallwarRebirth.building.BuildingTemplates.Piece
+import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.rules.MatchRules
 
 object BuildingStyles {
@@ -302,7 +303,7 @@ object BuildingStyles {
             val owner = (level.getBlockEntity(pos) as? SiteStructureBlockEntity)?.corePos
             return owner != origin
         }
-        return !isNonSolid(level, pos)
+        return !isNonSolid(level, pos) && !ArenaRuntime.replaceableDecoration(level, pos)
     }
 
     fun isNonSolid(level: Level, pos: BlockPos): Boolean {
@@ -356,9 +357,8 @@ object BuildingStyles {
         val world = level as? ServerLevel ?: return false
         val block = level.getBlockState(pos).block
         if (block is SiteCoreBlock || block is SiteStructureBlock) return false
-        return SiteCores.all().any { core ->
-            core.level === world && !core.isRemoved && isProtectedPart(core, pos)
-        }
+        val core = SiteCores.partOwner(world, pos) ?: return false
+        return isProtectedPart(core, pos)
     }
 
     fun hasUnbreakableParts(id: String): Boolean =
@@ -378,9 +378,7 @@ object BuildingStyles {
         monsterCoreOnly(core.buildingId) && pos != core.blockPos && pos in core.partPositions
 
     fun ownerOfProtectedPart(level: ServerLevel, pos: BlockPos): SiteCoreBlockEntity? =
-        SiteCores.all().firstOrNull { core ->
-            core.level === level && !core.isRemoved && isUnbreakablePart(core, pos)
-        }
+        SiteCores.partOwner(level, pos)?.takeIf { hasUnbreakableParts(it.buildingId) && pos != it.blockPos }
 
     fun ensureRealParts(site: SiteCoreBlockEntity, level: ServerLevel) {
         if (!site.shapedPartsReady && usesShapedTemplateParts(site.buildingId) &&
@@ -505,6 +503,7 @@ object BuildingStyles {
             Buildings.LIBRARY.id -> CoreForm.LECTERN
             Buildings.ENCHANTING_TABLE.id -> CoreForm.ENCHANTING_TABLE
             Buildings.GRANARY.id -> CoreForm.BARREL
+            Buildings.HIVE.id -> CoreForm.BEE_NEST
             Buildings.SCARECROW.id -> CoreForm.HAY_BLOCK
             Buildings.BREWING_SHED.id -> CoreForm.BREWING_STAND
             else -> CoreForm.BEACON

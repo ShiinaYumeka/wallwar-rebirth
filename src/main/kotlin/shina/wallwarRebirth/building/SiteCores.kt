@@ -37,8 +37,11 @@ object SiteCores {
     fun find(level: Level, pos: BlockPos): SiteCoreBlockEntity? =
         byLevel[level]?.get(pos)?.takeUnless { it.isRemoved }
 
+    internal fun partOwner(level: Level, pos: BlockPos): SiteCoreBlockEntity? =
+        byLevel[level]?.values?.firstOrNull { !it.isRemoved && pos in it.partPositions }
+
     fun ownsBlock(level: Level, pos: BlockPos): Boolean =
-        byLevel[level]?.values?.any { !it.isRemoved && (it.blockPos == pos || pos in it.partPositions) } == true
+        find(level, pos) != null || partOwner(level, pos) != null
 
     fun insideBuilding(level: Level, pos: BlockPos): Boolean {
         val cores = byLevel[level] ?: return false

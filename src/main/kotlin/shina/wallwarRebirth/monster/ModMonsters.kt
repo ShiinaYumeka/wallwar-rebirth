@@ -63,6 +63,8 @@ object ModMonsters {
         private set
     lateinit var RAVAGER: EntityType<SummonedRavager>
         private set
+    lateinit var HIVE_BEE: EntityType<HiveBee>
+        private set
     lateinit var VEX: EntityType<SummonedVex>
         private set
     lateinit var VILLAGER: EntityType<SummonedVillager>
@@ -111,6 +113,9 @@ object ModMonsters {
         FabricDefaultAttributeRegistry.register(ILLUSIONER, Illusioner.createAttributes())
         RAVAGER = register("summoned_ravager", ::SummonedRavager, MobCategory.MONSTER, 1.95f, 2.2f, 10)
         FabricDefaultAttributeRegistry.register(RAVAGER, Ravager.createAttributes())
+        HIVE_BEE = register("hive_bee", ::HiveBee, MobCategory.MISC, 0.7f, 0.6f, 6, transient = true)
+        FabricDefaultAttributeRegistry.register(HIVE_BEE, net.minecraft.world.entity.animal.bee.Bee.createAttributes())
+
         VEX = register("summoned_vex", ::SummonedVex, MobCategory.MONSTER, 0.4f, 0.8f, 8)
         FabricDefaultAttributeRegistry.register(VEX, Vex.createAttributes())
         VILLAGER = register("summoned_villager", ::SummonedVillager, MobCategory.MISC, 0.6f, 1.95f, 8)
@@ -207,6 +212,7 @@ object ModMonsters {
         width: Float,
         height: Float,
         tracking: Int,
+        transient: Boolean = false,
     ): EntityType<T> {
         val id = WallwarMod.idOf(path)
         val key = ResourceKey.create(Registries.ENTITY_TYPE, id)
@@ -216,6 +222,7 @@ object ModMonsters {
             EntityType.Builder.of(factory, category)
                 .sized(width, height)
                 .clientTrackingRange(tracking)
+                .apply { if (transient) noSave() }
                 .noLootTable()
                 .build(key),
         )

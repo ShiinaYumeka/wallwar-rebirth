@@ -82,6 +82,7 @@ internal class MinerDefense(private val miner: SummonedMiner) {
         if (target === miner || !target.isAlive || target.isRemoved || target.level() !== miner.level()) return false
         return when (target) {
             is ServerPlayer -> Targeting.canTargetPlayer(target) && Targeting.hostile(miner.summonedTeam, target.team?.name.orEmpty())
+            is HiveBee -> target.hostileTo(miner.summonedTeam)
             is SummonedUnit -> Targeting.hostile(miner.summonedTeam, target.summonedTeam)
             else -> false
         }

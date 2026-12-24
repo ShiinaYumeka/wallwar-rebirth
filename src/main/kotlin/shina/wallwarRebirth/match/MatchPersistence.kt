@@ -31,7 +31,8 @@ object MatchPersistence {
         tag.putInt("StartingCopper", Match.startingResources.copper)
         tag.putString("SelectedMap", Match.selectedMapId)
         tag.putString("ActiveMap", Match.activeMapId)
-        current.getLevel(MatchRules.DIMENSION)?.let { ArenaRuntime.save(it, tag) }
+        val arena = current.getLevel(MatchRules.DIMENSION)
+        if (arena != null) ArenaRuntime.save(arena, tag)
         tag.putLong("RedBase", Match.redBase.asLong())
         tag.putLong("BlueBase", Match.blueBase.asLong())
         writeSpawn(tag, "RedSpawn", Match.redSpawn)
@@ -71,12 +72,15 @@ object MatchPersistence {
         }
         tag.put("Members", list)
         TeamWarehouses.write(tag, ops)
-        if (Match.isFight()) current.getLevel(MatchRules.DIMENSION)?.let { Observer.write(tag, it) }
+        if (Match.isFight() && arena != null) Observer.write(tag, arena)
         MatchSaveFile.write(file(current), tag)
+        if (arena != null) ArenaRuntime.saved(arena)
     }
 
     internal fun load(current: MinecraftServer) {
-        val tag = MatchSaveFile.read(file(current)) ?: return
+        // A fresh save in the same JVM must restore defaults, including the
+        // member roster, warehouses and observer state from the previous world.
+        val tag = MatchSaveFile.read(file(current)) ?: CompoundTag()
         val phase = runCatching { Match.Phase.valueOf(tag.getStringOr("Phase", Match.Phase.LOBBY.name)) }
             .getOrDefault(Match.Phase.LOBBY)
         Observer.restore(tag)

@@ -1,7 +1,4 @@
 package shina.wallwarRebirth.world
-import shina.wallwarRebirth.contract.Ports
-import shina.wallwarRebirth.match.Match
-import shina.wallwarRebirth.profession.Classes
 
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
@@ -16,13 +13,19 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.levelgen.Heightmap
+import shina.wallwarRebirth.building.SiteCores
+import shina.wallwarRebirth.contract.Ports
+import shina.wallwarRebirth.match.Match
+import shina.wallwarRebirth.profession.Classes
 import java.util.WeakHashMap
 
 object SurfaceOres {
     private const val CACHE_COLUMNS_PER_TICK = 512
     private const val CACHE_REFRESH_TICKS = 200L
 
-    private data class Bounds(val minX: Int, val maxX: Int, val minZ: Int, val maxZ: Int)
+    private data class Bounds(val minX: Int, val maxX: Int, val minZ: Int, val maxZ: Int) {
+        operator fun contains(pos: BlockPos) = pos.x in minX..maxX && pos.z in minZ..maxZ
+    }
 
     private class RegionOreCache(val bounds: Bounds) {
         val snapshot: MutableSet<BlockPos> = LinkedHashSet()
@@ -60,72 +63,59 @@ object SurfaceOres {
     }
 
     fun isMineableOre(level: ServerLevel, pos: BlockPos): Boolean =
-        isOre(level.getBlockState(pos).block) && !shina.wallwarRebirth.building.SiteCores.ownsBlock(level, pos)
+        isOre(level.getBlockState(pos).block) && !ArenaRuntime.protectedBlock(level, pos) && !SiteCores.ownsBlock(level, pos)
 
     fun nearestPile(
         level: ServerLevel,
         from: Vec3,
         ignore: Set<Long> = emptySet(),
         accept: (BlockPos) -> Boolean = { true },
+    ): List<BlockPos> = nearestPileWithin(level, from, ignore, Double.POSITIVE_INFINITY, accept)
+
+    internal fun nearestPileWithin(
+        level: ServerLevel,
+        from: Vec3,
+        ignore: Set<Long>,
+        radiusSquared: Double,
+        accept: (BlockPos) -> Boolean,
     ): List<BlockPos> {
-        val ores = ArrayList<BlockPos>()
-        val tutorialBounds = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
-            shina.wallwarRebirth.tutorial.TutorialManager.slotBoundsFor(from)
-        } else {
-            null
+        val cache = cacheFor(level, BlockPos.containing(from)) ?: return emptyList()
+        return OrePile.nearest(cache.snapshot, from, radiusSquared) { pos ->
+            if (pos.asLong() in ignore || !level.chunkSource.hasChunk(pos.x shr 4, pos.z shr 4) ||
+                !isMineableOre(level, pos)) return@nearest false
+            // An explosion, new roof or building may have changed this column since the last sweep.
+            val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.x, pos.z)
+            pos.y in top - 2..top + 1 && accept(pos)
         }
-        val minX: Int
-        val maxX: Int
-        val minZ: Int
-        val maxZ: Int
-        if (tutorialBounds != null) {
-            minX = tutorialBounds.minX + 1
-            maxX = tutorialBounds.maxX
-            minZ = tutorialBounds.minZ + 1
-            maxZ = tutorialBounds.maxZ
-        } else {
-            val size = Match.mapSize
-            val min = -size / 2
-            val max = min + size - 1
-            minX = min + 1
-            maxX = max
-            minZ = min + 1
-            maxZ = max
+    }
+
+    /** Seed from the generated columns, including both layers. Restored worlds may
+     * already be partly mined, so the first incremental sweep reconciles them. */
+    internal fun install(level: ServerLevel, plan: ArenaLayout, restored: Boolean) {
+        clearCache(level)
+        val cache = register(level, Bounds(plan.min + 1, plan.max - 1, plan.min + 1, plan.max - 1))
+        for (p in plan.ores.keys) {
+            if (p !in cache.bounds) continue
+            cache.snapshot.add(p)
+            cache.snapshot.add(p.above())
         }
-        for (x in minX until maxX) {
-            for (z in minZ until maxZ) {
-                val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
-                for (y in top - 2..top + 1) {
-                    val pos = BlockPos(x, y, z)
-                    if (pos.asLong() !in ignore && isMineableOre(level, pos) && accept(pos)) ores.add(pos)
-                }
-            }
+        plan.scatter.keys.filterTo(cache.snapshot) { it in cache.bounds }
+        cache.hasSnapshot = !restored
+        if (!restored) {
+            cache.cursorX = cache.bounds.maxX + 1
+            cache.sweepFinishedAt = level.gameTime
         }
-        if (ores.isEmpty()) return emptyList()
-        val start = ores.minBy { from.distanceToSqr(Vec3.atCenterOf(it)) }
-        val left = ores.map { it.asLong() }.toMutableSet()
-        val pile = ArrayList<BlockPos>()
-        val queue = ArrayDeque<BlockPos>()
-        queue.add(start)
-        left.remove(start.asLong())
-        while (queue.isNotEmpty()) {
-            val pos = queue.removeFirst()
-            pile.add(pos)
-            for (dx in -1..1) {
-                for (dz in -1..1) {
-                    for (dy in -1..1) {
-                        if (dx == 0 && dy == 0 && dz == 0) continue
-                        val near = pos.offset(dx, dy, dz)
-                        if (left.remove(near.asLong())) queue.add(near)
-                    }
-                }
-            }
-        }
-        return pile
+    }
+
+    internal fun noteOrePlaced(level: ServerLevel, pos: BlockPos) {
+        val cache = cacheFor(level, pos) ?: return
+        val placed = pos.immutable()
+        if (cache.snapshot.add(placed)) cache.version++
+        if (cache.cursorX <= cache.bounds.maxX) cache.scanning.add(placed)
     }
 
     fun stepSharedOreCache(level: ServerLevel, origin: BlockPos) {
-        val cache = cacheFor(level, origin)
+        val cache = cacheFor(level, origin) ?: return
         val now = level.gameTime
         if (cache.lastSteppedTick == now) return
         if (cache.cursorX > cache.bounds.maxX) {
@@ -135,14 +125,16 @@ object SurfaceOres {
             cache.scanning.clear()
         }
         cache.lastSteppedTick = now
+        val cursor = BlockPos.MutableBlockPos()
         var processed = 0
         while (cache.cursorX <= cache.bounds.maxX && processed < CACHE_COLUMNS_PER_TICK) {
             val x = cache.cursorX
             val z = cache.cursorZ
-            val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
-            for (y in top - 2..top + 1) {
-                val pos = BlockPos(x, y, z)
-                if (isMineableOre(level, pos)) {
+            if (level.chunkSource.hasChunk(x shr 4, z shr 4)) {
+                val top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)
+                for (y in top - 2..top + 1) {
+                    if (!isMineableOre(level, cursor.set(x, y, z))) continue
+                    val pos = cursor.immutable()
                     cache.scanning.add(pos)
                     if (!cache.hasSnapshot) cache.snapshot.add(pos)
                 }
@@ -180,10 +172,10 @@ object SurfaceOres {
     }
 
     fun cacheVersion(level: ServerLevel, origin: BlockPos): Int =
-        cacheFor(level, origin).version
+        cacheFor(level, origin)?.version ?: 0
 
     fun cachedOresNear(level: ServerLevel, center: BlockPos, radius: Int): Pair<Int, Boolean> {
-        val cache = cacheFor(level, center)
+        val cache = cacheFor(level, center) ?: return 0 to false
         val radiusSq = radius * radius
         var count = 0
         for (pos in cache.snapshot) {
@@ -194,27 +186,24 @@ object SurfaceOres {
         return count to cache.hasSnapshot
     }
 
-    private fun cacheFor(level: ServerLevel, origin: BlockPos): RegionOreCache {
-        val bounds = boundsFor(level, Vec3.atCenterOf(origin))
-        val levelCaches = caches.getOrPut(level) { HashMap() }
-        return levelCaches.getOrPut(bounds) { RegionOreCache(bounds) }
+    // Regions belong to their generator. Never fall back to the match bounds
+    // for a tutorial slot that is being created, recycled or unloaded.
+    private fun register(level: ServerLevel, bounds: Bounds): RegionOreCache {
+        val cache = RegionOreCache(bounds)
+        caches.getOrPut(level) { HashMap() }[bounds] = cache
+        return cache
     }
 
-    private fun boundsFor(level: ServerLevel, from: Vec3): Bounds {
-        val tutorialBounds = if (shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(level)) {
-            shina.wallwarRebirth.tutorial.TutorialManager.slotBoundsFor(from)
-        } else {
-            null
-        }
-        return if (tutorialBounds != null) {
-            Bounds(tutorialBounds.minX + 1, tutorialBounds.maxX - 1, tutorialBounds.minZ + 1, tutorialBounds.maxZ - 1)
-        } else {
-            val size = Match.mapSize
-            val min = -size / 2 + 1
-            val max = -size / 2 + size - 2
-            Bounds(min, max, min, max)
-        }
+    internal fun registerRegion(level: ServerLevel, xs: IntRange, zs: IntRange) {
+        register(level, Bounds(xs.first, xs.last, zs.first, zs.last))
     }
+
+    internal fun removeRegion(level: ServerLevel, center: BlockPos) {
+        caches[level]?.keys?.removeIf { center in it }
+    }
+
+    private fun cacheFor(level: ServerLevel, origin: BlockPos): RegionOreCache? =
+        caches[level]?.values?.firstOrNull { origin in it.bounds }
 
     fun isOre(block: Block): Boolean = handles(block)
 

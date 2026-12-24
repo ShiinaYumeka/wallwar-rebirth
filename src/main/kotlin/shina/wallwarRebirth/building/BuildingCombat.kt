@@ -26,6 +26,7 @@ import kotlin.math.sqrt
 
 object BuildingCombat {
     internal fun attackRange(site: SiteCoreBlockEntity): Double = when (site.buildingId) {
+        Buildings.HIVE.id -> MatchRules.HIVE_RADIUS[site.buildingLevel - 1].toDouble()
         Buildings.TESLA.id -> teslaRange(site)
         Buildings.QUAKE.id -> MatchRules.QUAKE_RANGE
         Buildings.TOWER.id -> MatchRules.TOWER_RANGE[(site.buildingLevel - 1).coerceIn(0, MatchRules.TOWER_RANGE.lastIndex)]
@@ -51,6 +52,7 @@ object BuildingCombat {
             }
             Buildings.WALL.id -> tickWall(site)
             Buildings.TOWER.id -> tickTower(site, level)
+            Buildings.HIVE.id -> site.colony?.tick(site, level)
             Buildings.TESLA.id -> tickTesla(site, level)
             Buildings.CANNON.id -> tickCannon(site, level)
             Buildings.QUAKE.id -> QuakeWeapon.tick(site, level)
@@ -109,13 +111,11 @@ object BuildingCombat {
 
     private fun tickTesla(site: SiteCoreBlockEntity, level: ServerLevel) {
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.TESLA_DAMAGE.lastIndex)
+        if (!IntervalGate.ready(site, MatchRules.TESLA_INTERVAL[index])) return
         val range = attackRange(site)
         val origin = Vec3.atCenterOf(site.blockPos)
-        val target = teslaTarget(site, level, origin, range)
-        val interval = MatchRules.TESLA_INTERVAL[index]
-        val (nextAge, fire) = IntervalGate.step(site.actionAge, interval, target != null)
-        site.actionAge = nextAge
-        if (!fire || target == null) return
+        val target = teslaTarget(site, level, origin, range) ?: return
+        site.actionAge = 0
         site.setChanged()
         val charged = if (site.diffuse.isEmpty) emptyList() else chargedSummons(site, level, origin, range)
         val damage = MatchRules.TESLA_DAMAGE[index].toFloat()
@@ -202,34 +202,22 @@ object BuildingCombat {
     private fun tickCannon(site: SiteCoreBlockEntity, level: ServerLevel) {
         val index = (site.buildingLevel - 1).coerceIn(0, MatchRules.CANNON_CENTER_DAMAGE.lastIndex)
         val interval = CannonCrew.cannonInterval(site)
-        val wide = !site.reinforce.isEmpty
-        if (site.gunner != null && !site.diffuse.isEmpty) {
-            val rider = CannonCrew.rider(site, level)
-            if (rider == null) {
-                if (CannonCrew.holding(site, level)) {
-                    if (site.actionAge < interval) site.actionAge++
-                    return
-                }
-            } else {
-                if (CannonCrew.tickWaiting(site, level, rider)) return
-                val aimed = cannonTarget(site, level)
-                val (waitingAge, waitingFire) = IntervalGate.step(site.actionAge, interval, aimed != null)
-                site.actionAge = waitingAge
-                if (!waitingFire || aimed == null) {
-                    CannonCrew.showCountdown(rider, interval - waitingAge)
-                    return
-                }
-                site.setChanged()
-                CannonShell.launchManned(level, site, rider, MatchRules.CANNON_CENTER_DAMAGE[index], wide)
-                return
-            }
+        val crew = site.gunner != null && !site.diffuse.isEmpty
+        val rider = if (crew) CannonCrew.rider(site, level) else null
+        if (rider != null && CannonCrew.tickWaiting(site, level, rider)) return
+        val ready = IntervalGate.ready(site, interval)
+        if (crew && rider == null && CannonCrew.holding(site, level)) return
+        val target = if (ready) cannonTarget(site, level) else null
+        if (target == null) {
+            if (rider != null) CannonCrew.showCountdown(rider, interval - site.actionAge)
+            return
         }
-        val target = cannonTarget(site, level)
-        val (nextAge, fire) = IntervalGate.step(site.actionAge, interval, target != null)
-        site.actionAge = nextAge
-        if (!fire || target == null) return
+        site.actionAge = 0
         site.setChanged()
-        CannonShell.launch(level, site, target, MatchRules.CANNON_CENTER_DAMAGE[index], wide)
+        val damage = MatchRules.CANNON_CENTER_DAMAGE[index]
+        val wide = !site.reinforce.isEmpty
+        if (rider != null) CannonShell.launchManned(level, site, rider, damage, wide)
+        else CannonShell.launch(level, site, target, damage, wide)
     }
 
     private fun cannonTarget(site: SiteCoreBlockEntity, level: ServerLevel): Vec3? =

@@ -7,9 +7,9 @@ import shina.wallwarRebirth.WallwarMod
 
 object MatchRules {
     const val TICKS_PER_SECOND = 20
-    const val BARRIER_ICE_HEALTH = 50
+    const val BARRIER_ICE_HEALTH = 30
     const val BARRIER_ROCK_HEALTH = 45
-    const val BARRIER_FENCE_HEALTH = 40
+    const val BARRIER_FENCE_HEALTH = 20
     const val CANYON_WIDTH = 12
     const val CANYON_DEPTH = 8
     const val RUINS_WALL_HEIGHT = 5
@@ -85,7 +85,7 @@ object MatchRules {
     const val LORD_TOWER_HEALTH_BONUS = 5
     const val LORD_FORMATION_RADIUS = 16.0
     const val LORD_FORMATION_TICKS = 25 * TICKS_PER_SECOND
-    const val LORD_SKILL_COOLDOWN_TICKS = 120 * TICKS_PER_SECOND
+    const val LORD_SKILL_COOLDOWN_TICKS = 90 * TICKS_PER_SECOND
     const val WORMHOLE_SKILL_COOLDOWN_TICKS = TICKS_PER_SECOND
     const val COMMANDER_SKILL_COOLDOWN_TICKS = 60 * TICKS_PER_SECOND
     const val COMMAND_POST_ECHO = 2
@@ -150,6 +150,19 @@ object MatchRules {
     const val TOWER_TIE_DISTANCE = 0.001
     const val TOWER_PIERCE_HITS = 3
     const val TOWER_SPREAD_DEGREES = 10.0
+    const val HIVE_PRICE_WHEAT = 32
+    val HIVE_UPGRADES = listOf(32, 48)
+    val HIVE_HEALTH = listOf(20, 30, 40)
+    val HIVE_CAPACITY = listOf(2, 3, 4)
+    val HIVE_RADIUS = listOf(10, 12, 14)
+    val HIVE_BROOD_SECONDS = listOf(18, 15, 12)
+    const val HIVE_RECOVERY_TICKS = 8 * TICKS_PER_SECOND
+    const val HIVE_ATTACK_TICKS = 30
+    const val HIVE_STING = 3f
+    const val HIVE_SIEGE = 1
+    const val HIVE_LEASH_EXTRA = 3
+    const val HIVE_RETREAT_HP = 3f
+
     val TESLA_HEALTH = listOf(10, 10, 10)
     const val TESLA_REINFORCE_TWO_HEALTH = 10
     const val TESLA_RANGE = 16.0
@@ -186,8 +199,8 @@ object MatchRules {
 
     val CANNON_HEALTH = listOf(10, 10, 10)
     const val CANNON_RANGE = 32.0
-    const val CANNON_INTERVAL = 10 * TICKS_PER_SECOND
-    val CANNON_CENTER_DAMAGE = listOf(20.0, 30.0, 40.0)
+    const val CANNON_INTERVAL = 9 * TICKS_PER_SECOND
+    val CANNON_CENTER_DAMAGE = listOf(10.0, 20.0, 30.0)
     const val CANNON_PRICE_COPPER = 32
     const val CANNON_UPGRADE_2_COPPER = 32
     const val CANNON_UPGRADE_3_COPPER = 32
@@ -197,7 +210,12 @@ object MatchRules {
     const val CANNON_POWER_WIDE = 6.0
     const val CANNON_FALLOFF = 8.0
     const val CANNON_FALLOFF_WIDE = 12.0
+    const val SHOP_TNT_CENTER_DAMAGE = 30.0
     const val CANNON_BUILDING_FRACTION = 0.25
+
+    fun blastDamage(center: Double): Int =
+        kotlin.math.floor(center * CANNON_BUILDING_FRACTION + 0.5).toInt()
+
     const val CANNON_TIE_DISTANCE = 0.001
     const val RELAY_HEALTH = 30
     const val RELAY_PRICE_IRON = 48
@@ -290,10 +308,8 @@ object MatchRules {
     const val TELEPORT_SPIRE_HEALTH = 50
     const val SUPER_WEAPON_AIM_HEIGHT_FACTOR = 0.4
     const val TELEPORT_SPOT_SEARCH_RADIUS = 8
-    const val MECHANIC_SKILL_COOLDOWN_SECONDS = 60
+    const val MECHANIC_SKILL_COOLDOWN_SECONDS = 30
     const val MECHANIC_AIM_SECONDS = 10
-    const val MECHANIC_MARK_RADIUS = 8.0
-    const val MECHANIC_GLOW_SECONDS = 10
     val TELEPORT_SPIRE_COOLDOWN = listOf(480, 400, 320).map { it * TICKS_PER_SECOND }
     val QUAKE_HEALTH = listOf(10, 15, 20)
     const val QUAKE_RANGE = 24.0
@@ -491,6 +507,7 @@ object MatchRules {
     const val PILLAR_PLACE_TICKS = 10
     const val TOWER_MUZZLE_ABOVE = 0.4
     const val BUILDING_PLACE_NEAR = 16.0
+    const val BUILDING_ROUTE_LIMIT = 24
     const val BUILDING_DEPLOYMENT_TICKS = 5 * TICKS_PER_SECOND
     const val BUILDING_DEPLOYMENT_MIN_TICKS = 2 * TICKS_PER_SECOND
     const val BUILDING_DEPLOYMENT_MAX_TICKS = 10 * TICKS_PER_SECOND

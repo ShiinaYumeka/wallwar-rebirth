@@ -38,7 +38,7 @@ internal object ArenaMaps {
             listOf("红砂岩裂谷 · 东西左右对峙", "四角高台藏深矿，反应堆坐落两端谷底", "凿开主桥崩岩或修通中桥发起总攻"),
             { size, _, decorated -> CanyonFortressMap.layout(size, decorated) }),
         ArenaMapSpec(RUINS_ID, "苔石遗迹", Items.MOSSY_STONE_BRICKS, "苔石古城 · 宽街暗院 · 中心四矿神庙环",
-            listOf("对角古城遗迹 · 窄林隔断与宽阔主街", "中央神庙祭坛四矿环，遍布街角散矿", "击破腐木栅栏可抄近路突袭隐藏矿院"),
+            listOf("对角古城遗迹 · 窄林隔断与宽阔主街", "中央神庙四面通行，东西路口争夺深矿", "击破内外腐木栅栏，争夺隐藏矿院深矿"),
             { size, _, decorated -> MossyRuinsMap.layout(size, decorated) }),
     )
 
@@ -49,8 +49,30 @@ internal object ArenaMaps {
 
 internal enum class ArenaTheme { PLAINS, CORAL_ISLANDS, FROZEN_HIGHLANDS, CANYON_FORTRESS, MOSSY_RUINS }
 
-internal class ArenaLayout(val size: Int, val theme: ArenaTheme, val decorated: Boolean = true) {
+internal class ArenaLayout(
+    val size: Int,
+    val theme: ArenaTheme,
+    val decorated: Boolean = true,
+    val gated: Boolean = false,
+    val temple: Boolean = false,
+) {
     val scenery = ArenaScenery()
+    val decorations = if (gated) ArenaDecorations() else null
+
+    // Use the original terrain columns, never a tower's height or player scaffolding.
+    fun canExtend(source: BlockPos, target: BlockPos): Boolean =
+        !gated || requireNotNull(terrainRoutes).within(source, target, MatchRules.BUILDING_ROUTE_LIMIT)
+
+    fun crossesSummit(origin: BlockPos, cells: Set<BlockPos>): Boolean {
+        if (!gated || theme != ArenaTheme.FROZEN_HIGHLANDS) return false
+        // A one-step transition on the open ramp is a valid foundation.
+        // Never let a wide footprint straddle the unconnected cliff instead.
+        val floor = surface(origin.x, origin.z).y
+        return cells.any {
+            val y = surface(it.x, it.z).y
+            (floor >= 77) != (y >= 77) && kotlin.math.abs(floor - y) > 1
+        }
+    }
 
     val ocean get() = theme == ArenaTheme.CORAL_ISLANDS
     val canyon get() = theme == ArenaTheme.CANYON_FORTRESS
@@ -134,7 +156,14 @@ internal class ArenaLayout(val size: Int, val theme: ArenaTheme, val decorated: 
             Triple(id + "_opposite", names.second, blocks.map(::mirror)))) {
             val top = parts.maxOf { it.y }
             val label = parts[parts.size / 2].atY(top + 1)
-            barriers += BarrierSpan(key, name, parts, style.hp, label, style)
+            // Old saves keep their original gate geometry and durability.
+            val hp = when {
+                gated -> style.hp
+                style == BarrierStyle.ICE -> 50
+                style == BarrierStyle.FENCE -> 40
+                else -> style.hp
+            }
+            barriers += BarrierSpan(key, name, parts, hp, label, style)
             for (p in parts) {
                 reserve(p)
                 closed.add(p.atY(0))
