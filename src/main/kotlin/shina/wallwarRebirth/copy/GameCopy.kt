@@ -6,6 +6,7 @@ object GameCopy {
     private val buildings = mapOf(
         "base" to listOf(
             "生产基础资源，存入团队仓库",
+            "只承受 20% 的爆炸建筑伤害，向下取整",
             "每局可在基地面板发动一次背水一战",
         ),
         "wall" to listOf(
@@ -14,7 +15,7 @@ object GameCopy {
             "唤灵·蜘蛛会绕过城墙",
         ),
         "tower" to listOf(
-            "射程 12/16/20 格，每 1.2 秒射击一次",
+            "射程 12/16/20 格，每 ${MatchRules.TOWER_INTERVAL.joinToString("/") { MatchRules.secondsText(it) }} 秒射击一次",
             "箭速 2/3/4，基础伤害 2",
             "没有可直射的目标时，可射掉挡路的木板",
         ),

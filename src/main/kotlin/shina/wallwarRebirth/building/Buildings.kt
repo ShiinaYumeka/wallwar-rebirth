@@ -6,6 +6,8 @@ import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.ceil
 
 object Buildings {
+    private val blastResistance = listOf(LevelNote(1, "爆炸只造成 20% 的建筑伤害，向下取整"))
+
     val BASE = BuildingDefinition(
         id = "base",
         displayName = "基地",
@@ -55,6 +57,7 @@ object Buildings {
         healthByLevel = List(3) { MatchRules.BASE_HEALTH },
         icon = Items.BEACON,
         summary = "生产矿物并存入团队仓库",
+        details = blastResistance,
         acceptsModules = true,
         acceptsDiffusion = true,
     )
@@ -74,7 +77,7 @@ object Buildings {
         healthByLevel = MatchRules.WALL_HEALTH,
         icon = Items.STONE_BRICKS,
         summary = "阻挡敌人，蜘蛛会绕过",
-        details = listOf(LevelNote(1, "爆炸只造成 20% 的建筑伤害，向下取整")),
+        details = blastResistance,
         footprint = Footprint.WALL_9,
         acceptsModules = true,
         acceptsDiffusion = true,

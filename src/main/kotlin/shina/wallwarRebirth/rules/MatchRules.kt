@@ -127,13 +127,13 @@ object MatchRules {
     const val BASE_DIAMOND_PERCENT = 10
     const val BASE_DIAMOND_COUNT = 1
 
+    // Bases and walls take one fifth of the rounded building damage, including zero.
+    fun reducedBlastDamage(amount: Int): Int = amount / 5
+
     val WALL_HEALTH = listOf(60, 90, 120)
     const val WALL_PRICE_COPPER = 12
     const val WALL_UPGRADE_2_COPPER = 12
     const val WALL_UPGRADE_3_COPPER = 12
-    // Apply to the already rounded building damage. Small blasts may deal zero.
-    fun wallBlastDamage(amount: Int): Int = amount / 5
-
     const val WALL_THORNS_DAMAGE = 4
     const val WALL_HEAL_AMOUNT = 1
     const val WALL_HEAL_TICKS = 2 * TICKS_PER_SECOND
@@ -142,7 +142,7 @@ object MatchRules {
     val TOWER_RANGE = listOf(12.0, 16.0, 20.0)
     val TOWER_SPEED = listOf(2f, 3f, 4f)
     const val TOWER_ARROW_BASE_DAMAGE = 2.0
-    val TOWER_INTERVAL = List(3) { 24 }
+    val TOWER_INTERVAL = listOf(30, 24, 20)
     fun towerInterval(rankIndex: Int, reinforced: Boolean): Int {
         val ticks = TOWER_INTERVAL[rankIndex]
         return if (reinforced) ticks * 3 / 5 else ticks

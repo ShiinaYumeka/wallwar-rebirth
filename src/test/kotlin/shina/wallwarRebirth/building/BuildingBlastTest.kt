@@ -36,11 +36,17 @@ class BuildingBlastTest {
     }
 
     @Test
-    fun wallResistanceFloorsAfterBuildingDamageIsRounded() {
-        check((0..4).all { MatchRules.wallBlastDamage(it) == 0 })
-        check(listOf(5, 8, 9, 10, 13, 30).map(MatchRules::wallBlastDamage) == listOf(1, 1, 1, 2, 2, 6))
+    fun baseAndWallResistanceFloorsAfterBuildingDamageIsRounded() {
+        check((0..4).all { MatchRules.reducedBlastDamage(it) == 0 })
+        check(listOf(5, 8, 9, 10, 13, 30).map(MatchRules::reducedBlastDamage) == listOf(1, 1, 1, 2, 2, 6))
         val shots = MatchRules.CANNON_CENTER_DAMAGE
-        check(shots.map { MatchRules.wallBlastDamage(MatchRules.blastDamage(it)) } == listOf(1, 1, 2))
+        check(shots.map { MatchRules.reducedBlastDamage(MatchRules.blastDamage(it)) } == listOf(1, 1, 2))
+    }
+
+    @Test
+    fun baseAndWallReduceHandThrownAndGuidedDamageOnce() {
+        check(MatchRules.reducedBlastDamage(MatchRules.blastDamage(MatchRules.SHOP_TNT_CENTER_DAMAGE)) == 1)
+        check(MatchRules.reducedBlastDamage(MatchRules.blastDamage(MatchRules.GUIDED_CANNON_CENTER_DAMAGE)) == 6)
     }
 
     @Test

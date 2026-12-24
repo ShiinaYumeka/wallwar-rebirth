@@ -36,7 +36,10 @@ object BuildingBlast {
             else site.partPositions.firstOrNull {
                 hit(center, radiusSquared, it) && !level.getBlockState(it).isAir
             } ?: continue
-            val damage = if (site.buildingId == Buildings.WALL.id) MatchRules.wallBlastDamage(amount) else amount
+            val damage = when (site.buildingId) {
+                Buildings.BASE.id, Buildings.WALL.id -> MatchRules.reducedBlastDamage(amount)
+                else -> amount
+            }
             if (damage > 0) site.damage(damage, struck, name, attacker)
         }
     }

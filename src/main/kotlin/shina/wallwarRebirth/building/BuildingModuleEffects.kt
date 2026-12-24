@@ -3,6 +3,13 @@ package shina.wallwarRebirth.building
 import shina.wallwarRebirth.rules.MatchRules
 
 object BuildingModuleEffects {
+    private val towerIntervals = MatchRules.TOWER_INTERVAL.indices.joinToString("/") {
+        MatchRules.secondsText(MatchRules.towerInterval(it, reinforced = true))
+    }
+    private val cannonIntervals = MatchRules.CANNON_INTERVAL.indices.joinToString("/") {
+        MatchRules.secondsText(MatchRules.cannonInterval(it, reinforced = true))
+    }
+
     fun lines(definition: BuildingDefinition, slot: ModuleSlot): List<String> = when (definition.id) {
         Buildings.SCARECROW.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("麦田威慑：范围内敌方唤灵获得缓慢 I 和虚弱 I")
@@ -26,7 +33,7 @@ object BuildingModuleEffects {
         }
         Buildings.TOWER.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("箭矢最多穿透 3 个敌人")
-            ModuleSlot.SECONDARY -> listOf("射击间隔缩短至 ${MatchRules.secondsText(MatchRules.towerInterval(0, reinforced = true))} 秒")
+            ModuleSlot.SECONDARY -> listOf("各级射击间隔缩短至 $towerIntervals 秒")
             ModuleSlot.DIFFUSION -> listOf("每次射出 3 支箭")
         }
         Buildings.BARRACKS.id -> when (slot) {
@@ -51,7 +58,7 @@ object BuildingModuleEffects {
         }
         Buildings.CANNON.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("爆炸半径 +50%", "6 格内伤建筑，12 格内伤生物")
-            ModuleSlot.SECONDARY -> listOf("发射间隔缩短至 7 秒")
+            ModuleSlot.SECONDARY -> listOf("各级发射间隔缩短至 $cannonIntervals 秒")
             ModuleSlot.DIFFUSION -> listOf("本队生存玩家可潜行右键发射载人 TNT", "撞上敌人或实心方块时爆炸，最长 5 秒", "爆炸伤害 +25%，摧毁非建筑木板")
         }
         else -> emptyList()
