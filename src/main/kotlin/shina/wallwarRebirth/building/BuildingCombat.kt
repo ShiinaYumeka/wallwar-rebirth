@@ -26,7 +26,7 @@ import kotlin.math.sqrt
 
 object BuildingCombat {
     internal fun attackRange(site: SiteCoreBlockEntity): Double = when (site.buildingId) {
-        Buildings.HIVE.id -> MatchRules.HIVE_RADIUS[site.buildingLevel - 1].toDouble()
+        Buildings.HIVE.id -> MatchRules.hiveRadius(!site.reinforce.isEmpty).toDouble()
         Buildings.TESLA.id -> teslaRange(site)
         Buildings.QUAKE.id -> MatchRules.QUAKE_RANGE
         Buildings.TOWER.id -> MatchRules.TOWER_RANGE[(site.buildingLevel - 1).coerceIn(0, MatchRules.TOWER_RANGE.lastIndex)]

@@ -123,11 +123,13 @@ object Buildings {
         production = emptyList(),
         healthByLevel = MatchRules.HIVE_HEALTH,
         icon = Items.BEE_NEST,
-        summary = "自动孵化守卫蜂，遇敌出巢，残血返巢休养",
+        summary = "孵化唤灵·蜜蜂，遇敌出巢，巢毁后全体出征",
         details = MatchRules.HIVE_CAPACITY.mapIndexed { i, count ->
-            LevelNote(i + 1, "警戒半径 ${MatchRules.HIVE_RADIUS[i]} 格，每 ${MatchRules.HIVE_BROOD_SECONDS[i]} 秒孵化一只，最多 $count 只")
+            LevelNote(i + 1, "基础警戒半径 ${MatchRules.HIVE_RADIUS} 格，每 ${MatchRules.HIVE_BROOD_SECONDS} 秒孵化一只，最多留守 $count 只")
         },
-        footprint = Footprint.SQUARE_5,
+        footprint = Footprint.SQUARE_1,
+        acceptsModules = true,
+        acceptsDiffusion = true,
         defensive = true,
     )
 

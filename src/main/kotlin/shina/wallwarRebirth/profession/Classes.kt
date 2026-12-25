@@ -165,7 +165,7 @@ object Classes {
             { ModItems.SKILL_MECHANIC },
             Items.SPYGLASS,
             "手持技能物品时显示全图双方存活唤灵数量",
-            "空中指挥：俯瞰战场 ${MatchRules.MECHANIC_AIM_SECONDS} 秒\n瞄准己方建筑并右键操作面板，不可购物\n按 Shift 提前返回，结束后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
+            "空中指挥：俯瞰战场 ${MatchRules.MECHANIC_AIM_SECONDS} 秒\n右键操作一座己方建筑，可重复打开，不可购物\n按 Shift 提前返回，结束后冷却 ${MatchRules.MECHANIC_SKILL_COOLDOWN_SECONDS} 秒",
         ),
     )
 

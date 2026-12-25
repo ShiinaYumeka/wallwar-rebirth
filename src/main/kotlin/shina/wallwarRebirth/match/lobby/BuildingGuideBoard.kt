@@ -334,7 +334,8 @@ private fun seekLines(definition: BuildingDefinition): List<String> = when (defi
     )
     Buildings.HIVE.id -> listOf(
         "优先攻击附近的敌方玩家和唤灵，其次攻击敌方建筑",
-        "超出警戒圈 ${MatchRules.HIVE_LEASH_EXTRA} 格或生命降至 ${MatchRules.HIVE_RETREAT_HP.toInt()} 时返巢",
+        "留守蜂超出警戒圈 ${MatchRules.HIVE_LEASH_EXTRA} 格或生命低于 30% 时返巢",
+        "出征蜂攻击敌方唤灵和建筑，不再返巢",
     )
     Buildings.TESLA.id -> listOf(
         "跳过有蓄风的目标，优先电击玩家",

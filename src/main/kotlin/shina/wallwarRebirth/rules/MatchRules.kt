@@ -153,18 +153,23 @@ object MatchRules {
     const val TOWER_TIE_DISTANCE = 0.001
     const val TOWER_PIERCE_HITS = 3
     const val TOWER_SPREAD_DEGREES = 10.0
-    const val HIVE_PRICE_WHEAT = 32
-    val HIVE_UPGRADES = listOf(32, 48)
-    val HIVE_HEALTH = listOf(20, 30, 40)
-    val HIVE_CAPACITY = listOf(2, 3, 4)
-    val HIVE_RADIUS = listOf(10, 12, 14)
-    val HIVE_BROOD_SECONDS = listOf(18, 15, 12)
+    const val HIVE_PRICE_WHEAT = 24
+    val HIVE_UPGRADES = List(2) { HIVE_PRICE_WHEAT }
+    val HIVE_HEALTH = List(3) { 20 }
+    val HIVE_CAPACITY = listOf(2, 4, 6)
+    const val HIVE_RADIUS = 16
+    const val HIVE_BROOD_SECONDS = 20
+    fun hiveRadius(reinforced: Boolean) = if (reinforced) HIVE_RADIUS * 3 / 2 else HIVE_RADIUS
+    fun hiveBroodTicks(reinforced: Boolean) =
+        HIVE_BROOD_SECONDS * TICKS_PER_SECOND * (if (reinforced) 3 else 5) / 5
+    const val HIVE_BEE_HEALTH = 20.0
+    const val HIVE_POISON_TICKS = 10 * TICKS_PER_SECOND
     const val HIVE_RECOVERY_TICKS = 8 * TICKS_PER_SECOND
     const val HIVE_ATTACK_TICKS = 30
-    const val HIVE_STING = 3f
+    const val HIVE_STING = 2f
     const val HIVE_SIEGE = 1
     const val HIVE_LEASH_EXTRA = 3
-    const val HIVE_RETREAT_HP = 3f
+    const val HIVE_RETREAT_FRACTION = 0.30f
 
     val TESLA_HEALTH = listOf(10, 10, 10)
     const val TESLA_REINFORCE_TWO_HEALTH = 10

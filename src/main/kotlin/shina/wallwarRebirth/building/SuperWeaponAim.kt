@@ -38,6 +38,9 @@ object SuperWeaponAim {
     private enum class Kind { STRIKE, TELEPORT, RECON }
 
     private data class Recon(val origin: Vec3, val team: String, val startTick: Int) {
+        // Bind to the actual core, not its coordinates. A replacement is a new building.
+        var panel: SiteCoreBlockEntity? = null
+
         fun remainingTicks(server: MinecraftServer): Int =
             MatchRules.MECHANIC_AIM_SECONDS * MatchRules.TICKS_PER_SECOND - (server.tickCount - startTick)
     }
@@ -155,6 +158,12 @@ object SuperWeaponAim {
 
     fun reconActive(player: Player): Boolean = sessions[player.uuid]?.recon != null
 
+    // Menu shortcuts and delayed reopen callbacks must respect the same selection.
+    internal fun allowsPanel(player: Player, site: SiteCoreBlockEntity): Boolean {
+        val recon = sessions[player.uuid]?.recon ?: return true
+        return recon.panel === site
+    }
+
     @JvmStatic
     fun reconUse(player: ServerPlayer): Boolean {
         val session = sessions[player.uuid] ?: return false
@@ -189,7 +198,18 @@ object SuperWeaponAim {
             player.sendSystemMessage(Component.literal("只能远程操作己方建筑"))
             return true
         }
-        BuildingMenus.open(player, site)
+        val recon = session.recon
+        if (recon.panel != null && recon.panel !== site) {
+            player.sendSystemMessage(Component.literal("本次空中指挥只能重复打开已选建筑"))
+            return true
+        }
+        val previous = recon.panel
+        recon.panel = site
+        try {
+            BuildingMenus.open(player, site)
+        } finally {
+            if (player.containerMenu === player.inventoryMenu) recon.panel = previous
+        }
         return true
     }
 
@@ -401,7 +421,7 @@ object SuperWeaponAim {
         val recon = session.recon
         if (recon != null) {
             val seconds = Math.ceilDiv(recon.remainingTicks(player.level().server), MatchRules.TICKS_PER_SECOND)
-            player.showTitle(Component.literal("空中指挥 · ${seconds}秒"), Component.literal("右键操作己方建筑，Shift 返回"), 0, 30, 0)
+            player.showTitle(Component.literal("空中指挥 · ${seconds}秒"), Component.literal(if (recon.panel == null) "右键选择一座己方建筑，Shift 返回" else "可重复打开已选建筑，Shift 返回"), 0, 30, 0)
             return
         }
         val selected = session.selected != null

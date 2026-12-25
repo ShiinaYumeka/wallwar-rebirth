@@ -170,7 +170,7 @@ object BuildingMining {
             Buildings.BARRACKS.id, Buildings.BREWING_SHED.id, Buildings.LIBRARY.id,
             Buildings.ENCHANTING_TABLE.id, Buildings.RELAY.id, Buildings.CRYSTAL_FURNACE.id -> 3
             Buildings.PILLAGER.id, Buildings.TESLA.id, Buildings.QUAKE.id -> 4
-            Buildings.HIVE.id, Buildings.GRANARY.id, Buildings.WALL.id, Buildings.TELEPORT_SPIRE.id,
+            Buildings.GRANARY.id, Buildings.WALL.id, Buildings.TELEPORT_SPIRE.id,
             Buildings.GUIDED_CANNON.id -> 2
             else -> 1
         }

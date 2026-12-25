@@ -22,6 +22,7 @@ object BuildingMenus {
     private val baseModuleSlots = intArrayOf(39, 40, 41)
 
     fun open(player: ServerPlayer, site: SiteCoreBlockEntity) {
+        if (!SuperWeaponAim.allowsPanel(player, site)) return
         val definition = Buildings.byId(site.buildingId)
         if (definition == null) {
             player.sendSystemMessage(Component.literal("对局里要购买建筑核心再放置"))

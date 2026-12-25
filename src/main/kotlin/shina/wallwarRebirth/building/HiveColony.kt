@@ -22,6 +22,7 @@ import shina.wallwarRebirth.tutorial.TutorialRaiderEntity
 internal class HiveColony(rest: List<Int> = listOf(0)) {
     private val indoor = rest.mapTo(mutableListOf()) { it.coerceIn(0, MatchRules.HIVE_RECOVERY_TICKS) }
     private val flying = mutableListOf<HiveBee>()
+    private var retryOverflowAt = 0
     private var retryLaunch = false
     private var stalledActor = -1
     private var stalledCore: BlockPos? = null
@@ -39,8 +40,12 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
     fun status(site: SiteCoreBlockEntity): String {
         val rank = site.buildingLevel - 1
         val resting = indoor.count { it > 0 }
-        val next = if (indoor.size + flying.size < MatchRules.HIVE_CAPACITY[rank])
-            "  孵化 ${(MatchRules.HIVE_BROOD_SECONDS[rank] - site.actionAge / MatchRules.TICKS_PER_SECOND).coerceAtLeast(0)} 秒" else ""
+        val interval = MatchRules.hiveBroodTicks(!site.reinforceTwo.isEmpty)
+        val full = indoor.size + flying.size >= MatchRules.HIVE_CAPACITY[rank]
+        val next = if (full && site.diffuse.isEmpty) "" else {
+            val seconds = Math.ceilDiv((interval - site.actionAge).coerceAtLeast(0), MatchRules.TICKS_PER_SECOND)
+            "  ${if (full) "出征" else "孵化"} $seconds 秒"
+        }
         return "待命 ${indoor.size - resting}  出巢 ${flying.size}  休养 $resting$next"
     }
 
@@ -57,6 +62,15 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
         flying.clear()
         intruder = null
         structure = null
+    }
+
+    // Only lethal combat damage releases the garrison. Relocation, unloading and
+    // voluntary demolition still use recall(). Do not duplicate airborne bees.
+    fun release(level: ServerLevel, pos: BlockPos, team: String) {
+        for (bee in flying) if (bee.isAlive) bee.depart(team)
+        flying.clear()
+        if (indoor.isNotEmpty()) HiveBudget.forLevel(level).release(level, pos, team, indoor.size)
+        indoor.clear()
     }
 
     // Only reuse a complete path from the same doorway to the same block. Each
@@ -103,10 +117,13 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
     }
 
     // The common building clock persists elapsed ticks, including across upgrades.
-    fun advance(rank: Int, elapsed: Int): Int {
+    fun advance(rank: Int, elapsed: Int, interval: Int = MatchRules.hiveBroodTicks(false), diffuse: Boolean = false): Int {
         for (i in indoor.indices) if (indoor[i] > 0) indoor[i]--
-        if (indoor.size + flying.size >= MatchRules.HIVE_CAPACITY[rank]) return 0
-        if (elapsed + 1 < MatchRules.HIVE_BROOD_SECONDS[rank] * MatchRules.TICKS_PER_SECOND) return elapsed + 1
+        val full = indoor.size + flying.size >= MatchRules.HIVE_CAPACITY[rank]
+        if (full && !diffuse) return 0
+        val next = elapsed.coerceIn(0, interval - 1) + 1
+        // A full timer reserves one outbound spawn, never a seventh garrison slot.
+        if (next < interval || full) return next
         indoor.add(0)
         return 0
     }
@@ -114,7 +131,17 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
     fun tick(site: SiteCoreBlockEntity, level: ServerLevel) {
         if (site.team.isEmpty() || site.health <= 0) return
         if (flying.removeAll { !it.isAlive }) site.setChanged()
-        site.actionAge = advance(site.buildingLevel - 1, site.actionAge)
+        val interval = MatchRules.hiveBroodTicks(!site.reinforceTwo.isEmpty)
+        site.actionAge = advance(site.buildingLevel - 1, site.actionAge, interval, !site.diffuse.isEmpty)
+        if (site.actionAge == interval && site.age >= retryOverflowAt && HiveBudget.forLevel(level).canLaunch) {
+            if (launch(site, level, null)) {
+                site.actionAge = 0
+                site.setChanged()
+            } else {
+                // A sealed hive only needs to recheck exits twice a second.
+                retryOverflowAt = site.age + 10
+            }
+        }
         // Stagger scans across hives. All defenders share one order.
         if (flying.isEmpty() && 0 !in indoor) return
         // Regular rows spaced 10 blocks apart used to all scan and spawn in the same tick.
@@ -135,34 +162,38 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
         }
         val radius = BuildingCombat.attackRange(site)
         if (aim.distanceToSqr(Vec3.atCenterOf(site.blockPos)) > radius * radius) return
+        if (launch(site, level, aim)) {
+            indoor.removeAt(index)
+            site.setChanged()
+        } else if (!HiveBudget.forLevel(level).canLaunch) retryLaunch = true
+    }
+
+    // An outbound bee is born independent, even when there is no local target.
+    private fun launch(site: SiteCoreBlockEntity, level: ServerLevel, aim: Vec3?): Boolean {
         val budget = HiveBudget.forLevel(level)
-        if (!budget.canLaunch) {
-            retryLaunch = true
-            return
-        }
+        if (!budget.canLaunch) return false
         val type = ModMonsters.HIVE_BEE
         var nearest = Double.POSITIVE_INFINITY
         var exit: Vec3? = null
-        for (dir in Direction.Plane.HORIZONTAL) {
-            val door = site.blockPos.relative(dir, 2)
+        fun consider(door: BlockPos) {
             val pos = Vec3.atBottomCenterOf(door)
-            val distance = pos.distanceToSqr(aim)
+            val distance = aim?.distanceToSqr(pos) ?: 0.0
             if (distance >= nearest || !level.worldBorder.isWithinBounds(door) ||
                 !level.getBlockState(door).fluidState.isEmpty ||
-                !level.noCollision(type.dimensions.makeBoundingBox(pos))) continue
+                !level.noCollision(type.dimensions.makeBoundingBox(pos))) return
             nearest = distance
             exit = pos
         }
-        if (exit == null) return
-        if (!budget.launch()) return
+        for (dir in Direction.Plane.HORIZONTAL) consider(site.blockPos.relative(dir))
+        if (exit == null) consider(site.blockPos.above())
+        val start = exit ?: return false
+        if (!budget.launch()) return false
         val bee = HiveBee(type, level)
-        bee.bind(site)
-        bee.setPos(exit)
-        if (level.addFreshEntity(bee)) {
-            flying.add(bee)
-            indoor.removeAt(index)
-            site.setChanged()
-        }
+        if (aim == null) bee.depart(site.team) else bee.bind(site)
+        bee.setPos(start)
+        if (!level.addFreshEntity(bee)) return false
+        if (aim != null) flying.add(bee)
+        return true
     }
 
     private fun select(site: SiteCoreBlockEntity, level: ServerLevel) {

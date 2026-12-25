@@ -5,6 +5,7 @@ import shina.wallwarRebirth.building.BrewedSplash
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.entity.EntityType
@@ -21,6 +22,8 @@ import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton
 import net.minecraft.world.entity.monster.spider.Spider
 import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.entity.npc.villager.Villager
+import net.minecraft.world.entity.ai.attributes.Attributes
+import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.building.BuildingHealthLabel
 import shina.wallwarRebirth.building.CannonShell
@@ -113,8 +116,16 @@ object ModMonsters {
         FabricDefaultAttributeRegistry.register(ILLUSIONER, Illusioner.createAttributes())
         RAVAGER = register("summoned_ravager", ::SummonedRavager, MobCategory.MONSTER, 1.95f, 2.2f, 10)
         FabricDefaultAttributeRegistry.register(RAVAGER, Ravager.createAttributes())
-        HIVE_BEE = register("hive_bee", ::HiveBee, MobCategory.MISC, 0.7f, 0.6f, 6, transient = true)
-        FabricDefaultAttributeRegistry.register(HIVE_BEE, net.minecraft.world.entity.animal.bee.Bee.createAttributes())
+        // Register only successful spawns, including restored expedition bees.
+        ServerEntityEvents.ENTITY_LOAD.register { entity, _ ->
+            if (entity is HiveBee) entity.showTeam()
+        }
+        ServerEntityEvents.ENTITY_UNLOAD.register { entity, level ->
+            if (entity is HiveBee) level.scoreboard.removePlayerFromTeam(entity.scoreboardName)
+        }
+        HIVE_BEE = register("hive_bee", ::HiveBee, MobCategory.MISC, 0.7f, 0.6f, 6)
+        FabricDefaultAttributeRegistry.register(HIVE_BEE, net.minecraft.world.entity.animal.bee.Bee.createAttributes()
+            .add(Attributes.MAX_HEALTH, MatchRules.HIVE_BEE_HEALTH))
 
         VEX = register("summoned_vex", ::SummonedVex, MobCategory.MONSTER, 0.4f, 0.8f, 8)
         FabricDefaultAttributeRegistry.register(VEX, Vex.createAttributes())
@@ -212,7 +223,6 @@ object ModMonsters {
         width: Float,
         height: Float,
         tracking: Int,
-        transient: Boolean = false,
     ): EntityType<T> {
         val id = WallwarMod.idOf(path)
         val key = ResourceKey.create(Registries.ENTITY_TYPE, id)
@@ -222,7 +232,6 @@ object ModMonsters {
             EntityType.Builder.of(factory, category)
                 .sized(width, height)
                 .clientTrackingRange(tracking)
-                .apply { if (transient) noSave() }
                 .noLootTable()
                 .build(key),
         )

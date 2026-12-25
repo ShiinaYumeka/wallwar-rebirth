@@ -272,7 +272,10 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
         ProfessionEffects.rewardWrecker(this, attacker as? Player)
         ProfessionEffects.rewardConqueror(this, attacker as? Player)
         Ports.gameplayEvents.onBuildingDestroyed(this)
+        val defenders = colony
+        colony = null
         destroy()
+        if (world != null) defenders?.release(world, blockPos, team)
     }
 }
 

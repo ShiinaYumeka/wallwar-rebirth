@@ -20,11 +20,12 @@ object GameCopy {
             "没有可直射的目标时，可射掉挡路的木板",
         ),
         "hive" to listOf(
-            "建成自带 1 只守卫蜂，最多 ${MatchRules.HIVE_CAPACITY.joinToString("/")} 只",
-            "每 ${MatchRules.HIVE_BROOD_SECONDS.joinToString("/")} 秒孵化一只，满巢停产",
-            "警戒半径 ${MatchRules.HIVE_RADIUS.joinToString("/")} 格，优先玩家和唤灵，其次建筑",
-            "每 ${MatchRules.secondsText(MatchRules.HIVE_ATTACK_TICKS)} 秒蜇击，生物伤害 ${MatchRules.HIVE_STING.toInt()}，建筑伤害 ${MatchRules.HIVE_SIEGE}",
-            "远离蜂巢或生命降至 ${MatchRules.HIVE_RETREAT_HP.toInt()} 时撤回，受伤返巢休养 ${MatchRules.HIVE_RECOVERY_TICKS / 20} 秒",
+            "建成自带 1 只唤灵·蜜蜂，最多 ${MatchRules.HIVE_CAPACITY.joinToString("/")} 只",
+            "每 ${MatchRules.HIVE_BROOD_SECONDS} 秒孵化一只，基础警戒半径 ${MatchRules.HIVE_RADIUS} 格",
+            "唤灵·蜜蜂 ${MatchRules.HIVE_BEE_HEALTH.toInt()} 点生命，每 1.5 秒蜇击一次，对建筑造成 1 点伤害",
+            "对生物造成 2 点伤害，附加 10 秒中毒 I，对亡灵也有效",
+            "留守蜂生命低于 30% 或远离蜂巢时撤回，受伤返巢休养 8 秒",
+            "巢毁后存活的蜜蜂全部出征，出征后不返巢",
         ),
         "tesla" to listOf(
             "每 5/4/3 秒电击 16 格内的敌人",

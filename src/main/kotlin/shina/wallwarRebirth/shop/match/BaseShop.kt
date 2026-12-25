@@ -62,6 +62,7 @@ object BaseShop {
         sheet: Int = 0,
         access: Access = Access.CORE,
     ) {
+        if (!SuperWeaponAim.allowsPanel(player, site)) return
         val inTutorial = shina.wallwarRebirth.tutorial.TutorialManager.isTutorialWorld(player.level())
         if (!inTutorial && Match.phase != Match.Phase.WATCH && Match.phase != Match.Phase.FIGHT && Match.phase != Match.Phase.SETTLE) {
             player.sendSystemMessage(Component.literal("现在不能打开商店"))

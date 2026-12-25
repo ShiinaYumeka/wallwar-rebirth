@@ -45,7 +45,7 @@ object BuildingStyles {
         BuildingTemplates.load(level, definition, rank) != null
 
     private fun hasTeamFoundation(definition: BuildingDefinition): Boolean =
-        definition.id == Buildings.TOWER.id || definition.id == Buildings.CANNON.id
+        definition.id == Buildings.TOWER.id || definition.id == Buildings.CANNON.id || definition.id == Buildings.HIVE.id
 
     fun coreLift(
         level: ServerLevel,

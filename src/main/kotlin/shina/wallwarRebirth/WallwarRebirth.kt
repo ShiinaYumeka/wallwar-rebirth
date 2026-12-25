@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents
 import shina.wallwarRebirth.bootstrap.LiveTargetWorld
+import shina.wallwarRebirth.building.HiveBudget
 import shina.wallwarRebirth.building.ModSites
 import shina.wallwarRebirth.building.SiteBuildingQuery
 import shina.wallwarRebirth.building.SiteCores
@@ -46,6 +47,7 @@ class WallwarRebirth : ModInitializer {
         ModSites.init()
         ModMonsters.init()
         SummonPathBudget.init()
+        HiveBudget.init()
         PolymerLoreListener.register()
         ShopMaterialRegistry.init()
         TeamWarehouses.init()

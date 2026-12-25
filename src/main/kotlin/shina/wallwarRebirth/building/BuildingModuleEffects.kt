@@ -31,6 +31,11 @@ object BuildingModuleEffects {
             ModuleSlot.SECONDARY -> listOf("被攻击时反伤 4 点。")
             ModuleSlot.DIFFUSION -> listOf("32 格内的友方城墙共享本墙的强化", "效果不叠加，只传播一层")
         }
+        Buildings.HIVE.id -> when (slot) {
+            ModuleSlot.PRIMARY -> listOf("警戒半径提高 50%，达到 ${MatchRules.hiveRadius(true)} 格")
+            ModuleSlot.SECONDARY -> listOf("孵化时间减少 40%，每 ${MatchRules.secondsText(MatchRules.hiveBroodTicks(true))} 秒孵化一只")
+            ModuleSlot.DIFFUSION -> listOf("满巢后继续孵化，溢出的蜜蜂立即出征", "攻击敌方唤灵和建筑，不再返巢")
+        }
         Buildings.TOWER.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("箭矢最多穿透 3 个敌人")
             ModuleSlot.SECONDARY -> listOf("各级射击间隔缩短至 $towerIntervals 秒")

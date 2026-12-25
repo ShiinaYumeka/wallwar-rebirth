@@ -42,28 +42,33 @@ object SummonedGear {
         if (fill) mob.health = mob.maxHealth
     }
 
-    fun apply(mob: Mob, unit: SummonedUnit) {
-        val definition = Monsters.byId(unit.kindId) ?: return
-        definition.knockbackResistance?.let { mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE)?.baseValue = it }
+    internal fun applyIdentity(mob: Mob, team: String, name: String): net.minecraft.world.scores.PlayerTeam? {
         val server = (mob.level() as? ServerLevel)?.server
-        val scoreTeam = if (unit.summonedTeam.isEmpty() || server == null) {
+        val scoreTeam = if (team.isEmpty() || server == null) {
             null
         } else {
-            server.scoreboard.getPlayerTeam(unit.summonedTeam)
+            server.scoreboard.getPlayerTeam(team)
         }
         if (server != null) {
-            if (scoreTeam != null) {
+            if (scoreTeam != null && server.scoreboard.getPlayersTeam(mob.scoreboardName) !== scoreTeam) {
                 server.scoreboard.addPlayerToTeam(mob.scoreboardName, scoreTeam)
-            } else {
+            } else if (scoreTeam == null) {
                 server.scoreboard.removePlayerFromTeam(mob.scoreboardName)
             }
         }
         val color = scoreTeam?.color ?: ChatFormatting.WHITE
         val shown = if (color == ChatFormatting.RESET) ChatFormatting.WHITE else color
-        mob.customName = Component.literal(definition.displayName).withStyle { style ->
+        mob.customName = Component.literal(name).withStyle { style ->
             style.withColor(shown).withItalic(false)
         }
         mob.isCustomNameVisible = true
+        return scoreTeam
+    }
+
+    fun apply(mob: Mob, unit: SummonedUnit) {
+        val definition = Monsters.byId(unit.kindId) ?: return
+        definition.knockbackResistance?.let { mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE)?.baseValue = it }
+        val scoreTeam = applyIdentity(mob, unit.summonedTeam, definition.displayName)
         // The vanilla client uses humanoid armor layers for these two mob families.
         if (mob is Zombie || mob is AbstractSkeleton) {
             val originalHelmet = when {

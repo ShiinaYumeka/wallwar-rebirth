@@ -440,13 +440,6 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
             player.sendSystemMessage(Component.literal("缺少升级所需的建筑样式"))
             return false
         }
-        // The upper tiers extend the roof beyond the original eaves.
-        if (definition.id == Buildings.HIVE.id) {
-            BuildingStyles.rejection(world, blockPos, definition, next.toLevel, facingDirection())?.let {
-                player.sendSystemMessage(Component.literal(it))
-                return false
-            }
-        }
         InventoryCosts.take(player, storage, warehouse, next.costs)
         if (buildingId == Buildings.WALL.id) {
             ProfessionEffects.refundWallUpgrade(player, next.costs)

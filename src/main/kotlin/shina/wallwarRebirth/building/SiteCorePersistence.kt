@@ -186,6 +186,7 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     reinforceTwo = input.read("ReinforceTwo", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY) ?: ItemStack.EMPTY
     diffuse = input.read("Diffuse", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY) ?: ItemStack.EMPTY
     health = input.getIntOr("Health", -1)
+    if (buildingId == Buildings.HIVE.id) health = health.coerceAtMost(maxHealth(Buildings.HIVE))
     if (health < 0) {
         health = Buildings.byId(buildingId)?.let(::maxHealth) ?: 0
     } else if (health > 0 && buildingId == Buildings.TESLA.id && !reinforceTwo.isEmpty &&
