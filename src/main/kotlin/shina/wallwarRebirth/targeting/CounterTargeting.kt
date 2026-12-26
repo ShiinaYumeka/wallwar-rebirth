@@ -19,7 +19,7 @@ object CounterTargeting {
     ): LivingEntity? {
         val enemies = ArrayList<ActorTarget>()
         enemies.addAll(world.players(level).filter { inReach(origin, team, radius, it, source) })
-        enemies.addAll(world.summons(level).asSequence()
+        enemies.addAll(world.nearbySummons(level, origin, radius).asSequence()
             .map { actor ->
                 val target = redirect(actor.entity)
                 if (target === actor.entity) actor else ActorTarget(target, actor.team)

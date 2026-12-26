@@ -17,15 +17,21 @@ internal object SummonedSupportAuras {
     private val auraEffects = WeakHashMap<LivingEntity, MobEffectInstance>()
 
     fun tick() {
+        val sources = if (Match.isFight()) SiteCores.all().filter {
+            BaseLastStand.active(it) || (it.buildingId == Buildings.PILLAGER.id && !it.reinforceTwo.isEmpty)
+        } else emptyList()
+        if (sources.isEmpty() && auraEffects.isEmpty()) return
         val units = SummonedUnits.all()
-        if (units.isEmpty()) return
+        if (units.isEmpty()) {
+            auraEffects.clear()
+            return
+        }
         val covered = HashSet<Int>()
-        if (Match.isFight()) {
-            for (site in SiteCores.all()) {
+        if (sources.isNotEmpty()) {
+            for (site in sources) {
                 if (site.health <= 0 || site.team.isEmpty()) continue
                 val outpost = site.buildingId == Buildings.PILLAGER.id && !site.reinforceTwo.isEmpty
                 val lastStand = BaseLastStand.active(site)
-                if (!outpost && !lastStand) continue
                 val level = site.level as? ServerLevel ?: continue
                 val origin = Vec3.atCenterOf(site.blockPos)
                 val allies = if (lastStand) level.players().filter { it.isAlive && !it.isSpectator && site.isAlly(it) } else emptyList()

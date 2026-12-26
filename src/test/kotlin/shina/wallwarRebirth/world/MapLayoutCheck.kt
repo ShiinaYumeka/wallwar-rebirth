@@ -22,13 +22,19 @@ class MapLayoutCheck {
         val goal = bridge.to.above()
         routes.updateBridges(listOf(bridge))
         val floor = map.surface(0, 0)
+        val floorWaypoint = routes.waypoint(start, floor)
         val floorDistance = routes.distance(start, floor)
+        check(routes.waypoint(start, floor) == floorWaypoint)
         check(floorDistance > bridge.length)
         val distance = routes.distance(start, goal)
         val waypoint = routes.waypoint(start, goal)
         val targets = (-24..24).map { map.surface(24, it) }.filter { routes.reachable(start, it) }
         check(targets.size > 16)
-        for (target in targets) check(routes.distance(start, target) > 0)
+        for (target in targets) {
+            val local = routes.waypoint(start, target)
+            check(routes.distance(start, target) > 0)
+            check(routes.waypoint(start, target) == local)
+        }
         check(routes.distance(start, goal) == distance)
         check(routes.waypoint(start, goal) == waypoint)
         check(routes.distance(start, floor) == floorDistance)
@@ -68,6 +74,9 @@ class MapLayoutCheck {
         val start = bridge.from.above()
         val goal = bridge.to.above()
         val width = bridge.length + 1
+        // A cached short miss must allow a longer detour and vice versa.
+        check(!routes.within(start, goal, width))
+        check(routes.within(start, goal, size * 3))
         check(!routes.within(start, goal, width))
         routes.updateBridges(listOf(bridge))
         check(routes.within(start, goal, width))

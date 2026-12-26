@@ -216,7 +216,10 @@ object MatchHooks {
             }
         }
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents.ENTITY_UNLOAD.register { entity, _ ->
-            if (entity is SummonedUnit) shina.wallwarRebirth.profession.Observer.onUnload(entity)
+            if (entity is SummonedUnit) {
+                SummonedUnits.remove(entity)
+                shina.wallwarRebirth.profession.Observer.onUnload(entity)
+            }
         }
     }
 

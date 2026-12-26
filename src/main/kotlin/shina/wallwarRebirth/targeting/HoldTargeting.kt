@@ -16,13 +16,15 @@ object HoldTargeting {
         range: Double,
         self: LivingEntity,
     ): LivingEntity? {
-        val wrecking = wreckingEnemies(world, level, origin, team, range, self)
+        val nearby = world.nearbySummons(level, origin, range)
+        val wrecking = wreckingEnemies(nearby, level, origin, team, range, self)
         if (wrecking.isNotEmpty()) return nearest(wrecking, origin)
-        val summons = world.summons(level).map { it.entity }.filter { candidate ->
-            candidate !== self &&
-                Targeting.canSeek(candidate) &&
-                Targeting.hostile(team, (candidate as? SummonedUnit)?.summonedTeam ?: "") &&
-                Targeting.distanceToBox(origin, candidate.boundingBox) <= range
+        val summons = nearby.mapNotNull { actor ->
+            actor.entity.takeIf { candidate ->
+                candidate !== self && Targeting.canSeek(candidate) &&
+                    Targeting.hostile(team, actor.team) &&
+                    Targeting.distanceToBox(origin, candidate.boundingBox) <= range
+            }
         }
         if (summons.isNotEmpty()) return nearest(summons, origin)
         val players = world.players(level).map { it.entity }.filter { player ->
@@ -34,7 +36,7 @@ object HoldTargeting {
     }
 
     private fun wreckingEnemies(
-        world: TargetWorld,
+        nearby: List<ActorTarget>,
         level: ServerLevel,
         origin: Vec3,
         team: String,
@@ -48,7 +50,7 @@ object HoldTargeting {
             if (Targeting.distanceToBox(origin, player.boundingBox) > range) continue
             found.add(player)
         }
-        for ((living, team1) in world.summons(level)) {
+        for ((living, team1) in nearby) {
             if (living === self || !Targeting.canSeek(living)) continue
             if (!Targeting.hostile(team, team1)) continue
             if (Targeting.distanceToBox(origin, living.boundingBox) > range) continue

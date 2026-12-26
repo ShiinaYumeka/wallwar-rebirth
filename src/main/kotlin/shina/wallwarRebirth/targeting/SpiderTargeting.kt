@@ -13,6 +13,9 @@ object SpiderTargeting {
         team: String,
         radius: Double?,
         ignore: Collection<BlockPos> = emptyList(),
-    ): CoreTarget? = SummonDefaultTargeting.chooseCore(world, level, origin, team, radius, skipDefensive = true, ignore = ignore)
+        accept: (CoreTarget) -> Boolean = { true },
+    ): CoreTarget? = SummonDefaultTargeting.chooseCore(
+        world, level, origin, team, radius, skipDefensive = true, ignore = ignore, accept = accept,
+    )
 
 }

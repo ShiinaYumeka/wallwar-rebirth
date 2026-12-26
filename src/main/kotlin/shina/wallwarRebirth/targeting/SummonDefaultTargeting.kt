@@ -20,8 +20,9 @@ object SummonDefaultTargeting {
         skipDefensive: Boolean,
         ignore: Collection<BlockPos> = emptyList(),
         preferCombatDefense: Boolean = false,
+        accept: (CoreTarget) -> Boolean = { true },
     ): CoreTarget? {
-        val choices = world.cores(level).filter { core ->
+        val choices = world.cores(level).filterTo(ArrayList()) { core ->
             core.health > 0 &&
                 core.summonTargetable &&
                 core.buildingId.isNotEmpty() &&
@@ -29,17 +30,21 @@ object SummonDefaultTargeting {
                 !Buildings.neutral(core.buildingId) &&
                 !(skipDefensive && core.buildingId == Buildings.WALL.id) &&
                 Targeting.hostile(team, core.team) &&
-                (radius == null || origin.distanceTo(Vec3.atCenterOf(core.pos)) <= radius)
+                (radius == null || core.pos.distToCenterSqr(origin) <= radius * radius)
         }
-        return choices.minWithOrNull(
-            compareBy<CoreTarget> { if (preferCombatDefense && Buildings.isCombatDefense(it.buildingId)) 0 else 1 }
-                .thenBy { (origin.distanceTo(Vec3.atCenterOf(it.pos)) * 1000.0).toLong() }
-                .thenBy { it.health }
-                .thenBy { if (it.base) 0 else 1 }
-                .thenBy { it.pos.x }
-                .thenBy { it.pos.z }
-                .thenBy { it.pos.y },
-        )
+        val order = compareBy<CoreTarget> { if (preferCombatDefense && Buildings.isCombatDefense(it.buildingId)) 0 else 1 }
+            .thenBy { (kotlin.math.sqrt(it.pos.distToCenterSqr(origin)) * 1000.0).toLong() }
+            .thenBy { it.health }
+            .thenBy { if (it.base) 0 else 1 }
+            .thenBy { it.pos.x }
+            .thenBy { it.pos.z }
+            .thenBy { it.pos.y }
+        val first = choices.minWithOrNull(order) ?: return null
+        if (accept(first)) return first
+        // Disconnected islands can reject every enemy core. Rank the remaining
+        // candidates once instead of rebuilding a full scan on each rejection.
+        choices.sortWith(order)
+        return choices.firstOrNull { it !== first && accept(it) }
     }
 
     fun nearestSummon(
@@ -56,7 +61,7 @@ object SummonDefaultTargeting {
         var bestDistance = rangeSq
         var bestId = Int.MAX_VALUE
         var best: LivingEntity? = null
-        for ((candidate, candidateTeam) in world.summons(level)) {
+        for ((candidate, candidateTeam) in world.nearbySummons(level, origin, radius)) {
             if (candidate === self || !Targeting.hostile(team, candidateTeam) || !Targeting.canSeek(candidate)) continue
             val distance = origin.distanceToSqr(candidate.position())
             if (distance > bestDistance || (distance == bestDistance && candidate.id >= bestId)) continue

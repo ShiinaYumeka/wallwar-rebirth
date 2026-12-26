@@ -1,5 +1,7 @@
 package shina.wallwarRebirth.bootstrap
 
+import net.minecraft.world.phys.Vec3
+import shina.wallwarRebirth.targeting.SummonGrid
 import java.util.IdentityHashMap
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents
 import net.minecraft.core.BlockPos
@@ -18,6 +20,7 @@ object LiveTargetWorld : TargetWorld {
     private class Snapshot(val time: Long) {
         var players: List<ActorTarget>? = null
         var summons: List<ActorTarget>? = null
+        var grid: SummonGrid? = null
         var cores: List<CoreTarget>? = null
     }
 
@@ -61,6 +64,14 @@ object LiveTargetWorld : TargetWorld {
         return cache.summons ?: SummonedUnits.inLevel(level).map { unit ->
             ActorTarget(unit.living(), unit.summonedTeam)
         }.toList().also { cache.summons = it }
+    }
+
+    override fun nearbySummons(level: ServerLevel, origin: Vec3, radius: Double): List<ActorTarget> {
+        val all = summons(level)
+        if (all.size < 64 || radius > 64.0) return all
+        val cache = snapshot(level)
+        val grid = cache.grid ?: SummonGrid(all).also { cache.grid = it }
+        return grid.nearby(origin, radius)
     }
 
     override fun cores(level: ServerLevel): List<CoreTarget> {

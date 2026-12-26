@@ -386,7 +386,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             val player = entity as? ServerPlayer ?: continue
             if (Targeting.canSeek(player) && targets.isHostilePlayer(player)) consider(player)
         }
-        for ((living, team) in TargetWorlds.world.summons(level)) {
+        for ((living, team) in TargetWorlds.world.nearbySummons(level, mob.position(), range)) {
             if (living === mob || !Targeting.canSeek(living)) continue
             if (unit.summonedTeam != team) consider(living)
         }
@@ -928,9 +928,8 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private fun tickCounter(level: ServerLevel) {
         var focus = living(level, focusId)?.let(targets::redirectActor)
         val focusOk = focus != null && canKeepFocus(focus) && targets.inReach(focus, chaseRadius)
-        val enemies = if (!focusOk || (focus !is HiveBee && livingScanDue())) targets.enemiesInRadius(level, chaseRadius, ::canKeepFocus) else null
         if (!focusOk) {
-            focus = enemies?.let(targets::nearestEnemy)
+            focus = targets.nearestEnemy(targets.enemiesInRadius(level, chaseRadius, ::canKeepFocus))
             focusId = focus?.uuid
             if (focus == null) mob.target = null
         }
@@ -946,7 +945,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val source = living(level, counterSourceId)
         val sourceGone = source == null || !targets.inReach(source, chaseRadius)
         val timedOut = unit.kindId != SummonedVex.VEX_ID && ticksSinceExchange >= MonsterRules.COUNTER_END_TICKS
-        if (timedOut || (sourceGone && enemies != null && enemies.isEmpty())) {
+        if (timedOut || (sourceGone && focus == null)) {
             enterPath()
         }
     }

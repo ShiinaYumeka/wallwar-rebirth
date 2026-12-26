@@ -272,6 +272,9 @@ class BuildingPanelGui(
         builder.appendLore(line("生命：${site.health}/${site.maxHealth(definition)}"))
         builder.appendLore(line("队伍：${shina.wallwarRebirth.tutorial.TutorialManager.displayTeamName(site.team).ifEmpty { "无" }}"))
         site.colony?.let { builder.appendLore(line(it.status(site))) }
+        if ((producer || site.colony != null && !site.diffuse.isEmpty) && ReinforcementLoad.paused(viewer.level())) {
+            builder.appendLore(line(if (producer) "当前负载较高，自动出兵暂缓" else "当前负载较高，溢出蜂暂缓出征", ChatFormatting.YELLOW))
+        }
         val installed = ModuleSlot.entries.filterNot { site.moduleStack(it).isEmpty }.toSet()
         val copy = GameCopy.buildingLines(definition.id)
         if (copy.isNotEmpty()) {

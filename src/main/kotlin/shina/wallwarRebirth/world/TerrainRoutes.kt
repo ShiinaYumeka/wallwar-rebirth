@@ -18,6 +18,12 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
     private val component = IntArray(queue.size)
     private val localDistance = IntArray(queue.size) { -1 }
 
+    // A group besieging a core reuses the same few start/end cells every tick.
+    // Cache bounded searches separately from full waypoint distance fields.
+    private val shortRoutes = object : LinkedHashMap<Long, Int>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Int>) = size > 2048
+    }
+
     fun updateBridges(open: List<BridgeSpan>) {
         if (openBridges == open) return
         openBridges = open
@@ -27,6 +33,7 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
     fun invalidate() {
         layers = null
         routes.clear()
+        shortRoutes.clear()
         component.fill(0)
     }
 
@@ -149,6 +156,23 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
         val start = node(source, h)
         val end = node(goal, h)
         routes[end]?.let { return it[start] in 0..limit }
+        val key = (start.toLong() shl 32) or end.toLong()
+        // Nonnegative values are exact distances. A miss only excludes limits
+        // up to the previously searched depth, never a longer detour.
+        shortRoutes[key]?.let {
+            if (it >= 0) return it <= limit
+            if (limit <= it.inv()) return false
+        }
+        val tail = localSearch(start, end, limit)
+        val reached = localDistance[end] >= 0
+        shortRoutes[key] = if (reached) localDistance[end] else limit.inv()
+        for (i in 0 until tail) localDistance[queue[i]] = -1
+        return reached
+    }
+
+    // Returns the number of touched cells. The caller clears them before the
+    // shared queue is used again. Every shorter distance is final upon arrival.
+    private fun localSearch(start: Int, end: Int, limit: Int): Int {
         queue[0] = start
         localDistance[start] = 0
         var head = 0
@@ -163,9 +187,7 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
                 queue[tail++] = next
             }
         }
-        val reached = localDistance[end] >= 0
-        for (i in 0 until tail) localDistance[queue[i]] = -1
-        return reached
+        return tail
     }
 
     private fun blockedSides(cell: Int): Int {
@@ -188,7 +210,7 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
     fun waypoint(source: BlockPos, goal: BlockPos): BlockPos? {
         if (plan.island(source.x, source.z) == 0 || plan.island(goal.x, goal.z) == 0) return null
         val h = elevations()
-        var at = node(source, h)
+        val at = node(source, h)
         val target = node(goal, h)
         if (h[at] == 0 || h[target] == 0) return null
         val dx = goal.x - source.x
@@ -219,7 +241,24 @@ internal class TerrainRoutes(private val plan: ArenaLayout) {
             prevZ = nz
         }
         if (clearLine && previous == target) return null
-        val dist = distances(target, h)
+        if (!reachable(source, goal)) return null
+        val cached = routes[target]
+        if (cached != null) return steer(at, goal, h, cached)
+        // A moving target behind a corner should not evict a map-wide field
+        // every time it crosses a block. Long detours still use the full field.
+        if (length <= 24) {
+            val tail = localSearch(target, at, 40)
+            try {
+                if (localDistance[at] >= 0) return steer(at, goal, h, localDistance)
+            } finally {
+                for (i in 0 until tail) localDistance[queue[i]] = -1
+            }
+        }
+        return steer(at, goal, h, distances(target, h))
+    }
+
+    private fun steer(start: Int, goal: BlockPos, h: IntArray, dist: IntArray): BlockPos? {
+        var at = start
         val startDist = dist[at]
         if (startDist <= 10) return null
         // Advance in stable buckets while steering away from cliff edges and 2-high ore blocks.

@@ -7,6 +7,7 @@ import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.rules.MatchRules
+import shina.wallwarRebirth.targeting.ActorTarget
 import shina.wallwarRebirth.targeting.TargetWorlds
 import shina.wallwarRebirth.targeting.Targeting
 
@@ -32,22 +33,29 @@ internal class BeeExpedition(val team: String) {
     fun update(bee: HiveBee, level: ServerLevel) {
         val now = bee.tickCount
         if (now < nextScan) return
-        nextScan = now + 10
+        // Spread bees released in the same tick across subsequent scans.
+        nextScan = now + 10 - Math.floorMod(now + bee.id, 10)
         val world = TargetWorlds.world
         actor = null
         building = null
-        var nearest = Double.POSITIVE_INFINITY
-        for ((entity, other) in world.summons(level)) {
-            if (now < retryAt && entity.id == blockedActor) continue
-            val distance = bee.distanceToSqr(entity)
-            if (distance >= nearest || other.isEmpty() || !Targeting.hostile(team, other) || !Targeting.canSeek(entity)) continue
-            actor = entity
-            nearest = distance
-        }
-        if (nearest <= MatchRules.CHASE_RADIUS_MAX * MatchRules.CHASE_RADIUS_MAX) return
-        // If the enemy has lost all structures, pursue even distant summons.
-        nearest = Double.POSITIVE_INFINITY
         val origin = bee.position()
+        val radius = MatchRules.CHASE_RADIUS_MAX
+        fun pickSummon(candidates: List<ActorTarget>, limit: Double) {
+            var nearest = limit
+            for ((entity, other) in candidates) {
+                if (now < retryAt && entity.id == blockedActor) continue
+                if (other.isEmpty() || !Targeting.hostile(team, other)) continue
+                val distance = bee.distanceToSqr(entity)
+                if (distance > nearest || !Targeting.canSeek(entity)) continue
+                if (distance == nearest && entity.id >= (actor?.id ?: Int.MAX_VALUE)) continue
+                actor = entity
+                nearest = distance
+            }
+        }
+        val nearby = world.nearbySummons(level, origin, radius)
+        pickSummon(nearby, radius * radius)
+        if (actor != null) return
+        var nearest = Double.POSITIVE_INFINITY
         for (core in world.cores(level)) {
             if (now < retryAt && core.pos == blockedCore) continue
             val distance = core.pos.distToCenterSqr(origin)
@@ -56,7 +64,11 @@ internal class BeeExpedition(val team: String) {
             val site = SiteCores.find(level, core.pos) ?: continue
             nearest = distance
             building = site
-            actor = null
+        }
+        // Only destinations without a building require a global summon scan.
+        if (building == null) {
+            pickSummon(world.summons(level), Double.POSITIVE_INFINITY)
+            if (actor == null) nextScan += 10
         }
     }
 }

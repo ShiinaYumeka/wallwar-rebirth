@@ -12,6 +12,7 @@ import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.building.SiteStructureBlockEntity
 import shina.wallwarRebirth.building.supportCells
 import shina.wallwarRebirth.contract.WallwarTeams
+import shina.wallwarRebirth.targeting.CoreTarget
 import shina.wallwarRebirth.targeting.SpiderTargeting
 import shina.wallwarRebirth.targeting.SummonDefaultTargeting
 import shina.wallwarRebirth.targeting.TargetWorlds
@@ -49,24 +50,34 @@ internal class SummonedTargets(
         val world = TargetWorlds.world
         val origin = mob.position()
         val team = unit.summonedTeam
-        var ignored = excluded
-        while (true) {
-            val picked = if (ignoresWalls) {
-                SpiderTargeting.chooseCore(world, level, origin, team, radius, ignore = ignored)
-            } else {
-                SummonDefaultTargeting.chooseCore(
-                    world, level, origin, team, radius,
-                    skipDefensive = false,
-                    ignore = ignored,
-                    preferCombatDefense = stats.fangs || unit.kindId == SummonedVex.VEX_ID,
-                )
-            } ?: return null
-            val core = SiteCores.find(level, picked.pos) ?: return null
+        var selected: SiteCoreBlockEntity? = null
+        var rejected: MutableSet<BlockPos>? = null
+        fun accept(picked: CoreTarget): Boolean {
+            if (rejected?.contains(picked.pos) == true) return false
+            val core = SiteCores.find(level, picked.pos) ?: return false
             val target = redirectCore(level, core)
-            val routeOk = !requireReachable || !isGroundMob || canRouteCore(level, target.blockPos, radius)
-            if (routeOk && target.blockPos !in ignored && isHostileCore(target)) return target
-            ignored = ignored + core.blockPos + target.blockPos
+            if (target.blockPos in excluded || rejected?.contains(target.blockPos) == true) return false
+            if (isHostileCore(target) && (!requireReachable || canRouteCore(level, target.blockPos, radius))) {
+                selected = target
+                return true
+            }
+            val failed = rejected ?: HashSet<BlockPos>().also { rejected = it }
+            failed.add(core.blockPos)
+            failed.add(target.blockPos)
+            return false
         }
+        if (ignoresWalls) {
+            SpiderTargeting.chooseCore(world, level, origin, team, radius, ignore = excluded, accept = ::accept)
+        } else {
+            SummonDefaultTargeting.chooseCore(
+                world, level, origin, team, radius,
+                skipDefensive = false,
+                ignore = excluded,
+                preferCombatDefense = stats.fangs || unit.kindId == SummonedVex.VEX_ID,
+                accept = ::accept,
+            )
+        }
+        return selected
     }
 
     fun canRouteCore(level: ServerLevel, corePos: BlockPos, radius: Double?): Boolean {
@@ -133,7 +144,7 @@ internal class SummonedTargets(
             val player = entity as? ServerPlayer ?: continue
             if (canKeepFocus(player) && isHostilePlayer(player) && distance(player) <= radius) found.add(player)
         }
-        for ((candidate, team) in world.summons(level)) {
+        for ((candidate, team) in world.nearbySummons(level, mob.position(), radius)) {
             val living = redirectActor(candidate)
             if (living === mob || !living.isAlive || !canKeepFocus(living)) continue
             if (unit.summonedTeam != team && distance(living) <= radius) found.add(living)

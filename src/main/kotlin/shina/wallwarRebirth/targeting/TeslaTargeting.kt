@@ -17,7 +17,7 @@ object TeslaTargeting {
         val players = world.players(level).filter(::eligible)
         Targeting.nearest(players, { Targeting.distanceToBox(origin, it.entity.boundingBox) }, { it.entity.health }, { it.entity.id }, tie)
             ?.let { return it.entity }
-        val summons = world.summons(level).filter(::eligible)
+        val summons = world.nearbySummons(level, origin, range + tie).filter(::eligible)
         return Targeting.nearest(summons, { Targeting.distanceToBox(origin, it.entity.boundingBox) }, { it.entity.health }, { it.entity.id }, tie)
             ?.entity
     }

@@ -68,6 +68,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var releaseCount: Int = 0
     var lastHurtAge: Int = -1
     var wallHealedGameTime: Long = -1L
+    internal var retryProductionAt = 0
     var dripAge: Int = 0
     val barracksStock: MutableList<String> = ArrayList()
     val dripQueue: MutableList<String> = ArrayList()

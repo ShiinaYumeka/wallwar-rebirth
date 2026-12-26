@@ -65,14 +65,23 @@ object BarracksWork {
         val producer = producerOf(site) ?: return
         val current = Monsters.byId(site.producedMonster)
         if (current == null || current.source != producer.source) site.producedMonster = producer.defaultId
-        if (!site.marching) return
+        if (!site.marching || ReinforcementLoad.paused(level)) return
         Ports.buildingRules.adjustBarracksProgress(site)
         val definition = Monsters.byId(site.producedMonster) ?: Monsters.byId(producer.defaultId) ?: return
-        produce(site, level, definition)
-        drip(site, level)
-        if (site.buildingId == Buildings.BARRACKS.id && !site.reinforceTwo.isEmpty && site.barracksStock.size >= releaseQuota(site)) {
-            releaseListed(site, level, site.barracksStock, vanish = false)
+        val stockpiling = site.buildingId == Buildings.BARRACKS.id && !site.reinforceTwo.isEmpty
+        // Do not spend more materials on an already full, blocked deployment.
+        if (site.age >= site.retryProductionAt) {
+            val retryBatch = stockpiling && site.retryProductionAt != 0 && site.barracksStock.isNotEmpty()
+            site.retryProductionAt = 0
+            if (!retryBatch && (!stockpiling || site.barracksStock.size < releaseQuota(site))) {
+                produce(site, level, definition)
+            }
+            if (retryBatch || (stockpiling && site.barracksStock.size >= releaseQuota(site))) {
+                releaseListed(site, level, site.barracksStock, vanish = false)
+                if (site.barracksStock.isNotEmpty()) site.retryProductionAt = site.age + RETRY_TICKS
+            }
         }
+        drip(site, level)
         dripQueue(site, level)
     }
 
@@ -100,13 +109,13 @@ object BarracksWork {
             repeat(count) { site.barracksStock.add(definition.id) }
             site.actionAge = 0
             site.setChanged()
-            if (site.barracksStock.size >= releaseQuota(site)) {
-                releaseListed(site, level, site.barracksStock, vanish = false)
-            }
             return
         }
         val spots = reserveSpots(site, level, definition, count)
-        if (spots.size < count) return
+        if (spots.size < count) {
+            site.retryProductionAt = site.age + RETRY_TICKS
+            return
+        }
         val spawned = ArrayList<LivingEntity>()
         for (feet in spots) {
             val mob = spawnAt(site, level, definition, feet)
@@ -184,21 +193,23 @@ object BarracksWork {
     }
 
     private fun releaseListed(site: SiteCoreBlockEntity, level: ServerLevel, queue: MutableList<String>, vanish: Boolean) {
-        val pending = queue.toList()
-        queue.clear()
+        if (queue.isEmpty()) return
         val blocked = HashSet<BlockPos>()
-        val remain = ArrayList<String>()
-        for (id in pending) {
-            val definition = Monsters.byId(id)
-            val feet = if (definition == null) null else findFeet(site, level, definition, blocked)
-            if (definition == null || feet == null || spawnAt(site, level, definition, feet) == null) {
-                if (!vanish && definition != null) remain.add(id)
-                continue
+        val failed = HashSet<String>()
+        val step = spawnStep(site, level)
+        val changed = queue.removeAll { id ->
+            val definition = Monsters.byId(id) ?: return@removeAll true
+            if (id in failed) return@removeAll vanish
+            val feet = findFeet(site, level, definition, blocked, step)
+            if (feet == null || spawnAt(site, level, definition, feet, step) == null) {
+                // Available cells only shrink during this batch.
+                failed.add(id)
+                return@removeAll vanish
             }
             blocked.addAll(Summoning.footprint(definition, feet))
+            true
         }
-        if (!vanish) queue.addAll(remain)
-        site.setChanged()
+        if (changed) site.setChanged()
     }
 
     private fun spawnPreferred(site: SiteCoreBlockEntity, level: ServerLevel, definition: MonsterDefinition): Boolean {
@@ -222,8 +233,8 @@ object BarracksWork {
         level: ServerLevel,
         definition: MonsterDefinition,
         feet: BlockPos,
+        step: BlockPos = spawnStep(site, level),
     ): LivingEntity? {
-        val step = spawnStep(site, level)
         val yaw = Math.toDegrees(atan2(-step.x.toDouble(), step.z.toDouble())).toFloat()
         val producer = producerOf(site)
         val mob = Summoning.place(
@@ -245,39 +256,33 @@ object BarracksWork {
         return mob
     }
 
+    // The ordering depends only on the direction, not the site or the mob.
+    private val offsets = HashMap<BlockPos, List<BlockPos>>()
+
     private fun findFeet(
         site: SiteCoreBlockEntity,
         level: ServerLevel,
         definition: MonsterDefinition,
         blocked: Set<BlockPos>,
-    ): BlockPos? =
-        searchFeet(site, level, definition, blocked, SEARCH)
-            ?: searchFeet(site, level, definition, blocked, SEARCH + SEARCH_EXTRA)
-
-    private fun searchFeet(
-        site: SiteCoreBlockEntity,
-        level: ServerLevel,
-        definition: MonsterDefinition,
-        blocked: Set<BlockPos>,
-        radius: Int,
+        step: BlockPos = spawnStep(site, level),
     ): BlockPos? {
-        val preferred = site.blockPos.offset(spawnStep(site, level))
-        val spots = ArrayList<BlockPos>()
-        for (dx in -radius..radius) {
-            for (dz in -radius..radius) {
-                spots.add(preferred.offset(dx, 0, dz))
-            }
+        val ordered = offsets.getOrPut(step) {
+            val radius = SEARCH + SEARCH_EXTRA
+            buildList {
+                for (dx in -radius..radius) for (dz in -radius..radius) add(step.offset(dx, 0, dz))
+            }.sortedWith(
+                compareBy<BlockPos> { max(abs(it.x - step.x), abs(it.z - step.z)) }
+                    .thenBy { dist2(BlockPos.ZERO, it) }
+                    .thenBy { it.x }
+                    .thenBy { it.z },
+            )
         }
-        spots.sortWith(
-            compareBy<BlockPos> { max(abs(it.x - preferred.x), abs(it.z - preferred.z)) }
-                .thenBy { dist2(site.blockPos, it) }
-                .thenBy { it.x }
-                .thenBy { it.z },
-        )
-        return spots.firstOrNull { pos ->
+        for (offset in ordered) {
+            val pos = site.blockPos.offset(offset)
             val cells = Summoning.footprint(definition, pos)
-            cells.none { it in blocked } && cells.all { Summoning.canOccupy(level, it, null) }
+            if (cells.none { it in blocked } && cells.all { Summoning.canOccupy(level, it, null) }) return pos
         }
+        return null
     }
 
     private fun spawnStep(site: SiteCoreBlockEntity, level: ServerLevel): BlockPos {
@@ -292,7 +297,7 @@ object BarracksWork {
     }
 
     private fun nearestCore(site: SiteCoreBlockEntity, level: ServerLevel): SiteCoreBlockEntity? =
-        SiteCores.all()
+        SiteCores.inLevel(level)
             .filter {
                 it.level === level &&
                     !it.isRemoved &&
@@ -316,6 +321,7 @@ object BarracksWork {
         return dx * dx + dy * dy + dz * dz
     }
 
+    private const val RETRY_TICKS = 10
     private const val SEARCH = 3
     private const val SEARCH_EXTRA = 2
 }

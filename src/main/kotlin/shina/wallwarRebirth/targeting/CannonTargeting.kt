@@ -14,7 +14,7 @@ sealed interface CannonAim {
 /** Enemy summon, then enemy player, then enemy building including the base. */
 object CannonTargeting {
     fun select(world: TargetWorld, level: ServerLevel, origin: Vec3, team: String, self: BlockPos, range: Double, tie: Double): CannonAim? {
-        val summons = world.summons(level).filter { actor ->
+        val summons = world.nearbySummons(level, origin, range + tie).filter { actor ->
             Targeting.canSeek(actor.entity) &&
                 Targeting.hostile(team, actor.team) &&
                 Targeting.distanceToBox(origin, actor.entity.boundingBox) <= range + tie

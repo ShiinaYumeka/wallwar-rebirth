@@ -133,7 +133,9 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
         if (flying.removeAll { !it.isAlive }) site.setChanged()
         val interval = MatchRules.hiveBroodTicks(!site.reinforceTwo.isEmpty)
         site.actionAge = advance(site.buildingLevel - 1, site.actionAge, interval, !site.diffuse.isEmpty)
-        if (site.actionAge == interval && site.age >= retryOverflowAt && HiveBudget.forLevel(level).canLaunch) {
+        if (site.actionAge == interval && site.age >= retryOverflowAt &&
+            HiveBudget.forLevel(level).canLaunch && !ReinforcementLoad.paused(level)
+        ) {
             if (launch(site, level, null)) {
                 site.actionAge = 0
                 site.setChanged()
@@ -214,7 +216,7 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
             }
         }
         consider(targets.players(level))
-        consider(targets.summons(level))
+        consider(targets.nearbySummons(level, origin, range))
         if (intruder != null) return
         for (core in targets.cores(level)) {
             if (core.pos == stalledCore && site.age < retryAt) continue

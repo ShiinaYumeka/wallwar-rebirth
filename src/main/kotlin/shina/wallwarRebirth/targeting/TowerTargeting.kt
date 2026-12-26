@@ -15,21 +15,25 @@ object TowerTargeting {
         tie: Double,
         visible: (LivingEntity) -> Boolean,
     ): LivingEntity? {
-        val summons = world.summons(level).filter { actor ->
-            Targeting.canSeek(actor.entity) &&
-                Targeting.hostile(team, actor.team) &&
-                Targeting.distanceToBox(origin, actor.entity.boundingBox) <= range + tie &&
-                visible(actor.entity)
+        fun pick(candidates: List<ActorTarget>): LivingEntity? {
+            var best: LivingEntity? = null
+            var bestBucket = Long.MAX_VALUE
+            for ((entity, other) in candidates) {
+                if (!Targeting.hostile(team, other) || !Targeting.canSeek(entity)) continue
+                val distance = Targeting.distanceToBox(origin, entity.boundingBox)
+                if (distance > range + tie) continue
+                // Only raycast candidates that could beat the best visible target.
+                val bucket = (distance / tie).toLong()
+                val kept = best
+                if (bucket > bestBucket) continue
+                if (kept != null && bucket == bestBucket && (entity.health > kept.health ||
+                        (entity.health == kept.health && entity.id >= kept.id))) continue
+                if (!visible(entity)) continue
+                best = entity
+                bestBucket = bucket
+            }
+            return best
         }
-        Targeting.nearest(summons, { Targeting.distanceToBox(origin, it.entity.boundingBox) }, { it.entity.health }, { it.entity.id }, tie)
-            ?.let { return it.entity }
-        val players = world.players(level).filter { actor ->
-            Targeting.canSeek(actor.entity) &&
-                Targeting.hostile(team, actor.team) &&
-                Targeting.distanceToBox(origin, actor.entity.boundingBox) <= range + tie &&
-                visible(actor.entity)
-        }
-        return Targeting.nearest(players, { Targeting.distanceToBox(origin, it.entity.boundingBox) }, { it.entity.health }, { it.entity.id }, tie)
-            ?.entity
+        return pick(world.nearbySummons(level, origin, range + tie)) ?: pick(world.players(level))
     }
 }
