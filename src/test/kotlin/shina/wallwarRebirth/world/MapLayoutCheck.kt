@@ -14,6 +14,24 @@ import kotlin.math.abs
 class MapLayoutCheck {
     @ParameterizedTest
     @ValueSource(ints = [120, 160, 300])
+    fun leaveBridgeBeforeTheOneBlockPathToleranceStopsMovement(size: Int) {
+        val plan = CoralIslandsMap.layout(size)
+        val nav = ArenaNavigation(plan)
+        nav.update(plan.bridges)
+        for (span in plan.bridges + plan.fixedBridges) {
+            for (lane in span.lanes) {
+                val first = span.at(1, lane).above()
+                val last = span.at(span.length, lane).above()
+                check(nav.waypoint(first, span.from) == null)
+                check(nav.waypoint(last, span.to) == null)
+                check(nav.waypoint(first, span.to) == span.to.above())
+                check(nav.waypoint(last, span.from) == span.from.above())
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [120, 160, 300])
     fun recycledDistanceFieldsKeepBridgeAndFloorSeparate(size: Int) {
         val map = CanyonFortressMap.layout(size)
         val routes = requireNotNull(map.terrainRoutes)

@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.phys.AABB
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.SiteCores
+import shina.wallwarRebirth.monster.HiveBee
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.targeting.ActorTarget
 import shina.wallwarRebirth.targeting.CoreTarget
@@ -21,23 +22,29 @@ object LiveTargetWorld : TargetWorld {
         var players: List<ActorTarget>? = null
         var summons: List<ActorTarget>? = null
         var grid: SummonGrid? = null
+        var bees: List<ActorTarget>? = null
+        var beeGrid: SummonGrid? = null
         var cores: List<CoreTarget>? = null
     }
 
     private val snapshots = IdentityHashMap<ServerLevel, Snapshot>()
+    private val bees = IdentityHashMap<ServerLevel, MutableSet<HiveBee>>()
     private val raiders = IdentityHashMap<ServerLevel, MutableSet<TutorialRaiderEntity>>()
 
     internal fun init() {
         ServerEntityEvents.ENTITY_LOAD.register { entity, level ->
+            if (entity is HiveBee) bees.getOrPut(level) { linkedSetOf() }.add(entity)
             if (entity is TutorialRaiderEntity) raiders.getOrPut(level) { linkedSetOf() }.add(entity)
         }
         ServerEntityEvents.ENTITY_UNLOAD.register { entity, level ->
+            if (entity is HiveBee) bees[level]?.remove(entity)
             if (entity is TutorialRaiderEntity) raiders[level]?.remove(entity)
         }
     }
 
     internal fun clear(level: ServerLevel) {
         snapshots.remove(level)
+        bees.remove(level)
         raiders.remove(level)
     }
 
@@ -72,6 +79,23 @@ object LiveTargetWorld : TargetWorld {
         val cache = snapshot(level)
         val grid = cache.grid ?: SummonGrid(all).also { cache.grid = it }
         return grid.nearby(origin, radius)
+    }
+
+    override fun nearbyDefenseTargets(level: ServerLevel, origin: Vec3, radius: Double): List<ActorTarget> {
+        val units = nearbySummons(level, origin, radius)
+        val airborne = bees[level]
+        if (airborne.isNullOrEmpty()) return units
+        val cache = snapshot(level)
+        val all = cache.bees ?: airborne.map { ActorTarget(it, it.defenderTeam) }.also { cache.bees = it }
+        val nearby = if (all.size < 64 || radius > 64.0) all else {
+            val grid = cache.beeGrid ?: SummonGrid(all).also { cache.beeGrid = it }
+            grid.nearby(origin, radius)
+        }
+        return when {
+            nearby.isEmpty() -> units
+            units.isEmpty() -> nearby
+            else -> units + nearby
+        }
     }
 
     override fun cores(level: ServerLevel): List<CoreTarget> {

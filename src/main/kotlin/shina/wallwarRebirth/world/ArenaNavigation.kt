@@ -54,11 +54,17 @@ internal class ArenaNavigation(val layout: ArenaLayout) {
         val sourceBridge = deck(source)
         val targetBridge = deck(goal)
         if (sourceBridge != null && sourceBridge == targetBridge) return null
-        val start = island(source)
+        var start = island(source)
         val dest = targetBridge?.heads?.minBy { it.distSqr(source) }?.let(::island) ?: island(goal)
         if (sourceBridge != null) {
             val forward = routes[start to dest]?.first == sourceBridge.from
-            return (if (forward) sourceBridge.to else sourceBridge.from).above()
+            val exit = if (forward) sourceBridge.to else sourceBridge.from
+            // A path with reach 1 can finish on the last deck tile. Hand off to
+            // the next island before then, including on the outer lanes.
+            val remaining = if (sourceBridge.dx != 0) kotlin.math.abs(source.x - exit.x)
+                else kotlin.math.abs(source.z - exit.z)
+            if (remaining > 3) return exit.above()
+            start = island(exit)
         }
         val (near, far) = routes[start to dest] ?: return null
         return (if (source.distSqr(near) > 16.0) near else far).above()

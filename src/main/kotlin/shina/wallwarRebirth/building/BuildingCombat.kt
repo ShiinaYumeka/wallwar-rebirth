@@ -146,7 +146,7 @@ object BuildingCombat {
         origin: Vec3,
         range: Double,
     ): List<LivingEntity> =
-        TargetWorlds.world.nearbySummons(level, origin, range + MatchRules.TESLA_TIE_DISTANCE).mapNotNull { actor ->
+        TargetWorlds.world.nearbyDefenseTargets(level, origin, range + MatchRules.TESLA_TIE_DISTANCE).mapNotNull { actor ->
             val mob = actor.entity
             if (!mob.isAlive || !mob.hasEffect(MobEffects.WIND_CHARGED)) return@mapNotNull null
             if (!hostile(site.team, actor.team)) return@mapNotNull null

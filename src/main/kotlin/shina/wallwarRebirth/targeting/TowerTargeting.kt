@@ -34,6 +34,6 @@ object TowerTargeting {
             }
             return best
         }
-        return pick(world.nearbySummons(level, origin, range + tie)) ?: pick(world.players(level))
+        return pick(world.nearbyDefenseTargets(level, origin, range + tie)) ?: pick(world.players(level))
     }
 }

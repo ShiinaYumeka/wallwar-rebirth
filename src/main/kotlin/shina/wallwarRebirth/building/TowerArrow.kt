@@ -18,6 +18,7 @@ import net.minecraft.world.phys.shapes.Shapes
 import net.minecraft.world.phys.shapes.VoxelShape
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
+import shina.wallwarRebirth.monster.HiveBee
 import shina.wallwarRebirth.monster.SummonedUnit
 import shina.wallwarRebirth.targeting.Targeting
 import xyz.nucleoid.packettweaker.PacketContext
@@ -57,6 +58,7 @@ class TowerArrow(type: EntityType<out TowerArrow>, level: Level) : Arrow(type, l
         if (target is Player && !Targeting.canTargetPlayer(target)) return false
         val other = when (target) {
             is Player -> target.team?.name ?: ""
+            is HiveBee -> return target.hostileTo(towerTeam)
             is SummonedUnit -> target.summonedTeam
             is shina.wallwarRebirth.tutorial.TutorialRaiderEntity -> target.raiderTeam
             else -> return false

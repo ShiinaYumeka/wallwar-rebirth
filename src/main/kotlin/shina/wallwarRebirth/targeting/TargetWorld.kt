@@ -9,5 +9,9 @@ interface TargetWorld {
     fun summons(level: ServerLevel): List<ActorTarget>
     /** Broad phase only. The caller still checks exact distance, team and liveness. */
     fun nearbySummons(level: ServerLevel, origin: Vec3, radius: Double): List<ActorTarget> = summons(level)
+    /** Defense weapons can also target airborne bees, which are not commandable units. */
+    fun nearbyDefenseTargets(level: ServerLevel, origin: Vec3, radius: Double): List<ActorTarget> =
+        nearbySummons(level, origin, radius)
+
     fun cores(level: ServerLevel): List<CoreTarget>
 }

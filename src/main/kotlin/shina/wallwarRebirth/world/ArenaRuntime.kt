@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.world
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
@@ -32,11 +33,29 @@ internal object ArenaRuntime {
     private var saveAt = Long.MAX_VALUE
     private var navigation: ArenaNavigation? = null
 
+    // Track provenance, not material. Scenery, structures and self-rescue pillars
+    // can use exactly the same block as a player-built shortcut.
+    private val playerPlanks = LongOpenHashSet()
+
+    fun playerPlank(level: Level, x: Int, y: Int, z: Int): Boolean =
+        active(level) && !playerPlanks.isEmpty() && playerPlanks.contains(BlockPos.asLong(x, y, z))
+
+    fun placePlank(level: ServerLevel, pos: BlockPos) {
+        if (active(level) && playerPlanks.add(pos.asLong())) changed(level)
+    }
+
+    fun removePlank(level: ServerLevel, pos: BlockPos) {
+        if (active(level) && !playerPlanks.isEmpty() && playerPlanks.remove(pos.asLong())) changed(level)
+    }
+
     fun install(layout: ArenaLayout, level: ServerLevel, saved: CompoundTag? = null) {
         check(level.dimension() == MatchRules.DIMENSION)
         clear()
         owner = level
         if (saved != null) layout.decorations?.restore(saved.getCompoundOrEmpty("Decorations"))
+        saved?.getLongArray("PlayerPlanks")?.orElse(null)?.let { positions ->
+            for (pos in positions) playerPlanks.add(pos)
+        }
         SurfaceOres.install(level, layout, restored = saved != null)
         val routes = ArenaNavigation(layout)
         navigation = routes
@@ -65,6 +84,7 @@ internal object ArenaRuntime {
         tag.putBoolean("GatedTerrain", layout.gated)
         if (layout.city != null) tag.putBoolean("TemplePlaza", layout.temple)
         layout.decorations?.let { tag.put("Decorations", it.save()) }
+        tag.putLongArray("PlayerPlanks", playerPlanks.toLongArray())
         ArenaBridges.save(tag)
         ArenaBarriers.save(tag)
     }
@@ -98,6 +118,7 @@ internal object ArenaRuntime {
         owner?.let { SurfaceOres.clearCache(it) }
         ArenaBarriers.clear()
         ArenaBridges.clear()
+        playerPlanks.clear()
         navigation = null
         owner = null
         saveAt = Long.MAX_VALUE

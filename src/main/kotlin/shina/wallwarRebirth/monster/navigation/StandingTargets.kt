@@ -8,6 +8,8 @@ import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.pathfinder.Path
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.CollisionContext
+import shina.wallwarRebirth.monster.SummonedUnit
+import shina.wallwarRebirth.world.ArenaRuntime
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
@@ -30,6 +32,7 @@ internal object StandingTargets {
     private fun standingPosition(level: ServerLevel, mob: Mob, feet: BlockPos, partialFloor: Boolean): Vec3? {
         if (level.isOutsideBuildHeight(feet) || !loaded(level, feet)) return null
         val floor = feet.below()
+        if (mob is SummonedUnit && ArenaRuntime.playerPlank(level, floor.x, floor.y, floor.z)) return null
         val stand = if (partialFloor) {
             val shape = level.getBlockState(floor).getCollisionShape(level, floor, CollisionContext.of(mob))
             val surface = shape.max(Direction.Axis.Y, 0.5, 0.5)

@@ -46,12 +46,15 @@ internal class SummonMovement(private val mob: Mob) {
         val tick = mob.tickCount + mob.id
         if (!refresh) {
             if (current == null && isMoving() && tick % 10 != 0) return null
-            if (current != null && mob.position().distanceToSqr(Vec3.atCenterOf(current)) > WAYPOINT_ARRIVE_SQR) {
-                if (tick % MatchRules.TICKS_PER_SECOND != 0) return current
-                return current.takeIf { ArenaRuntime.waypoint(level, mob.blockPosition(), goal) != null }
-            }
+            if (current != null && isMoving() && tick % MatchRules.TICKS_PER_SECOND != 0 &&
+                mob.position().distanceToSqr(Vec3.atCenterOf(current)) > WAYPOINT_ARRIVE_SQR
+            ) return current
         }
-        return ArenaRuntime.waypoint(level, mob.blockPosition(), goal)
+        val next = ArenaRuntime.waypoint(level, mob.blockPosition(), goal)
+        // A bank hand-off is a new leg, not a retry. Keep the current path
+        // moving until the shared path budget can start the next one.
+        if (current != null && current != next && !refresh) nextSearchAt = mob.tickCount
+        return next
     }
 
     fun moveToWaypoint(level: ServerLevel, action: Any, point: BlockPos, speed: Double, urgent: Boolean = false) {
