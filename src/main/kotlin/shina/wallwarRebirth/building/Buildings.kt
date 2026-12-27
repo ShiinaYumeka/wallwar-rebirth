@@ -568,7 +568,9 @@ object Buildings {
 
     private val all = listOf(BASE, WALL, TOWER, TESLA, HIVE, BARRACKS, CANNON, RELAY, PILLAGER, FARMLAND, LIBRARY, ENCHANTING_TABLE, GRANARY, SCARECROW, BREWING_SHED, WORKSHOP, CRYSTAL_FURNACE, GUIDED_CANNON, TELEPORT_SPIRE, QUAKE, MINERAL_REACTOR)
 
-    fun byId(id: String): BuildingDefinition? = all.firstOrNull { it.id == id }
+    private val definitions = all.associateBy { it.id }
+
+    fun byId(id: String): BuildingDefinition? = definitions[id]
 
     fun neutral(id: String): Boolean = byId(id)?.neutral == true
 

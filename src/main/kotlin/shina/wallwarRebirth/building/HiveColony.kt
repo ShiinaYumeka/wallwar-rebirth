@@ -117,10 +117,15 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
     }
 
     // The common building clock persists elapsed ticks, including across upgrades.
-    fun advance(rank: Int, elapsed: Int, interval: Int = MatchRules.hiveBroodTicks(false), diffuse: Boolean = false): Int {
+    @JvmOverloads
+    fun advance(
+        rank: Int, elapsed: Int, interval: Int = MatchRules.hiveBroodTicks(false),
+        diffuse: Boolean = false, pauseOverflow: Boolean = false,
+    ): Int {
         for (i in indoor.indices) if (indoor[i] > 0) indoor[i]--
         val full = indoor.size + flying.size >= MatchRules.HIVE_CAPACITY[rank]
         if (full && !diffuse) return 0
+        if (full && pauseOverflow) return elapsed.coerceIn(0, interval)
         val next = elapsed.coerceIn(0, interval - 1) + 1
         // A full timer reserves one outbound spawn, never a seventh garrison slot.
         if (next < interval || full) return next
@@ -132,10 +137,12 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
         if (site.team.isEmpty() || site.health <= 0) return
         if (flying.removeAll { !it.isAlive }) site.setChanged()
         val interval = MatchRules.hiveBroodTicks(!site.reinforceTwo.isEmpty)
-        site.actionAge = advance(site.buildingLevel - 1, site.actionAge, interval, !site.diffuse.isEmpty)
-        if (site.actionAge == interval && site.age >= retryOverflowAt &&
-            HiveBudget.forLevel(level).canLaunch && !ReinforcementLoad.paused(level)
-        ) {
+        val diffuse = !site.diffuse.isEmpty
+        // Sample even between hatches in hive-only games. Freeze the overflow
+        // clock where it was so every hive does not release at once on resume.
+        val paused = diffuse && ReinforcementLoad.paused(level)
+        site.actionAge = advance(site.buildingLevel - 1, site.actionAge, interval, diffuse, paused)
+        if (!paused && site.actionAge == interval && site.age >= retryOverflowAt && HiveBudget.forLevel(level).canLaunch) {
             if (launch(site, level, null)) {
                 site.actionAge = 0
                 site.setChanged()

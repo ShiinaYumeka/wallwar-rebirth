@@ -66,6 +66,7 @@ object MatchHooks {
             shina.wallwarRebirth.tutorial.TutorialManager.tick(server)
             shina.wallwarRebirth.building.BuildingDeployment.tick(server)
         }
+        ServerTickEvents.END_WORLD_TICK.register(ReinforcementLoad::tick)
         ServerTickEvents.END_WORLD_TICK.register(BuildingOwnershipParticles::tick)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> Match.onJoin(handler.player) }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, server ->

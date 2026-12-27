@@ -31,6 +31,9 @@ object SiteCores {
         byLevel.remove(level)
     }
 
+    /** Server-thread, read-only iteration. Callers that remove buildings need inLevel(). */
+    internal fun loaded(level: Level): Collection<SiteCoreBlockEntity> = byLevel[level]?.values.orEmpty()
+
     fun inLevel(level: Level): List<SiteCoreBlockEntity> =
         byLevel[level]?.values?.filterNot { it.isRemoved }.orEmpty()
 

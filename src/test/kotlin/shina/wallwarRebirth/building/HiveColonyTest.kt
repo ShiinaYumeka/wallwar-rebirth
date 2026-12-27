@@ -56,6 +56,22 @@ class HiveColonyTest {
     }
 
     @Test
+    fun highLoadKeepsStaggeredOverflowTimersButDoesNotBlockDefense() {
+        val interval = MatchRules.hiveBroodTicks(true)
+        for (start in listOf(0, 37, interval - 1, interval)) {
+            val hive = HiveColony(listOf(0, MatchRules.HIVE_RECOVERY_TICKS))
+            var age = start
+            repeat(1200) { age = hive.advance(0, age, interval, diffuse = true, pauseOverflow = true) }
+            check(age == start)
+            check(hive.snapshot().contentEquals(intArrayOf(0, 0)))
+            check(hive.advance(0, age, interval, diffuse = true) == minOf(interval, start + 1))
+        }
+        val depleted = HiveColony(listOf(0))
+        check(depleted.advance(0, interval - 1, interval, diffuse = true, pauseOverflow = true) == 0)
+        check(depleted.snapshot().size == 2)
+    }
+
+    @Test
     fun restingBeesHoldSlotsAndResumeAfterReload() {
         val hive = HiveColony(listOf(0, MatchRules.HIVE_RECOVERY_TICKS))
         repeat(100) { check(hive.advance(0, 0) == 0) }
