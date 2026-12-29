@@ -111,7 +111,7 @@ private fun beeGuideEntry(): GuideMonster = GuideMonster(
     rank = 1,
     health = MatchRules.HIVE_BEE_HEALTH.toInt(),
     armor = 0,
-    playerAttack = MatchRules.HIVE_STING.toInt(),
+    playerAttack = MatchRules.HIVE_STING.first(),
     buildingDamage = MatchRules.HIVE_SIEGE,
     buildingIntervalTicks = MatchRules.HIVE_ATTACK_TICKS,
     attackRange = 2,
@@ -128,7 +128,7 @@ private fun beeGuideEntry(): GuideMonster = GuideMonster(
     ),
     extra = listOf(
         "飞行单位，无视城墙与高低差地形",
-        "蜇击命中生物附加 ${MatchRules.HIVE_POISON_TICKS / MatchRules.TICKS_PER_SECOND} 秒中毒 I，对亡灵同样生效",
+        "随蜂巢等级造成 ${MatchRules.HIVE_STING.joinToString("/")} 点伤害，附加 ${MatchRules.HIVE_POISON_SECONDS.joinToString("/")} 秒中毒 I，对亡灵有效",
         "蜇击不会死亡，可被敌方玩家和唤灵反击",
     ),
 )
@@ -277,7 +277,7 @@ private class MonsterDetailBoard(
             Triple(Items.EXPERIENCE_BOTTLE, "等级 ${entry.rank}", entry.rank),
             Triple(Items.APPLE, "生命 ${entry.health}", null),
             Triple(Items.IRON_CHESTPLATE, "盔甲 ${entry.armor}", entry.armor.takeIf { it > 0 }),
-            Triple(Items.IRON_SWORD, "对玩家攻击 ${entry.playerAttack}", entry.playerAttack.takeIf { it > 0 }),
+            Triple(Items.IRON_SWORD, if (entry.id == "bee") "对玩家攻击 ${MatchRules.HIVE_STING.joinToString("/")}" else "对玩家攻击 ${entry.playerAttack}", entry.playerAttack.takeIf { it > 0 }),
             Triple(Items.STONE_BRICKS, "建筑破坏力 ${entry.buildingDamage}", entry.buildingDamage.takeIf { it > 0 }),
             Triple(Items.CLOCK, "拆建筑间隔 ${MatchRules.secondsText(entry.buildingIntervalTicks)} 秒", wholeSeconds(entry.buildingIntervalTicks)),
             Triple(Items.ENDER_EYE, "攻击距离 ${entry.attackRange}", entry.attackRange.takeIf { it > 0 }),
@@ -362,6 +362,7 @@ private fun seekLines(definition: MonsterDefinition): List<String> {
             "不主动攻击，遇敌方玩家自动撤向己方防御建筑绕行避险",
             "右键可打开指派界面，分派前往农田、大图书馆、反应堆或断桥",
             "无职业村民可消耗自身占领反应堆或修复坍塌桥梁",
+            "空闲时修复受损的己方建筑，每 10 秒回复 1 点生命，城墙与稻草人除外",
             "脱险后自动继续原先的指派或本职工作",
         )
         definition.id == Monsters.EVOKER.id -> listOf(

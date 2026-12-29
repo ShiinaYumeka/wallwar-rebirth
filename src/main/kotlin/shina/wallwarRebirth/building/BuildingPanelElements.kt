@@ -144,6 +144,8 @@ private fun upgradePreviewLines(definition: BuildingDefinition, currentLevel: In
         }
         Buildings.HIVE.id -> {
             add("留守蜜蜂上限 ${MatchRules.HIVE_CAPACITY[currIdx]} → ${MatchRules.HIVE_CAPACITY[nextIdx]} 只")
+            add("蜇击伤害 ${MatchRules.HIVE_STING[currIdx]} → ${MatchRules.HIVE_STING[nextIdx]} 点")
+            add("中毒时间 ${MatchRules.HIVE_POISON_SECONDS[currIdx]} → ${MatchRules.HIVE_POISON_SECONDS[nextIdx]} 秒")
         }
         Buildings.TESLA.id -> {
             val d1 = MatchRules.TESLA_DAMAGE[currIdx].toInt()

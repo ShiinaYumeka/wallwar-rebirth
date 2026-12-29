@@ -140,13 +140,17 @@ object MatchHooks {
         AttackBlockCallback.EVENT.register { player, _, _, _, _ ->
             if (player is ServerPlayer && (CannonCrew.busy(player) || SuperWeaponAim.busy(player))) InteractionResult.FAIL else InteractionResult.PASS
         }
-        UseEntityCallback.EVENT.register { player, _, _, _, _ ->
+        UseEntityCallback.EVENT.register { player, _, hand, target, hit ->
             if (player !is ServerPlayer) return@register InteractionResult.PASS
             if ((player.gameMode as? MiningLockAccess)?.miningLocked() == true) {
                 BuildingMining.syncRejectedUse(player)
                 return@register InteractionResult.FAIL
             }
-            if (SuperWeaponAim.reconActive(player)) return@register InteractionResult.FAIL
+            if (SuperWeaponAim.busy(player)) return@register InteractionResult.FAIL
+            // The client may send INTERACT_AT followed by INTERACT for the same click.
+            if (hit == null && !CannonCrew.busy(player) && GranaryWork.feed(player, hand, target)) {
+                return@register InteractionResult.SUCCESS_SERVER
+            }
             InteractionResult.PASS
         }
         UseItemCallback.EVENT.register { player, _, hand ->

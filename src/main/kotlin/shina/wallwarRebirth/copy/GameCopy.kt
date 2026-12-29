@@ -71,7 +71,7 @@ object GameCopy {
         "vex" to "穿墙飞行单位 · 唤魔者召唤直切目标建筑",
         "witch" to "群体奶妈辅控 · 奶友军砸减益（需酿造药棚）",
         "ravager" to "超高血巨兽 · 200 血强推防线或固守巡逻",
-        "bee" to "剧毒飞行守卫 · 蜂巢孵化，附 10 秒中毒",
+        "bee" to "剧毒飞行守卫 · 蜂巢升级可提高伤害并延长中毒",
     )
 
     private val buildings = mapOf(
@@ -94,7 +94,7 @@ object GameCopy {
             "建成自带 1 只唤灵·蜜蜂，最多 ${MatchRules.HIVE_CAPACITY.joinToString("/")} 只",
             "每 ${MatchRules.HIVE_BROOD_SECONDS} 秒孵化一只，基础警戒半径 ${MatchRules.HIVE_RADIUS} 格",
             "唤灵·蜜蜂 ${MatchRules.HIVE_BEE_HEALTH.toInt()} 点生命，每 1.5 秒蜇击一次，对建筑造成 1 点伤害",
-            "对生物造成 2 点伤害，附加 10 秒中毒 I，对亡灵也有效",
+            "蜇击造成 ${MatchRules.HIVE_STING.joinToString("/")} 点伤害，附加 ${MatchRules.HIVE_POISON_SECONDS.joinToString("/")} 秒中毒 I，对亡灵也有效",
             "留守蜂生命低于 30% 或远离蜂巢时撤回，受伤返巢休养 8 秒",
             "巢毁后存活的蜜蜂全部出征，出征后不返巢",
         ),
@@ -127,11 +127,12 @@ object GameCopy {
             "闲置时可让村民转职为农民，也可右键任意村民直接指派",
             "每 ${MatchRules.FARMLAND_GROWTH_SECONDS.joinToString("/")} 秒生长 1 个阶段",
             "持锄右键农民可交付锄头，右键村民可打开工作指派界面",
+            "专业农耕锄附效率 II 和时运 I，农民每次收割有 1/3 概率多收 1 个小麦",
         ),
         "library" to listOf(
-            "每队限 1 座，不能升级",
+            "可建多座，每馆 1 名管理员，不能升级",
             "面板可召集空闲唤灵·村民，无空闲时召集最近农民转职",
-            "管理员巡逻连通己方建筑积累记录（最高 60 点），单座冷却 90 秒",
+            "只记录本馆水平半径 ${MatchRules.LIBRARY_RECORD_RADIUS} 格内的己方建筑，最多 60 点，单座冷却 90 秒",
             "记录点按两站水平直线距离给倍率：<6/6~7/8~13/≥14 格为 ×0.5/1.0/1.5/2.0",
             "批量写书，每本耗小麦 ×2、记录点 ×4，耗时 12 秒起最快 4 秒",
             "默认「产书入库」直接入团队仓库；可切换「供给书架」（每 3 本制 1 架）",
@@ -152,11 +153,12 @@ object GameCopy {
             "每 3 秒治疗 12/18/24 格内受伤友方唤灵，回复 2/4/6 点",
             "每次触发消耗 1/2/3 份食物，同一目标 3 秒内不叠加",
             "面板可用 6 份食物取出 1 个全麦面包（Shift + 左键最多取 5 个）",
+            "右键喂食受伤的己方村民或哨塔兵，立即回复 ${MatchRules.FULL_BREAD_HEAL} 点生命",
         ),
         "scarecrow" to listOf(
             "嘲讽 10/14/18 格内主动索敌的敌方唤灵",
-            "强化 I 施加缓慢与虚弱，强化 II 脱战回血",
-            "扩散使嘲讽与威慑半径扩大 50%",
+            "强化 I 使嘲讽与威慑半径扩大 50%，强化 II 脱战回血",
+            "扩散使范围内敌方唤灵获得缓慢 I 和虚弱 I",
         ),
         "brewing_shed" to listOf(
             "每队限 1 座，购买需已放置的大图书馆",
@@ -183,7 +185,8 @@ object GameCopy {
             "20 秒后产出红石和青金石各 4 个",
             "额外出钻概率 20/30/40%",
             "产物存入团队仓库，超出容量的作废",
-            "关闭后仍完成当前批次",
+            "绿色表示自动转化已开启，灰色表示已关闭",
+            "左键切换，关闭后完成当前批次再停机",
         ),
         "guided_cannon" to listOf(
             "每队限 1 座",
@@ -191,7 +194,8 @@ object GameCopy {
             "中心伤害 ${MatchRules.GUIDED_CANNON_CENTER_DAMAGE.toInt()}，建筑伤害 ${MatchRules.blastDamage(MatchRules.GUIDED_CANNON_CENTER_DAMAGE)}",
             "摧毁范围内的非建筑木板",
             "在面板开炮，左键选点，再按左键确认",
-            "潜行取消，确认后进入冷却",
+            "开炮前潜行取消，确认后进入冷却",
+            "开炮者跟随炮弹，爆炸 2 秒后返回炮旁，潜行可提前返回",
             "冷却 600/500/400 秒",
         ),
         "teleport_spire" to listOf(
@@ -220,8 +224,12 @@ object GameCopy {
         ),
     )
 
+    private const val CONVERSION = "击杀敌方村民后，将其转化为己方僵尸村民，属性与埃德加博士的特殊僵尸相同"
+    private const val FEEDING = "可由己方玩家右键喂食全麦面包，立即回复 ${MatchRules.FULL_BREAD_HEAL} 点生命"
+
     private val monsters = mapOf(
         "zombie" to listOf(
+            CONVERSION,
             "近战亡灵",
         ),
         "skeleton" to listOf(
@@ -235,16 +243,19 @@ object GameCopy {
             "重装近战，可用铁锭修复 8 点生命",
         ),
         "miner_zombie" to listOf(
+            CONVERSION,
             "挖满 ${MatchRules.MINER_CARGO} 块矿后交回基地或传输装置",
             "右键友方矿工可打开指派界面，指定前往基地或传输装置附近挖矿",
             "每交 2 块矿，触发一次基地生产；铁镐附效率/时运均生效",
             "遇敌军或防御塔自动避险撤离，并规避危险矿区",
         ),
         "husk" to listOf(
+            CONVERSION,
             "只攻击敌方建筑，移动速度降低 25%",
             "击退抗性 ${(MatchRules.HUSK_KNOCKBACK_RESISTANCE * 100).toInt()}%",
         ),
         "armored_husk" to listOf(
+            CONVERSION,
             "只攻击敌方建筑，移动速度降低 25%",
             "击退抗性 ${(MatchRules.ARMORED_HUSK_KNOCKBACK_RESISTANCE * 100).toInt()}%",
             "需要晶核工坊，阵亡时装备不掉落",
@@ -264,27 +275,34 @@ object GameCopy {
             "引信 1.5 秒",
         ),
         "zombie_warrior" to listOf(
+            CONVERSION,
             "穿铜甲、持铜剑，阵亡时装备不掉落",
         ),
         "villager" to listOf(
+            FEEDING,
             "生命 40，遇敌自动撤向己方防御建筑绕行避险，脱险后继续原工作",
             "右键友方村民可打开指派界面，自由分派至农田、大图书馆、反应堆或断桥",
             "无职业村民可消耗自身占领反应堆，或修复坍塌桥梁（修好后获 30 秒无敌）",
+            "无职业村民空闲时修复友方建筑，每 10 秒回复 1 点生命，城墙与稻草人除外",
             "农民优先照看本职农田，空闲时仅帮忙收附近无人看管的农田，不抢他人田",
-            "图书管理员巡逻连通建筑积累记录，默认产书入库，也可供给书架",
+            "图书管理员只记录所属馆周围 32 格内的己方建筑，可写书入库或供给书架",
         ),
         "pillager" to listOf(
+            FEEDING,
             "弩射程 8 格，可提前装填",
             "遇敌贴近或空弩时尝试后撤",
             "后撤冷却 10 秒，期间可原地装填",
         ),
         "vindicator" to listOf(
+            FEEDING,
             "持铁斧近战",
         ),
         "illusioner" to listOf(
+            FEEDING,
             "弓射程 15 格，会施展失明和幻象",
         ),
         "evoker" to listOf(
+            FEEDING,
             "20 格内有敌人时拉开距离，以尖牙攻击",
             "3 格内放环形尖牙，10 格内放直线尖牙",
             "更远时在目标脚下施法",
@@ -297,6 +315,7 @@ object GameCopy {
             "自行索敌顺序：建筑 → 唤灵 → 玩家",
         ),
         "witch" to listOf(
+            FEEDING,
             "需己方有存活的酿造药棚",
             "优先用药水治疗 10 格内的受伤友方唤灵",
             "治疗和攻击共用 2 秒投药冷却",
@@ -305,12 +324,13 @@ object GameCopy {
             "撤离最多持续 4 秒，敌人离开 10 格后可再次撤离",
         ),
         "ravager" to listOf(
+            FEEDING,
             "掠夺模式下只攻击建筑",
             "所属哨塔切换固守后改为巡逻",
         ),
         "bee" to listOf(
             "由蜂巢孵化，飞行无视地形，生命 ${MatchRules.HIVE_BEE_HEALTH.toInt()}",
-            "每 1.5 秒蜇击一次：对生物 2 伤害并附 10 秒中毒 I（对亡灵有效）",
+            "每 1.5 秒蜇击一次，随蜂巢等级造成 ${MatchRules.HIVE_STING.joinToString("/")} 点伤害，附加 ${MatchRules.HIVE_POISON_SECONDS.joinToString("/")} 秒中毒 I（对亡灵有效）",
             "对敌方建筑造成 1 点伤害，敌方唤灵可反击",
             "留守蜂低于 30% 血或超出警戒圈 3 格时返巢休养 8 秒",
             "蜂巢装扩散模块后溢出蜜蜂、或巢毁后存活蜜蜂会直接出征且不再返巢",

@@ -6,6 +6,10 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.ai.util.DefaultRandomPos
 import net.minecraft.world.phys.Vec3
+import shina.wallwarRebirth.building.AgricultureWork
+import shina.wallwarRebirth.building.Buildings
+import shina.wallwarRebirth.building.SiteCoreBlockEntity
+import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.building.FarmlandWork
 import shina.wallwarRebirth.building.LibraryWork
 import shina.wallwarRebirth.building.MineralReactorCapture
@@ -17,12 +21,13 @@ import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.rules.MatchRules
 
 object VillagerAi {
-    private enum class Work { CALL, HARVEST, DEPOSIT, NEAR_FARM, WANDER }
+    private enum class Work { CALL, HARVEST, DEPOSIT, NEAR_FARM, REPAIR, WANDER }
 
     private const val WANDER_HORIZONTAL = 10
     private const val WANDER_VERTICAL = 7
     private const val CALL_MAX_STALLS = 8
     private const val WORK_MAX_STALLS = 4
+    private const val REPAIR_REACH = 3.5
     private const val UNATTENDED_HELP_RANGE = 40.0
 
     fun tick(mob: SummonedVillager, level: ServerLevel) {
@@ -30,6 +35,15 @@ object VillagerAi {
         SummonedUnits.prepareMovement(mob)
         mob.target = null
         mob.forgetPanic()
+        if (tickPriorityWork(mob, level)) {
+            mob.repairTarget = null
+            mob.repairTicks = 0
+            return
+        }
+        if (!tickRepair(mob, level)) wander(mob)
+    }
+
+    private fun tickPriorityWork(mob: SummonedVillager, level: ServerLevel): Boolean {
         val escaped = tickEscape(mob, level)
         if (mob.mind.tickVillagerRetreat(level, canMove = !escaped)) {
             BridgeRepair.pauseWhileRetreating(mob)
@@ -38,33 +52,89 @@ object VillagerAi {
             mob.librarianRecordTicks = 0
             mob.resetLibrarianBatch()
             if (mob.isLibrarian()) mob.librarianState = "躲避敌军中"
-            return
+            return true
         }
-        if (escaped || BridgeRepair.redirect(mob, level)) return
+        if (escaped || BridgeRepair.redirect(mob, level)) return true
         if (MineralReactorCapture.redirect(mob, level) || mob.mind.tickVillagerCommand(level)) {
             mob.longTravel.reset()
-            return
+            return true
         }
         val destination = mob.mind.callDestination()
         if (destination != null) {
             tickCall(mob, level, destination)
-            return
+            return true
         }
         if (mob.isLibrarian()) {
             LibrarianAi.tick(mob, level)
-            return
+            return true
         }
         if (mob.isFarmer()) {
             tickFarmer(mob, level)
-            return
+            return true
         }
         val idle = FarmlandWork.nearestIdle(level, mob.summonedTeam, mob.position(), mob)
         if (idle != null) {
             mob.mind.acceptCall(idle.blockPos)
             tickCall(mob, level, idle.blockPos)
-            return
+            return true
         }
-        wander(mob)
+        return false
+    }
+
+    internal fun repairable(team: String, owner: String, building: String, health: Int, maximum: Int): Boolean =
+        team.isNotEmpty() && team == owner && health in 1 until maximum &&
+            building != Buildings.WALL.id && building != Buildings.SCARECROW.id
+
+    private fun tickRepair(mob: SummonedVillager, level: ServerLevel): Boolean {
+        fun damaged(site: SiteCoreBlockEntity): Boolean {
+            if (site.isRemoved) return false
+            val definition = Buildings.byId(site.buildingId) ?: return false
+            return repairable(mob.summonedTeam, site.team, site.buildingId, site.health, site.maxHealth(definition)) &&
+                AgricultureWork.active(level, site.blockPos)
+        }
+
+        var site = mob.repairTarget?.let { SiteCores.find(level, it) }?.takeIf(::damaged)
+        if (site == null) {
+            mob.repairTicks = 0
+            mob.repairTarget = null
+            if (!mob.unemployed() || mob.summonedTeam.isEmpty() ||
+                (mob.tickCount + mob.id) % MatchRules.TICKS_PER_SECOND != 0 ||
+                !AgricultureWork.active(level, mob.blockPosition())
+            ) return false
+            site = SiteCores.loaded(level).asSequence()
+                .filter { damaged(it) && !mob.workSiteDeferred(it.blockPos) }
+                .minByOrNull { mob.position().distanceToSqr(Vec3.atCenterOf(it.blockPos)) } ?: return false
+            mob.repairTarget = site.blockPos
+        }
+        if (isNearSite(mob, site, REPAIR_REACH)) {
+            mob.longTravel.reset()
+            mob.navigation.stop()
+            mob.lookControl.setLookAt(Vec3.atCenterOf(site.blockPos))
+            if (mob.repairTicks % MatchRules.TICKS_PER_SECOND == 0) mob.swing(InteractionHand.MAIN_HAND)
+            if (++mob.repairTicks >= MatchRules.VILLAGER_REPAIR_TICKS) {
+                mob.repairTicks = 0
+                site.health++
+                site.setChanged()
+            }
+            return true
+        }
+        mob.repairTicks = 0
+        if (deferIfBlocked(mob, Work.REPAIR, site.blockPos)) {
+            mob.repairTarget = null
+            mob.longTravel.reset()
+            return false
+        }
+        mob.longTravel.travelTo(
+            action = Work.REPAIR to site.blockPos,
+            level = level,
+            goal = site.blockPos,
+            reach = REPAIR_REACH,
+            speed = MatchRules.VILLAGER_WALK_SPEED,
+            urgent = false,
+            partialFloor = true,
+            approachParts = approachParts(site, mob),
+        ) { isNearSite(mob, site, REPAIR_REACH) }
+        return true
     }
 
     private fun tickEscape(mob: SummonedVillager, level: ServerLevel): Boolean {
@@ -137,7 +207,7 @@ object VillagerAi {
                 boundSite = adopted
             }
         }
-        if (mob.wheatFull()) {
+        if (FarmlandWork.shouldDeposit(mob.inventory)) {
             tickDeposit(mob, level, boundSite)
             return
         }

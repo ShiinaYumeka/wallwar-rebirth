@@ -12,9 +12,9 @@ object BuildingModuleEffects {
 
     fun lines(definition: BuildingDefinition, slot: ModuleSlot): List<String> = when (definition.id) {
         Buildings.SCARECROW.id -> when (slot) {
-            ModuleSlot.PRIMARY -> listOf("麦田威慑：范围内敌方唤灵获得缓慢 I 和虚弱 I")
+            ModuleSlot.PRIMARY -> listOf("嘲讽与威慑半径扩大 50%")
             ModuleSlot.SECONDARY -> listOf("麦秆自愈：脱战后每 2 秒回复 1 点生命")
-            ModuleSlot.DIFFUSION -> listOf("嘲讽与威慑半径扩大 50%")
+            ModuleSlot.DIFFUSION -> listOf("麦田威慑：范围内敌方唤灵获得缓慢 I 和虚弱 I")
         }
         Buildings.BASE.id -> when (slot) {
             ModuleSlot.PRIMARY -> listOf("矿物生产速度 +40%")

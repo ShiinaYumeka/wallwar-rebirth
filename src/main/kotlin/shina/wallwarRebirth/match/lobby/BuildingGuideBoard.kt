@@ -367,7 +367,7 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
                 "蜜蜂属性",
                 listOf(
                     "生命 ${MatchRules.HIVE_BEE_HEALTH.toInt()} · 每 ${MatchRules.secondsText(MatchRules.HIVE_ATTACK_TICKS)} 秒蜇击",
-                    "生物伤害 ${MatchRules.HIVE_STING.toInt()} + 10 秒中毒 I（对亡灵有效）",
+                    "生物伤害 ${MatchRules.HIVE_STING[index]} + ${MatchRules.HIVE_POISON_SECONDS[index]} 秒中毒 I（对亡灵有效）",
                     "对建筑伤害 ${MatchRules.HIVE_SIEGE} 点",
                 ),
             ),
@@ -408,7 +408,7 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
         GuideOption(
             Items.BREAD,
             "兑换全麦面包",
-            listOf("消耗 ${MatchRules.GRANARY_BREAD_FOOD_COST} 份食物取出 1 个", "Shift + 左键最多一次取 5 个"),
+            listOf("消耗 ${MatchRules.GRANARY_BREAD_FOOD_COST} 份食物取出 1 个", "Shift + 左键最多一次取 5 个", "右键喂食友方村民或哨塔兵，回复 12 点生命"),
             count = MatchRules.GRANARY_BREAD_FOOD_COST,
         ),
     )
@@ -416,7 +416,7 @@ private fun combatOptions(definition: BuildingDefinition, index: Int): List<Guid
         GuideOption(
             Items.WRITABLE_BOOK,
             "记录上限 ${MatchRules.LIBRARY_MAX_NOTES} 点",
-            listOf("巡逻连通建筑积累，单座冷却 ${MatchRules.LIBRARY_RECORD_COOLDOWN_TICKS / MatchRules.TICKS_PER_SECOND} 秒", "两站水平直线距离越远倍率越高（×0.5 ~ ×2.0）"),
+            listOf("巡逻本馆周围 32 格内的友方建筑，单座冷却 ${MatchRules.LIBRARY_RECORD_COOLDOWN_TICKS / MatchRules.TICKS_PER_SECOND} 秒", "两站水平直线距离越远倍率越高（×0.5 ~ ×2.0）"),
             count = MatchRules.LIBRARY_MAX_NOTES,
         ),
         GuideOption(

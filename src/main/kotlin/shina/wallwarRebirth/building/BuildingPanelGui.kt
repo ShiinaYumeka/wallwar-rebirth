@@ -317,23 +317,23 @@ class BuildingPanelGui(
             val seconds = (site.weaponCooldown + MatchRules.TICKS_PER_SECOND - 1) / MatchRules.TICKS_PER_SECOND
             builder.appendLore(line("冷却剩余 $seconds 秒"))
         } else {
-            builder.appendLore(line("进入旁观视角选定地表位置"))
+            builder.appendLore(line("进入空中视角，左键选点，再次左键确认"))
+            if (!teleport) builder.appendLore(line("开炮后跟随炮弹观测爆炸，潜行提前返回"))
         }
         return builder.build()
     }
 
     private fun furnaceSwitchIcon(): ItemStack {
         val on = site.crystalFurnaceOn
-        val canToggleOn = Match.isFight()
-        val builder = ItemStackBuilder.of(Items.BELL)
-            .setName(line(if (on) "关闭" else "开启", if (on) ChatFormatting.RED else if (canToggleOn) ChatFormatting.GREEN else ChatFormatting.GRAY))
-        builder.appendLore(line(if (on) "已开启" else "已关闭"))
-        if (!on && !canToggleOn) {
-            builder.appendLore(line("只有战斗阶段能开启"))
-        } else if (on) {
-            builder.appendLore(line("关闭后不再开始新批次，正在转化的那批会做完"))
+        val builder = ItemStackBuilder.of(if (on) Items.LIME_DYE else Items.GRAY_DYE)
+            .setName(line(if (on) "自动转化 · 已开启" else "自动转化 · 已关闭", if (on) ChatFormatting.GREEN else ChatFormatting.GRAY))
+        if (on) {
+            builder.appendLore(line("左键关闭自动转化", ChatFormatting.YELLOW))
+            builder.appendLore(line("当前批次会完成，之后不再扣料"))
         } else {
-            builder.appendLore(line("开启后自动从团队仓库扣料转化"))
+            if (site.crystalFurnaceTicks > 0) builder.appendLore(line("正在完成最后一批"))
+            builder.appendLore(line(if (Match.isFight()) "左键开启自动转化" else "战斗阶段才能开启", ChatFormatting.YELLOW))
+            builder.appendLore(line("开启后自动从团队仓库取用铜锭和铁锭"))
         }
         return builder.build()
     }

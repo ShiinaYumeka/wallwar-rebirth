@@ -144,7 +144,7 @@ object BaseShop {
             tool(1, 3, Items.DIAMOND_SHOVEL, "diamond", MatchRules.SHOVEL_MATERIAL),
             listing(
                 1, 4,
-                farmingHoe(player, Items.DIAMOND_HOE, "专业农耕锄", "休养生息，备战待敌。", ChatFormatting.AQUA, 5, 1.8, 3.5, fortune = true),
+                farmingHoe(player, Items.DIAMOND_HOE, "专业农耕锄", "休养生息，备战待敌。", ChatFormatting.AQUA, 5, 1.8, 3.5, professional = true),
                 mapOf(WallwarMod.idOf("wheat") to MatchRules.PROFESSIONAL_HOE_WHEAT),
             ),
             tool(1, 6, Items.CROSSBOW, "iron", MatchRules.CROSSBOW_IRON),
@@ -220,7 +220,7 @@ object BaseShop {
         attackDamage: Int,
         attackSpeed: Double,
         attackRange: Double,
-        fortune: Boolean = false,
+        professional: Boolean = false,
     ): ItemStack {
         fun line(text: String, color: ChatFormatting) =
             Component.literal(text).withStyle { it.withColor(color).withItalic(false) }
@@ -240,8 +240,13 @@ object BaseShop {
             )
             .set(DataComponents.ATTRIBUTE_MODIFIERS, attributes)
             .hideComponent(DataComponents.ATTRIBUTE_MODIFIERS, true)
-            .setEnchantment(player, Enchantments.EFFICIENCY, 1)
-            .apply { if (fortune) setEnchantment(player, Enchantments.FORTUNE, 1) }
+            .setEnchantment(player, Enchantments.EFFICIENCY, if (professional) 2 else 1)
+            .apply {
+                if (professional) {
+                    setEnchantment(player, Enchantments.FORTUNE, 1)
+                    appendLore(line("农民收割时有 1/3 概率多收 1 个小麦", ChatFormatting.GRAY))
+                }
+            }
             .build()
     }
 

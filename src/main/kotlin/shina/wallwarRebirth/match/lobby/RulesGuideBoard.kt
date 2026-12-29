@@ -78,6 +78,8 @@ class RulesGuideBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GEN
                 "右键己方村民或矿工，可打开专属界面指派其前往指定建筑工作。",
                 "左键传输装置召集最近矿工，Shift + 左键召集全部己方矿工。",
                 "无职业村民可消耗自身占领反应堆，或修复坍塌桥梁（修后 ${MatchRules.BRIDGE_REPAIR_INVULNERABLE_TICKS / MatchRules.TICKS_PER_SECOND} 秒无敌）。",
+                "无职业村民空闲时会修复己方建筑，每 10 秒回复 1 点生命，城墙与稻草人除外。",
+                "拿全麦面包右键喂食己方村民或哨塔兵，回复 12 点生命。",
                 "持农耕锄右键己方农民可交付锄头；村民与矿工遇敌均会自动绕塔避险。",
             ),
         )

@@ -7,13 +7,12 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.ai.goal.FloatGoal
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal
-import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import shina.wallwarRebirth.match.Match
 import xyz.nucleoid.packettweaker.PacketContext
 
-class SummonedWarrior(type: EntityType<out SummonedWarrior>, level: Level) : Zombie(type, level), PolymerEntity, SummonedUnit {
+class SummonedWarrior(type: EntityType<out SummonedWarrior>, level: Level) : ZombieSummon(type, level), PolymerEntity {
     override var kindId: String = Monsters.WARRIOR.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)

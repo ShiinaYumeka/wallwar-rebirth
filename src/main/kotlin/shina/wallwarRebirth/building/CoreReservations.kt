@@ -65,7 +65,7 @@ internal object CoreReservations {
             val id = entry.getStringOr("Building", "")
             val ticket = entry.getStringOr("Ticket", "")
             if (team != WallwarTeams.RED && team != WallwarTeams.BLUE) continue
-            if (id.isNotEmpty() && ticket.isNotEmpty()) tickets[team to id] = ticket
+            if (Buildings.byId(id)?.teamUnique == true && ticket.isNotEmpty()) tickets[team to id] = ticket
         }
     }
 }

@@ -152,7 +152,7 @@ object MatchRules {
     const val TOWER_TIE_DISTANCE = 0.001
     const val TOWER_PIERCE_HITS = 3
     const val TOWER_SPREAD_DEGREES = 10.0
-    const val HIVE_PRICE_WHEAT = 24
+    const val HIVE_PRICE_WHEAT = 12
     val HIVE_UPGRADES = List(2) { HIVE_PRICE_WHEAT }
     val HIVE_HEALTH = List(3) { 20 }
     val HIVE_CAPACITY = listOf(2, 4, 6)
@@ -162,10 +162,10 @@ object MatchRules {
     fun hiveBroodTicks(reinforced: Boolean) =
         HIVE_BROOD_SECONDS * TICKS_PER_SECOND * (if (reinforced) 3 else 5) / 5
     const val HIVE_BEE_HEALTH = 20.0
-    const val HIVE_POISON_TICKS = 10 * TICKS_PER_SECOND
+    val HIVE_POISON_SECONDS = listOf(6, 8, 10)
     const val HIVE_RECOVERY_TICKS = 8 * TICKS_PER_SECOND
     const val HIVE_ATTACK_TICKS = 30
-    const val HIVE_STING = 2f
+    val HIVE_STING = listOf(2, 3, 4)
     const val HIVE_SIEGE = 1
     const val HIVE_LEASH_EXTRA = 3
     const val HIVE_RETREAT_FRACTION = 0.30f
@@ -240,17 +240,17 @@ object MatchRules {
     const val FARMLAND_PRICE_IRON = 24
     const val FARMLAND_PRICE_COPPER = 24
     val FARMLAND_GROWTH_SECONDS = listOf(20, 15, 10)
-    const val FARMLAND_UPGRADE_TWO_WHEAT = 16
-    const val FARMLAND_UPGRADE_THREE_WHEAT = 32
+    const val FARMLAND_UPGRADE_WHEAT = 16
     const val FARMLAND_PLACEMENT_SPACING = 30.0
     const val FARMER_FARMLAND_PLACEMENT_SPACING = 20.0
     const val FARMER_HARVEST_TICKS = 3 * TICKS_PER_SECOND
-    const val FARMER_WHEAT_CAP = 20
+    const val FARMER_DEPOSIT_THRESHOLD = 20
     const val FARMLAND_PRESENCE = 8.0
     const val FARMLAND_CALL_RANGE = RELAY_INTERACT_RANGE
 
     const val LIBRARY_HEALTH = 40
     const val LIBRARY_PRICE_WHEAT = 32
+    const val LIBRARY_RECORD_RADIUS = 32
     const val LIBRARY_MAX_NOTES = 60
     const val LIBRARY_BOOK_WHEAT = 2
     const val LIBRARY_BOOK_NOTES = 4
@@ -268,6 +268,8 @@ object MatchRules {
     const val GRANARY_FOOD_PRODUCE_TICKS = 10 * TICKS_PER_SECOND
     const val GRANARY_FARM_LEVEL_CAP = 9
     const val GRANARY_BREAD_FOOD_COST = 6
+    const val FULL_BREAD_HEAL = 12
+    const val VILLAGER_REPAIR_TICKS = 10 * TICKS_PER_SECOND
 
     val SCARECROW_HEALTH = listOf(30, 55, 80)
     const val SCARECROW_PRICE_WHEAT = 16
@@ -442,7 +444,7 @@ object MatchRules {
     const val WITCH_RETREAT_MAX_TICKS = 4 * TICKS_PER_SECOND
     const val WITCH_POTION_COOLDOWN_TICKS = 2 * TICKS_PER_SECOND
     const val WITCH_COST_REDSTONE = 2
-    const val WITCH_COST_WHEAT = 16
+    const val WITCH_COST_WHEAT = 12
     const val WITCH_COST_BOOK = 1
     const val VINDICATOR_HEALTH = 48.0
     const val VINDICATOR_ATTACK = 13.0
@@ -452,9 +454,9 @@ object MatchRules {
     const val EVOKER_HEALTH = 48.0
     const val EVOKER_ATTACK = 6.0
     const val EVOKER_COST_REDSTONE = 3
-    const val EVOKER_COST_WHEAT = 32
+    const val EVOKER_COST_WHEAT = 16
     const val EVOKER_COST_BOOK = 2
-    const val EVOKER_PRODUCTION_TICKS = 60 * TICKS_PER_SECOND
+    const val EVOKER_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
     const val EVOKER_CHASE_RADIUS = 32.0
     const val EVOKER_BUILDING_RANGE = 24.0
     const val EVOKER_RETREAT_SPEED = 0.6
@@ -472,13 +474,13 @@ object MatchRules {
     const val ILLUSIONER_ATTACK = 4.0
     const val ILLUSIONER_WALK_SPEED = 0.6
     const val ILLUSIONER_COST_REDSTONE = 2
-    const val ILLUSIONER_COST_WHEAT = 24
+    const val ILLUSIONER_COST_WHEAT = 8
     const val ILLUSIONER_COST_BOOK = 1
     const val ILLUSIONER_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
     const val RAVAGER_HEALTH = 200.0
     const val RAVAGER_ATTACK = 8.0
     const val RAVAGER_BUILDING_DAMAGE = 3
-    const val RAVAGER_COST_REDSTONE = 2
+    const val RAVAGER_COST_REDSTONE = 4
     const val RAVAGER_COST_WHEAT = 24
     const val RAVAGER_PRODUCTION_TICKS = 30 * TICKS_PER_SECOND
 
@@ -488,7 +490,7 @@ object MatchRules {
     const val SHOVEL_MATERIAL = 1
     const val BASIC_HOE_IRON = 4
     const val BASIC_HOE_WHEAT = 4
-    const val PROFESSIONAL_HOE_WHEAT = 48
+    const val PROFESSIONAL_HOE_WHEAT = 32
     const val SPEAR_MATERIAL = 4
     const val SHOP_TNT_DIAMOND = 1
     const val SHOP_TNT_REDSTONE = 4

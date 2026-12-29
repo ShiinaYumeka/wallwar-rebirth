@@ -10,7 +10,6 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.ai.goal.FloatGoal
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal
-import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -21,7 +20,7 @@ import shina.wallwarRebirth.item.CommandItem
 import shina.wallwarRebirth.match.Match
 import xyz.nucleoid.packettweaker.PacketContext
 
-class SummonedMiner(type: EntityType<out SummonedMiner>, level: Level) : Zombie(type, level), PolymerEntity, SummonedUnit {
+class SummonedMiner(type: EntityType<out SummonedMiner>, level: Level) : ZombieSummon(type, level), PolymerEntity {
     override var kindId: String = Monsters.MINER.id
     override var summonedTeam: String = ""
     override val mind: SummonedBrain = SummonedBrain(this, this)

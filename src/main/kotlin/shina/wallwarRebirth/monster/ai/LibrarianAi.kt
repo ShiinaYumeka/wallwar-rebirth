@@ -29,7 +29,7 @@ object LibrarianAi {
     private const val WANDER_VERTICAL = 5
 
     fun tickCallToLibrary(mob: SummonedVillager, level: ServerLevel, library: SiteCoreBlockEntity) {
-        val existing = LibraryWork.existingLibrarian(level, mob.summonedTeam)
+        val existing = LibraryWork.existingLibrarian(level, library)
         if (existing != null && existing !== mob) {
             mob.mind.finishCall()
             mob.longTravel.reset()
@@ -42,6 +42,7 @@ object LibrarianAi {
             mob.mind.finishCall()
             if (!mob.isLibrarian()) mob.becomeLibrarian(library.blockPos)
             else {
+                resetPatrol(mob)
                 mob.librarianLibrary = library.blockPos.immutable()
                 mob.librarianWritingPhase = mob.librarianNotes >= MatchRules.LIBRARY_BOOK_NOTES
             }
@@ -67,6 +68,14 @@ object LibrarianAi {
         ) { isNearSite(mob, library, RECRUIT_REACH) }
     }
 
+    private fun resetPatrol(mob: SummonedVillager) {
+        mob.resetLibrarianBatch()
+        mob.librarianVisited.clear()
+        mob.librarianLastRecordPos = null
+        mob.librarianPatrolTarget = null
+        mob.librarianRecordTicks = 0
+    }
+
     fun tick(mob: SummonedVillager, level: ServerLevel) {
         if (!AgricultureWork.active(level, mob.blockPosition())) {
             mob.librarianState = "待命"
@@ -76,34 +85,44 @@ object LibrarianAi {
         }
         syncHandItem(mob)
         val team = mob.summonedTeam
-        val library = LibraryWork.teamLibrary(level, team)
+        val library = mob.librarianLibrary?.let { LibraryWork.live(level, it, team) }
         if (library == null) {
-            mob.librarianLibrary = null
-        } else if (library.blockPos != mob.librarianLibrary) {
-            mob.resetLibrarianBatch()
-            if (mob.mind.distanceToCenter(library.blockPos) > RECRUIT_REACH) {
-                mob.librarianState = "返回大图书馆"
-                pathToSite(mob, level, Work.WRITE, library, RECRUIT_REACH, coreOnly = true)
-                return
+            if (mob.librarianLibrary != null) {
+                mob.librarianLibrary = null
+                resetPatrol(mob)
+                mob.longTravel.reset()
             }
-            mob.librarianLibrary = library.blockPos.immutable()
-            mob.librarianWritingPhase = mob.librarianNotes >= MatchRules.LIBRARY_BOOK_NOTES
+            if ((mob.tickCount + mob.id) % MatchRules.TICKS_PER_SECOND == 0) {
+                val vacant = LibraryWork.vacantLibrary(level, mob)
+                if (vacant != null) {
+                    mob.librarianState = "前往空闲大图书馆"
+                    mob.mind.acceptCall(vacant.blockPos)
+                    return
+                }
+            }
+            if (mob.librarianShelvesCarried > 0) {
+                tickCarryShelves(mob, level, null, EnchantingTableWork.unfullTeamTable(level, team))
+            } else {
+                mob.librarianState = "等待空闲大图书馆"
+                wander(mob)
+            }
+            return
         }
         val unfullTable = EnchantingTableWork.unfullTeamTable(level, team)
 
-        val supplyShelves = library?.librarySupplyShelves == true
+        val supplyShelves = library.librarySupplyShelves
         if (mob.librarianShelvesCarried > 0) {
-            tickCarryShelves(mob, level, library, if (library == null || supplyShelves) unfullTable else null)
+            tickCarryShelves(mob, level, library, if (supplyShelves) unfullTable else null)
             return
         }
 
-        if (library != null && supplyShelves && unfullTable != null && mob.librarianBatchBooks == 0 && LibraryWork.availableShelves(library) > 0) {
+        if (supplyShelves && unfullTable != null && mob.librarianBatchBooks == 0 && LibraryWork.availableShelves(library) > 0) {
             tickPickupShelves(mob, level, library, unfullTable)
             return
         }
 
         if (mob.librarianWritingPhase) {
-            if (library == null || mob.librarianNotes < MatchRules.LIBRARY_BOOK_NOTES) {
+            if (mob.librarianNotes < MatchRules.LIBRARY_BOOK_NOTES) {
                 mob.librarianWritingPhase = false
                 mob.resetLibrarianBatch()
                 mob.librarianVisited.clear()
@@ -238,35 +257,24 @@ object LibrarianAi {
         }
     }
 
-    private fun tickPatrol(mob: SummonedVillager, level: ServerLevel, library: SiteCoreBlockEntity?) {
-        val anchor = library ?: Relay.teamBase(level, mob.summonedTeam)
-        if (anchor == null) {
-            mob.librarianState = "待命"
-            wander(mob)
-            return
-        }
+    private fun tickPatrol(mob: SummonedVillager, level: ServerLevel, library: SiteCoreBlockEntity) {
         if (mob.librarianNotes >= MatchRules.LIBRARY_MAX_NOTES) {
-            if (library != null) {
-                mob.librarianWritingPhase = true
-                mob.librarianLastRecordPos = null
-                mob.librarianPatrolTarget = null
-                mob.librarianRecordTicks = 0
-                tickWrite(mob, level, library)
-            } else {
-                mob.librarianState = "记录已满(等待大图书馆)"
-                stayNearAnchor(mob, level, anchor)
-            }
+            mob.librarianWritingPhase = true
+            mob.librarianLastRecordPos = null
+            mob.librarianPatrolTarget = null
+            mob.librarianRecordTicks = 0
+            tickWrite(mob, level, library)
             return
         }
         val now = level.gameTime
-        val connected = LibraryWork.connectedBuildings(level, anchor, mob.summonedTeam)
-        val candidates = connected.filter {
+        val nearby = LibraryWork.recordableBuildings(level, library)
+        val candidates = nearby.filter {
             it.blockPos !in mob.librarianVisited &&
                 !mob.isRecordCoolingDown(it.blockPos, now) &&
                 !mob.workSiteDeferred(it.blockPos)
         }
         if (candidates.isEmpty()) {
-            if (library != null && mob.librarianNotes >= MatchRules.LIBRARY_BOOK_NOTES) {
+            if (mob.librarianNotes >= MatchRules.LIBRARY_BOOK_NOTES) {
                 mob.librarianWritingPhase = true
                 mob.librarianLastRecordPos = null
                 mob.librarianPatrolTarget = null
@@ -281,11 +289,10 @@ object LibrarianAi {
                 return
             }
             mob.librarianState = when {
-                library == null -> "等待大图书馆"
-                connected.any { mob.isRecordCoolingDown(it.blockPos, now) } -> "等待建筑记录冷却"
+                nearby.any { mob.isRecordCoolingDown(it.blockPos, now) } -> "等待建筑记录冷却"
                 else -> "待命"
             }
-            stayNearAnchor(mob, level, anchor)
+            stayNearAnchor(mob, level, library)
             return
         }
         val locked = mob.librarianPatrolTarget?.let { pos ->
@@ -294,9 +301,10 @@ object LibrarianAi {
         val target = locked ?: candidates.minByOrNull { mob.position().distanceToSqr(Vec3.atCenterOf(it.blockPos)) }
         if (target == null) {
             mob.librarianPatrolTarget = null
-            stayNearAnchor(mob, level, anchor)
+            stayNearAnchor(mob, level, library)
             return
         }
+        if (mob.librarianPatrolTarget != target.blockPos) mob.librarianRecordTicks = 0
         mob.librarianPatrolTarget = target.blockPos.immutable()
         mob.librarianState = "巡逻记录中"
         if (isNearSite(mob, target, BUILDING_REACH)) {
@@ -309,7 +317,7 @@ object LibrarianAi {
                 level.sendParticles(ParticleTypes.HAPPY_VILLAGER, mob.x, mob.y + 1.5, mob.z, 3, 0.3, 0.3, 0.3, 0.05)
             }
             if (mob.librarianRecordTicks >= MatchRules.LIBRARY_RECORD_TICKS) {
-                val originPos = mob.librarianLastRecordPos ?: anchor.blockPos
+                val originPos = mob.librarianLastRecordPos ?: library.blockPos
                 val gained = LibraryWork.recordValue(target, originPos)
                 mob.librarianNotes = (mob.librarianNotes + gained).coerceAtMost(MatchRules.LIBRARY_MAX_NOTES)
                 mob.librarianVisited.add(target.blockPos.immutable())
@@ -318,7 +326,7 @@ object LibrarianAi {
                 mob.librarianPatrolTarget = null
                 mob.librarianRecordTicks = 0
                 level.playSound(null, mob.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.NEUTRAL, 0.9f, 1.0f)
-                if (mob.librarianNotes >= MatchRules.LIBRARY_MAX_NOTES && library != null) {
+                if (mob.librarianNotes >= MatchRules.LIBRARY_MAX_NOTES) {
                     mob.librarianWritingPhase = true
                     mob.librarianLastRecordPos = null
                 }
@@ -361,16 +369,6 @@ object LibrarianAi {
         }
     }
 
-    private fun isNearSite(mob: SummonedVillager, site: SiteCoreBlockEntity, reach: Double): Boolean {
-        val reachSq = reach * reach
-        val pos = mob.position()
-        if (pos.distanceToSqr(Vec3.atCenterOf(site.blockPos)) <= reachSq) return true
-        for (part in site.partPositions) {
-            if (pos.distanceToSqr(Vec3.atCenterOf(part)) <= reachSq) return true
-        }
-        return false
-    }
-
     private fun pathToSite(
         mob: SummonedVillager,
         level: ServerLevel,
@@ -390,19 +388,6 @@ object LibrarianAi {
             partialFloor = true,
             approachParts = if (coreOnly) listOf(site.blockPos) else approachParts(site, mob),
         ) { if (coreOnly) mob.mind.distanceToCenter(site.blockPos) <= reach else isNearSite(mob, site, reach) }
-    }
-
-    private fun approachParts(site: SiteCoreBlockEntity, mob: SummonedVillager): List<BlockPos> {
-        val origin = mob.position()
-        val floorY = site.blockPos.y
-        val nearFloor = site.partPositions
-            .filter { it.y in (floorY - 1)..(floorY + 2) }
-            .sortedBy { origin.distanceToSqr(Vec3.atCenterOf(it)) }
-            .take(12)
-        return buildList {
-            add(site.blockPos)
-            addAll(nearFloor)
-        }
     }
 
     private fun deferIfBlocked(mob: SummonedVillager, work: Work, pos: BlockPos): Boolean {

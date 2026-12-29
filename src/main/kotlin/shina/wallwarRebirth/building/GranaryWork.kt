@@ -2,12 +2,21 @@ package shina.wallwarRebirth.building
 
 import com.google.gson.JsonParser
 import com.mojang.serialization.JsonOps
+import net.minecraft.core.component.DataComponents
+import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import shina.wallwarRebirth.monster.MonsterSource
+import shina.wallwarRebirth.monster.Monsters
 import shina.wallwarRebirth.monster.SummonedUnit
+import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.rules.MatchRules
 import kotlin.math.roundToInt
 
@@ -50,6 +59,27 @@ internal object GranaryWork {
             site.granaryFoodTicks = 0
         }
         if (site.age % HEAL_TICKS == 0) heal(site, level, tier(site.granaryFood))
+    }
+
+    internal fun isFullBread(stack: ItemStack): Boolean =
+        stack.`is`(Items.BREAD) && stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getIntOr("full_bread", 0) == 1
+
+    fun feed(player: ServerPlayer, hand: InteractionHand, target: Entity): Boolean {
+        val unit = target as? SummonedUnit ?: return false
+        val stack = player.getItemInHand(hand)
+        if (!isFullBread(stack) || player.isSpectator || !target.isAlive ||
+            unit.summonedTeam.isEmpty() || unit.summonedTeam != player.team?.name ||
+            (target !is SummonedVillager && Monsters.byId(unit.kindId)?.source != MonsterSource.TOWER)
+        ) return false
+        val level = player.level()
+        if (!AgricultureWork.active(level, target.blockPosition())) return false
+        val living = unit.living()
+        if (living.health >= living.maxHealth) return true
+        living.heal(MatchRules.FULL_BREAD_HEAL.toFloat())
+        stack.consume(1, player)
+        living.playSound(SoundEvents.GENERIC_EAT.value(), 1f, 1f)
+        level.sendParticles(ParticleTypes.HEART, living.x, living.eyeY, living.z, 4, 0.3, 0.2, 0.3, 0.0)
+        return true
     }
 
     fun takeBread(site: SiteCoreBlockEntity, level: ServerLevel, player: ServerPlayer, requested: Int): Pair<Boolean, String> {

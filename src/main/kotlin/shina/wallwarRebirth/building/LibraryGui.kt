@@ -97,7 +97,7 @@ class LibraryGui(
 
     private fun statusIcon(): ItemStack {
         val world = site.level as? ServerLevel
-        val librarian = world?.let { LibraryWork.existingLibrarian(it, site.team) }
+        val librarian = world?.let { LibraryWork.existingLibrarian(it, site) }
         val incoming = world?.let { LibraryWork.incomingCandidate(it, site.team, site.blockPos) }
         val icon = if ((librarian?.librarianShelvesCarried ?: 0) > 0) Items.BOOKSHELF else Items.WRITABLE_BOOK
         val statusText = when {
@@ -106,7 +106,8 @@ class LibraryGui(
             else -> "未招募图书管理员"
         }
         val builder = ItemStackBuilder.of(icon)
-            .setName(line("图书管理员状态", ChatFormatting.AQUA))
+            .setName(line("本馆管理员", ChatFormatting.AQUA))
+            .appendLore(line("记录范围为本馆周围 32 格"))
             .appendLore(line("状态：$statusText", if (librarian != null) ChatFormatting.GREEN else ChatFormatting.YELLOW))
         if (librarian != null) {
             val speedSec = MatchRules.secondsText(LibraryWork.writeTicks(librarian.librarianNotes))
@@ -150,11 +151,11 @@ class LibraryGui(
 
     private fun callIcon(): ItemStack {
         val world = site.level as? ServerLevel
-        val librarian = world?.let { LibraryWork.existingLibrarian(it, site.team) }
+        val librarian = world?.let { LibraryWork.existingLibrarian(it, site) }
         val builder = ItemStackBuilder.of(Items.BELL)
             .setName(line("召集图书管理员", if (librarian == null) ChatFormatting.GOLD else ChatFormatting.GRAY))
         if (librarian != null) {
-            builder.appendLore(line("本队已有存活的图书管理员", ChatFormatting.YELLOW))
+            builder.appendLore(line("本馆已有图书管理员", ChatFormatting.YELLOW))
             builder.appendLore(line("该管理员会自动返回本馆工作"))
         } else {
             builder.appendLore(line("优先召集最近的空闲唤灵·村民"))

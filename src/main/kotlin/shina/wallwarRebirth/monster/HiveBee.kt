@@ -32,6 +32,7 @@ import xyz.nucleoid.packettweaker.PacketContext
 class HiveBee(type: EntityType<out HiveBee>, level: Level) : Bee(type, level), PolymerEntity {
     private var home: SiteCoreBlockEntity? = null
     private var expedition: BeeExpedition? = null
+    private var expeditionLevel = 1
     private var returning = 0
     private var withdrawn = false
     private var cooldown = 0
@@ -60,7 +61,8 @@ class HiveBee(type: EntityType<out HiveBee>, level: Level) : Bee(type, level), P
     // Defenders can be counterattacked, but do not join the commandable summon roster.
     internal val defenderTeam: String get() = home?.team ?: expedition?.team.orEmpty()
 
-    internal fun depart(team: String) {
+    internal fun depart(team: String, hiveLevel: Int) {
+        expeditionLevel = hiveLevel.coerceIn(1, MatchRules.HIVE_STING.size)
         home = null
         expedition = BeeExpedition(team)
         returning = 0
@@ -73,13 +75,16 @@ class HiveBee(type: EntityType<out HiveBee>, level: Level) : Bee(type, level), P
 
     override fun addAdditionalSaveData(output: ValueOutput) {
         super.addAdditionalSaveData(output)
-        expedition?.let { output.putString("ExpeditionTeam", it.team) }
+        expedition?.let {
+            output.putString("ExpeditionTeam", it.team)
+            output.putInt("HiveLevel", expeditionLevel)
+        }
     }
 
     override fun readAdditionalSaveData(input: ValueInput) {
         super.readAdditionalSaveData(input)
         val team = input.getStringOr("ExpeditionTeam", "")
-        if (team.isNotEmpty()) depart(team)
+        if (team.isNotEmpty()) depart(team, input.getIntOr("HiveLevel", 1))
     }
 
     internal fun hostileTo(team: String): Boolean =
@@ -186,8 +191,9 @@ class HiveBee(type: EntityType<out HiveBee>, level: Level) : Bee(type, level), P
         val visible = sensing.hasLineOfSight(actor)
         if (visible && actor.boundingBox.distanceToSqr(eyePosition) <= 1.6 * 1.6) {
             if (cooldown == 0) {
-                if (actor.hurtServer(level, damageSources().mobAttack(this), MatchRules.HIVE_STING) && actor.isAlive) {
-                    BrewedPotionEffects.apply(actor, MobEffectInstance(MobEffects.POISON, MatchRules.HIVE_POISON_TICKS, 0), this)
+                val rank = (site?.buildingLevel ?: expeditionLevel) - 1
+                if (actor.hurtServer(level, damageSources().mobAttack(this), MatchRules.HIVE_STING[rank].toFloat()) && actor.isAlive) {
+                    BrewedPotionEffects.apply(actor, MobEffectInstance(MobEffects.POISON, MatchRules.HIVE_POISON_SECONDS[rank] * MatchRules.TICKS_PER_SECOND, 0), this)
                 }
                 site?.colony?.contact(site)
                 sting()

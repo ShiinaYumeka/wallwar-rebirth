@@ -51,6 +51,7 @@ object SuperWeaponAim {
         val flightY: Double,
         val recon: Recon? = null,
         var selected: BlockPos? = null,
+        var shot: CannonShell? = null,
         var lastClickTick: Long = Long.MIN_VALUE,
         var sneakArmed: Boolean = false,
     )
@@ -113,7 +114,7 @@ object SuperWeaponAim {
             }
             if (expireRecon(player, session)) continue
             conceal(player, session)
-            prompt(player, session)
+            if (session.shot == null) prompt(player, session)
             if (session.recon != null) continue
             val marked = session.selected
             if (marked != null && site != null) {
@@ -133,7 +134,7 @@ object SuperWeaponAim {
     fun handleClick(player: ServerPlayer): Boolean {
         val session = sessions[player.uuid] ?: return false
         if (expireRecon(player, session)) return true
-        if (session.recon != null) return true
+        if (session.recon != null || session.shot != null) return true
         val level = player.level()
         val site = siteOf(level, session)
         if (!canContinue(player, level, session, site)) {
@@ -253,23 +254,42 @@ object SuperWeaponAim {
     }
 
     private fun confirm(player: ServerPlayer, site: SiteCoreBlockEntity, session: Session, surface: BlockPos) {
-        sessions.remove(player.uuid)
-        reveal(player)
-        player.clearTitle()
-        SuperWeapons.startCooldown(site)
         if (session.kind == Kind.TELEPORT) {
+            sessions.remove(player.uuid)
+            reveal(player)
+            player.clearTitle()
+            SuperWeapons.startCooldown(site)
             teleport(player, site, surface)
-        } else {
-            appearBeside(player, site)
-            val world = site.level as? ServerLevel ?: return
-            CannonShell.launchGuided(world, site, surface)
+            return
         }
+
+        val shell = CannonShell.launchGuided(player.level(), site, surface)
+        if (shell == null) {
+            cancel(player, site)
+            player.sendSystemMessage(Component.literal("炮弹发射失败，未进入冷却"))
+            return
+        }
+        SuperWeapons.startCooldown(site)
+        session.selected = null
+        session.shot = shell
+        session.sneakArmed = !player.isShiftKeyDown
+        player.clearTitle()
+        player.displayClientMessage(Component.literal("正在跟随炮弹，潜行可提前返回炮旁"), true)
+        conceal(player, session)
     }
 
     private fun canContinue(player: ServerPlayer, level: ServerLevel, session: Session, site: SiteCoreBlockEntity?): Boolean {
         if (player.level() !== level || !Match.isArena(level) || !Match.isFight() || !player.isAlive || !canUseAimView(player)) return false
         if (session.recon != null) return Observer.canAim(player, session.recon.team)
-        return site != null && SuperWeapons.ready(site) && site.isAlly(player)
+        if (site == null || !site.isAlly(player)) return false
+        val shell = session.shot ?: return SuperWeapons.ready(site)
+        return observingShot(level.gameTime, session.lastClickTick, shell.guidedImpactTick, shell.isRemoved)
+    }
+
+    internal fun observingShot(now: Long, fired: Long, impact: Long?, removed: Boolean): Boolean {
+        // Impact discards the projectile immediately. Keep its last position through the shockwave.
+        if (impact != null) return now - impact < 2 * MatchRules.TICKS_PER_SECOND
+        return !removed && now - fired < 30 * MatchRules.TICKS_PER_SECOND
     }
 
     private fun startReconCooldown(player: ServerPlayer) {
@@ -296,7 +316,7 @@ object SuperWeaponAim {
             return
         }
         val returnSite = site ?: session.site
-        if (returnSite != null && player.level() === returnSite.level) appearBeside(player, returnSite)
+        if (player.isAlive && returnSite != null && player.level() === returnSite.level) appearBeside(player, returnSite)
     }
 
     private fun returnFromRecon(player: ServerPlayer, recon: Recon) {
@@ -368,14 +388,22 @@ object SuperWeaponAim {
         player.releaseUsingItem()
         player.deltaMovement = Vec3.ZERO
         player.fallDistance = 0.0
-        keepFlightHeight(player, session.flightY)
+        val shell = session.shot
+        if (shell == null) {
+            keepFlightHeight(player, session.flightY)
+        } else {
+            val view = shell.position().add(0.0, 24.0, 0.0)
+            if (player.position().distanceToSqr(view) > 1.0e-4 || player.xRot != 90f) {
+                player.connection.teleport(PositionMoveRotation(view, Vec3.ZERO, player.yRot, 90f), emptySet())
+            }
+        }
         MatchRoster.followChunks(player)
     }
 
     @JvmStatic
     fun keepFlightHeight(player: ServerPlayer) {
         val session = sessions[player.uuid] ?: return
-        if (Match.isArena(player.level())) keepFlightHeight(player, session.flightY)
+        if (session.shot == null && Match.isArena(player.level())) keepFlightHeight(player, session.flightY)
     }
 
     private fun keepFlightHeight(player: ServerPlayer, height: Double) {

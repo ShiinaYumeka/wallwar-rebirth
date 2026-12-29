@@ -10,11 +10,12 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.tags.ItemTags
+import net.minecraft.util.RandomSource
 import net.minecraft.world.Containers
+import net.minecraft.world.SimpleContainer
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
-import net.minecraft.world.item.Item
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.level.BlockGetter
@@ -309,8 +310,9 @@ object FarmlandWork {
         if (!harvest(level, plot)) return false
         val hoe = farmer.mainHandItem.takeIf { it.`is`(ItemTags.HOES) }
         val speed = hoe?.let { hoeToolSpeed(farmer, it) } ?: 1f
-        val amount = hoe?.let { fortuneYield(farmer, it, 1) } ?: 1
-        dropYield(level, plot.pos, Items.WHEAT, farmer.takeWheat(amount))
+        val fortune = hoe?.let { enchantmentLevel(farmer, it, Enchantments.FORTUNE) } ?: 0
+        val overflow = collectHarvest(farmer.inventory, fortune, farmer.random)
+        if (!overflow.isEmpty) Block.popResource(level, plot.pos, overflow)
         farmer.workAge = farmerHarvestTicks(speed)
         hoe?.hurtAndBreak(1, farmer, EquipmentSlot.MAINHAND)
         return true
@@ -322,22 +324,15 @@ object FarmlandWork {
         return ceil(MatchRules.FARMER_HARVEST_TICKS / (1.0 + bonus)).toInt()
     }
 
-    // Vanilla ore-style Fortune multiplier, applied to the harvest's own base yield.
-    private fun fortuneYield(holder: LivingEntity, hoe: ItemStack, base: Int): Int {
-        val fortune = enchantmentLevel(holder, hoe, Enchantments.FORTUNE)
-        return if (fortune == 0) base else base * holder.random.nextInt(fortune + 2).coerceAtLeast(1)
-    }
+    internal fun fortuneYield(fortune: Int, random: RandomSource): Int =
+        if (fortune <= 0) 1 else random.nextInt(fortune + 2).coerceAtLeast(1)
 
-    private fun dropYield(level: ServerLevel, pos: BlockPos, item: Item, amount: Int) {
-        var remaining = amount
-        while (remaining > 0) {
-            val stack = item.defaultInstance
-            val count = minOf(remaining, stack.maxStackSize)
-            stack.count = count
-            Block.popResource(level, pos, stack)
-            remaining -= count
-        }
-    }
+    // Finish this crop before deciding whether to return to the farm.
+    internal fun collectHarvest(inventory: SimpleContainer, fortune: Int, random: RandomSource): ItemStack =
+        inventory.addItem(ItemStack(Items.WHEAT, fortuneYield(fortune, random)))
+
+    internal fun shouldDeposit(inventory: SimpleContainer): Boolean =
+        inventory.countItem(Items.WHEAT) >= MatchRules.FARMER_DEPOSIT_THRESHOLD
 
     fun grow(site: SiteCoreBlockEntity, level: ServerLevel, stages: Int = 1): Boolean {
         var grew = false
@@ -394,7 +389,7 @@ object FarmlandWork {
     private fun workSite(villager: SummonedVillager, level: ServerLevel): BlockPos? {
         val origin = villager.position()
         val team = villager.summonedTeam
-        if (villager.wheatFull()) return nearestFriendly(level, team, origin)?.blockPos
+        if (shouldDeposit(villager.inventory)) return nearestFriendly(level, team, origin)?.blockPos
         val wheat = nearestWheat(level, team, origin)
         if (wheat != null) return wheat.core.blockPos
         return nearestFriendly(level, team, origin)?.blockPos
@@ -416,7 +411,10 @@ object FarmlandWork {
         return CropView(state, crop, age, crop.isMaxAge(state))
     }
 
-    private fun hoeToolSpeed(holder: LivingEntity, stack: ItemStack): Float {
+    private fun hoeToolSpeed(holder: LivingEntity, stack: ItemStack): Float =
+        hoeToolSpeed(stack, enchantmentLevel(holder, stack, Enchantments.EFFICIENCY))
+
+    internal fun hoeToolSpeed(stack: ItemStack, efficiency: Int): Float {
         val tool = stack.get(DataComponents.TOOL)
         var speed = 1f
         if (tool != null) {
@@ -426,10 +424,7 @@ object FarmlandWork {
                 if (value > speed) speed = value
             }
         }
-        if (speed > 1f) {
-            val efficiency = enchantmentLevel(holder, stack, Enchantments.EFFICIENCY)
-            if (efficiency > 0) speed += efficiency * efficiency + 1
-        }
+        if (speed > 1f && efficiency > 0) speed += efficiency * efficiency + 1
         return speed
     }
 

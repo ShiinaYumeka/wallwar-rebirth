@@ -10,7 +10,6 @@ import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.SummonedVillager
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
-import java.util.ArrayDeque
 import java.util.UUID
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -22,23 +21,23 @@ object LibraryWork {
         return if (liveLibrary(site, level, team)) site else null
     }
 
-    fun teamLibrary(level: ServerLevel, team: String): SiteCoreBlockEntity? {
-        if (team.isEmpty()) return null
-        return SiteCores.inLevel(level).firstOrNull { liveLibrary(it, level, team) }
-    }
+    fun existingLibrarian(level: ServerLevel, site: SiteCoreBlockEntity): SummonedVillager? =
+        SummonedUnits.villagers(level).firstOrNull {
+            it.isAlive && it.summonedTeam == site.team && it.isLibrarian() && it.librarianLibrary == site.blockPos
+        }
 
-    fun existingLibrarian(level: ServerLevel, team: String): SummonedVillager? {
-        if (team.isEmpty()) return null
-        return SummonedUnits.villagers(level)
-            .firstOrNull { it.summonedTeam == team && it.isLibrarian() }
-    }
+    fun vacantLibrary(level: ServerLevel, mob: SummonedVillager): SiteCoreBlockEntity? =
+        SiteCores.loaded(level).asSequence()
+            .filter { liveLibrary(it, level, mob.summonedTeam) && !mob.workSiteDeferred(it.blockPos) }
+            .filter { existingLibrarian(level, it) == null && incomingCandidate(level, it.team, it.blockPos) == null }
+            .minByOrNull { mob.position().distanceToSqr(Vec3.atCenterOf(it.blockPos)) }
 
     fun incomingCandidate(level: ServerLevel, team: String, libraryPos: BlockPos): SummonedVillager? {
         if (team.isEmpty()) return null
         return SummonedUnits.villagers(level)
             .firstOrNull {
                 it.summonedTeam == team &&
-                    !it.isLibrarian() &&
+                    it.isAlive &&
                     it.mind.callDestination() == libraryPos
             }
     }
@@ -46,8 +45,8 @@ object LibraryWork {
     fun call(site: SiteCoreBlockEntity, level: ServerLevel, requester: UUID? = null): Pair<Boolean, String> {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段召集"
         if (!liveLibrary(site, level, site.team)) return false to "目标大图书馆已失效"
-        if (existingLibrarian(level, site.team) != null) {
-            return false to "本队已有存活的图书管理员，正等待其回来认领"
+        if (existingLibrarian(level, site) != null) {
+            return false to "本馆已有图书管理员"
         }
         if (incomingCandidate(level, site.team, site.blockPos) != null) {
             return false to "已有唤灵·村民正在赶往大图书馆"
@@ -86,9 +85,9 @@ object LibraryWork {
         if (!AgricultureWork.active(level, site.blockPos)) return false to "只能在战斗阶段指派"
         if (!villager.isAlive || villager.level() !== level) return false to "该村民当前不可用"
         if (!liveLibrary(site, level, villager.summonedTeam)) return false to "目标大图书馆已失效"
-        val existing = existingLibrarian(level, villager.summonedTeam)
+        val existing = existingLibrarian(level, site)
         if (existing != null && existing !== villager) {
-            return false to "本队已有其他存活的图书管理员"
+            return false to "本馆已有其他图书管理员"
         }
         val incoming = incomingCandidate(level, site.team, site.blockPos)
         if (incoming != null && incoming !== villager) return false to "已有其他村民正在赶往大图书馆"
@@ -100,31 +99,18 @@ object LibraryWork {
         return true to "已指派该村民前往大图书馆（距此约 $dist 格）"
     }
 
-    fun connectedBuildings(level: ServerLevel, origin: SiteCoreBlockEntity, team: String): List<SiteCoreBlockEntity> {
-        if (team.isEmpty()) return emptyList()
-        val friendly = SiteCores.inLevel(level).filter { core ->
-            !core.isRemoved &&
-                core.health > 0 &&
-                core.buildingId.isNotEmpty() && !Buildings.neutral(core.buildingId) &&
-                core.team == team
-        }
-        if (friendly.isEmpty()) return emptyList()
-        val visited = LinkedHashSet<SiteCoreBlockEntity>()
-        val queue = ArrayDeque<SiteCoreBlockEntity>()
-        visited.add(origin)
-        queue.add(origin)
-        while (queue.isNotEmpty()) {
-            val current = queue.removeFirst()
-            for (candidate in friendly) {
-                if (candidate in visited) continue
-                if (areConnected(current, candidate)) {
-                    visited.add(candidate)
-                    queue.add(candidate)
-                }
-            }
-        }
-        return visited.filter { it.buildingId != Buildings.LIBRARY.id }
+    internal fun withinRecordRange(library: BlockPos, target: BlockPos): Boolean {
+        val dx = target.x.toDouble() - library.x
+        val dz = target.z.toDouble() - library.z
+        return dx * dx + dz * dz <= MatchRules.LIBRARY_RECORD_RADIUS * MatchRules.LIBRARY_RECORD_RADIUS
     }
+
+    fun recordableBuildings(level: ServerLevel, library: SiteCoreBlockEntity): List<SiteCoreBlockEntity> =
+        SiteCores.loaded(level).filter { core ->
+            !core.isRemoved && core.health > 0 && core.team == library.team &&
+                core.buildingId.isNotEmpty() && core.buildingId != Buildings.LIBRARY.id &&
+                !Buildings.neutral(core.buildingId) && withinRecordRange(library.blockPos, core.blockPos)
+        }
 
     fun distanceMultiplier(from: BlockPos, to: BlockPos): Double {
         val dist = hypot((to.x - from.x).toDouble(), (to.z - from.z).toDouble())
@@ -235,29 +221,6 @@ object LibraryWork {
             val def = Buildings.byId(buildingId)
             if (def?.category == BuildingCategory.WONDER || def?.category == BuildingCategory.SUPERWEAPON) 5 else 2
         }
-    }
-
-    private fun areConnected(a: SiteCoreBlockEntity, b: SiteCoreBlockEntity): Boolean =
-        nearSite(a.blockPos, b) || nearSite(b.blockPos, a)
-
-    private fun nearSite(origin: BlockPos, site: SiteCoreBlockEntity): Boolean {
-        val range = MatchRules.BUILDING_PLACE_NEAR
-        if (within(origin, site.blockPos, range)) return true
-        for (part in site.partPositions) {
-            if (within(origin, part, range)) return true
-        }
-        val definition = Buildings.byId(site.buildingId) ?: return false
-        for (cell in BuildingFootprints.cells(definition, site.blockPos, site.facingDirection())) {
-            if (within(origin, cell, range)) return true
-        }
-        return false
-    }
-
-    private fun within(a: BlockPos, b: BlockPos, range: Double): Boolean {
-        val dx = (a.x + 0.5) - (b.x + 0.5)
-        val dy = (a.y + 0.5) - (b.y + 0.5)
-        val dz = (a.z + 0.5) - (b.z + 0.5)
-        return dx * dx + dy * dy + dz * dz <= range * range
     }
 
     private fun liveLibrary(core: SiteCoreBlockEntity, level: ServerLevel, team: String): Boolean =

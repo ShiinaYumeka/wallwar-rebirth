@@ -166,8 +166,7 @@ class VillagerCommandGui(
             setSlot(EMPTY_HINT_SLOT, blank)
             showingEmptyHint = false
         }
-        val existingLibrarian = LibraryWork.existingLibrarian(level, villager.summonedTeam)
-        val keys = sites.map { site -> buildSiteKey(level, site, existingLibrarian) } + bridges.map { bridge ->
+        val keys = sites.map { site -> buildSiteKey(level, site) } + bridges.map { bridge ->
             val near = ArenaBridges.repairHead(bridge, villager.blockPosition())
             SiteKey(near, "bridge", 0, 0, 0, villager.position().distanceTo(Vec3.atCenterOf(near)).toInt(),
                 !villager.unemployed(), false, 0, 0, bridge.span.name)
@@ -200,7 +199,7 @@ class VillagerCommandGui(
         lastSiteKeys = keys
     }
 
-    private fun buildSiteKey(level: ServerLevel, site: SiteCoreBlockEntity, existingLibrarian: SummonedVillager?): SiteKey {
+    private fun buildSiteKey(level: ServerLevel, site: SiteCoreBlockEntity): SiteKey {
         val dist = villager.position().distanceTo(Vec3.atCenterOf(site.blockPos)).toInt()
         return when (site.buildingId) {
             Buildings.LIBRARY.id -> SiteKey(
@@ -210,7 +209,8 @@ class VillagerCommandGui(
                 health = site.health,
                 maxHealth = site.maxHealth(Buildings.LIBRARY),
                 dist = dist,
-                flagA = existingLibrarian != null && existingLibrarian !== villager,
+                flagA = (LibraryWork.existingLibrarian(level, site) ?: LibraryWork.incomingCandidate(level, site.team, site.blockPos))
+                    ?.let { it !== villager } == true,
                 flagB = villager.mind.callDestination() == site.blockPos,
                 metricA = if (site.librarySupplyShelves) 1 else 0,
                 metricB = 0,
@@ -263,7 +263,7 @@ class VillagerCommandGui(
             .appendLore(line("生命：${key.health}/${key.maxHealth}"))
             .appendLore(line("状态：${key.status}", ChatFormatting.AQUA))
         if (villager.isFarmer()) {
-            builder.appendLore(line("携带小麦：${key.wheat}/${MatchRules.FARMER_WHEAT_CAP}"))
+            builder.appendLore(line("携带小麦：${key.wheat} 个（达到 ${MatchRules.FARMER_DEPOSIT_THRESHOLD} 个后交麦）"))
             builder.appendLore(line("手持工具：${key.hoeName ?: "无（持锄右键农民可交付）"}"))
         } else if (villager.isLibrarian()) {
             builder.appendLore(line("记录点：${key.notes}/${MatchRules.LIBRARY_MAX_NOTES}"))
@@ -313,6 +313,7 @@ class VillagerCommandGui(
                 site.buildingId == Buildings.MINERAL_REACTOR.id && MineralReactorCapture.canOccupy(site, viewer) -> reactors.add(site)
             }
         }
+        libraries.sortBy { origin.distanceToSqr(Vec3.atCenterOf(it.blockPos)) }
         farmlands.sortBy { origin.distanceToSqr(Vec3.atCenterOf(it.blockPos)) }
         reactors.sortBy { origin.distanceToSqr(Vec3.atCenterOf(it.blockPos)) }
         return buildList {
@@ -345,9 +346,9 @@ class VillagerCommandGui(
             .appendLore(line("位置：$posText · 生命 ${key.health}/${key.maxHealth}"))
             .appendLore(line("模式：${if (key.metricA == 1) "供给附魔台书架" else "产书入库（默认）"}"))
         if (blocked) {
-            builder.appendLore(line("本队已有其他存活的图书管理员，无法重复转职", ChatFormatting.RED))
+            builder.appendLore(line("本馆已有其他管理员或村民正在赶来", ChatFormatting.RED))
         } else if (villager.isLibrarian()) {
-            builder.appendLore(line("左键令该图书管理员立刻返回大图书馆", ChatFormatting.YELLOW))
+            builder.appendLore(line("左键指派到本馆，抵达后只记录本馆周围 32 格内的建筑", ChatFormatting.YELLOW))
         } else if (villager.isFarmer()) {
             builder.appendLore(line("左键指派前往大图书馆转职（安全归还锄头）", ChatFormatting.YELLOW))
         } else {

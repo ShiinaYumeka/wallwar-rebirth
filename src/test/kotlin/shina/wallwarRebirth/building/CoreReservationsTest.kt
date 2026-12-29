@@ -15,7 +15,7 @@ import shina.wallwarRebirth.shop.match.TeamWarehouses
 class CoreReservationsTest {
     private val red = WallwarTeams.RED
     private val blue = WallwarTeams.BLUE
-    private val id = "library"
+    private val id = "crystal_furnace"
 
     companion object {
         @JvmStatic
@@ -33,10 +33,20 @@ class CoreReservationsTest {
     }
 
     @Test
+    fun formerLibraryTicketsDoNotReserveAnotherLibrary() {
+        CoreReservations.issue(red, "library", ItemStack(Items.LECTERN)) {}
+        val tag = CompoundTag()
+        CoreReservations.write(tag)
+        CoreReservations.read(tag)
+        check(!CoreReservations.pending(red, "library"))
+        check(!Buildings.LIBRARY.teamUnique)
+    }
+
+    @Test
     fun reissueAfterReloadInvalidatesOnlyTheOldTicket() {
-        val original = ItemStack(Items.LECTERN)
-        val other = ItemStack(Items.LECTERN)
-        val replacement = ItemStack(Items.LECTERN)
+        val original = ItemStack(Items.FURNACE)
+        val other = ItemStack(Items.FURNACE)
+        val replacement = ItemStack(Items.FURNACE)
         check(CoreReservations.valid(red, id, original))
         CoreReservations.issue(red, id, original) {}
         CoreReservations.issue(blue, id, other) {}
@@ -56,10 +66,10 @@ class CoreReservationsTest {
 
     @Test
     fun failedDeliveryRestoresPreviousReservationOrRemovesNewOne() {
-        val original = ItemStack(Items.LECTERN)
+        val original = ItemStack(Items.FURNACE)
         fun failDelivery() {
             assertThrows<IllegalStateException> {
-                CoreReservations.issue(red, id, ItemStack(Items.LECTERN)) { error("delivery failed") }
+                CoreReservations.issue(red, id, ItemStack(Items.FURNACE)) { error("delivery failed") }
             }
         }
         failDelivery()
@@ -74,7 +84,7 @@ class CoreReservationsTest {
         val box = checkNotNull(TeamWarehouses.of(red))
         val slot = TeamWarehouses.slot(box, 0)
         box.setItem(0, ItemStack(Items.COPPER_INGOT))
-        CoreReservations.issue(red, id, ItemStack(Items.LECTERN)) {}
+        CoreReservations.issue(red, id, ItemStack(Items.FURNACE)) {}
         TeamWarehouses.clear()
         check(!CoreReservations.pending(red, id))
         check(slot.item.isEmpty)

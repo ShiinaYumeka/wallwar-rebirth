@@ -125,7 +125,7 @@ object Buildings {
         icon = Items.BEE_NEST,
         summary = "孵化唤灵·蜜蜂，遇敌出巢，巢毁后全体出征",
         details = MatchRules.HIVE_CAPACITY.mapIndexed { i, count ->
-            LevelNote(i + 1, "基础警戒半径 ${MatchRules.HIVE_RADIUS} 格，每 ${MatchRules.HIVE_BROOD_SECONDS} 秒孵化一只，最多留守 $count 只")
+            LevelNote(i + 1, "基础警戒半径 ${MatchRules.HIVE_RADIUS} 格，每 ${MatchRules.HIVE_BROOD_SECONDS} 秒孵化一只，最多留守 $count 只\n蜇击生物造成 ${MatchRules.HIVE_STING[i]} 点伤害，附加 ${MatchRules.HIVE_POISON_SECONDS[i]} 秒中毒 I")
         },
         footprint = Footprint.SQUARE_1,
         acceptsModules = true,
@@ -250,8 +250,8 @@ object Buildings {
         maxLevel = MatchRules.FARMLAND_GROWTH_SECONDS.size,
         structure = { level -> WallwarMod.idOf("building/farmland/level_$level") },
         upgrades = listOf(
-            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_TWO_WHEAT, "小麦"))),
-            UpgradeCost(3, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_THREE_WHEAT, "小麦"))),
+            UpgradeCost(2, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_WHEAT, "小麦"))),
+            UpgradeCost(3, listOf(ItemAmount(Items.WHEAT, MatchRules.FARMLAND_UPGRADE_WHEAT, "小麦"))),
         ),
         production = emptyList(),
         healthByLevel = List(MatchRules.FARMLAND_GROWTH_SECONDS.size) { MatchRules.FARMLAND_HEALTH },
@@ -473,12 +473,11 @@ object Buildings {
         icon = Items.LECTERN,
         summary = "召集村民成为图书管理员，写书入库或供给附魔台书架",
         details = listOf(
-            LevelNote(1, "每队限 1 座，不能升级\n批量写书，每本耗小麦 ×2、记录点 ×4\n巡逻按直线路程给倍率，单座建筑冷却 90 秒\n默认产书直接入库；可切换为每 3 本制 1 个书架供给附魔台"),
+            LevelNote(1, "可建多座，每馆 1 名管理员，记录本馆周围 32 格内的友方建筑\n批量写书，每本耗小麦 ×2、记录点 ×4\n巡逻按直线路程给倍率，单座建筑冷却 90 秒\n默认产书直接入库；可切换为每 3 本制 1 个书架供给附魔台"),
         ),
         footprint = Footprint.RECT_11_9,
         acceptsModules = false,
         acceptsDiffusion = false,
-        teamUnique = true,
     )
 
     val ENCHANTING_TABLE = BuildingDefinition(
@@ -606,7 +605,7 @@ object Buildings {
     private fun furnaceNote(index: Int): String {
         val rate = MatchRules.CRYSTAL_FURNACE_SUCCESS_RATE[index]
         val seconds = MatchRules.CRYSTAL_FURNACE_CONVERT_TICKS / MatchRules.TICKS_PER_SECOND
-        return "成功率 $rate%，转化 $seconds 秒"
+        return "每批用铜铁共 8 锭，$seconds 秒后产出红石和青金石各 4 个，另有 $rate% 概率产出钻石"
     }
 
     private fun quakeNote(index: Int): String {

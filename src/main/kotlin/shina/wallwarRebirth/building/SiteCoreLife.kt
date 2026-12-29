@@ -277,7 +277,7 @@ internal fun SiteCoreBlockEntity.storedDamage(amount: Int, struck: BlockPos = bl
         val defenders = colony
         colony = null
         destroy()
-        if (world != null) defenders?.release(world, blockPos, team)
+        if (world != null) defenders?.release(world, blockPos, team, buildingLevel)
     }
 }
 

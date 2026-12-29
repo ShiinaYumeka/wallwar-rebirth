@@ -33,6 +33,11 @@
           "color": "gray"
         },
         {
+          "translate": "右键喂食己方村民或哨塔兵，立即回复 12 点生命",
+          "italic": false,
+          "color": "green"
+        },
+        {
           "translate": "*1000%纯小麦",
           "italic": false,
           "color": "gray"

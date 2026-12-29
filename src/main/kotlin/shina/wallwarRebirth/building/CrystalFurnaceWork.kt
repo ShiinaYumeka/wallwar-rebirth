@@ -50,12 +50,13 @@ object CrystalFurnaceWork {
 
     fun infoLines(site: SiteCoreBlockEntity): List<String> {
         val lines = ArrayList<String>()
-        lines.add(if (site.crystalFurnaceOn) "已开启" else "已关闭")
+        lines.add(if (site.crystalFurnaceOn) "自动转化已开启" else "自动转化已关闭")
         if (hasBatch(site)) {
             val seconds = (
                 site.crystalFurnaceTicks + MatchRules.TICKS_PER_SECOND - 1
             ) / MatchRules.TICKS_PER_SECOND
-            lines.add("转化剩余 ${seconds.coerceAtLeast(1)} 秒")
+            val batch = if (site.crystalFurnaceOn) "本批" else "最后一批"
+            lines.add("$batch 剩余 ${seconds.coerceAtLeast(1)} 秒")
         }
         return lines
     }

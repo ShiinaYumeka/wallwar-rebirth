@@ -58,6 +58,8 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
     private var creditedPlayerId: UUID? = null
     private var flightTicks = 0
     private var guided = false
+    internal var guidedImpactTick: Long? = null
+        private set
     private var climbing = false
     private var flightStartY = Double.NaN
     private var targetX = 0.5
@@ -371,6 +373,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             clearPlanks(level, center, powerRadius)
         }
         if (guided) {
+            guidedImpactTick = level.gameTime
             SuperWeaponParticles.impact(level, center, powerRadius)
         }
         discard()
@@ -479,7 +482,7 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
         private const val STEP = 0.2
         private const val MAX_FLIGHT_TICKS = 30 * MatchRules.TICKS_PER_SECOND
 
-        fun launchGuided(level: ServerLevel, site: SiteCoreBlockEntity, surface: BlockPos) {
+        fun launchGuided(level: ServerLevel, site: SiteCoreBlockEntity, surface: BlockPos): CannonShell? {
             val origin = aboveTop(site)
             val shell = CannonShell(ModMonsters.CANNON_SHELL, level)
             shell.prime(
@@ -497,9 +500,10 @@ class CannonShell(type: EntityType<out CannonShell>, level: Level) : PrimedTnt(t
             shell.targetX = surface.x + 0.5
             shell.targetY = surface.y + 1.2
             shell.targetZ = surface.z + 0.5
-            if (!level.addFreshEntity(shell)) return
+            if (!level.addFreshEntity(shell)) return null
             SuperWeaponParticles.launch(level, origin)
             announceLaunch(level, site)
+            return shell
         }
 
         private fun announceLaunch(level: ServerLevel, site: SiteCoreBlockEntity) {

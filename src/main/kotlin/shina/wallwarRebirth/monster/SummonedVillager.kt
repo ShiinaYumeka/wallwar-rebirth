@@ -44,6 +44,8 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
     internal val workMovement = SummonMovement(this)
     internal val longTravel = LongRangeTravel(this, workMovement)
     internal val escape = SummonedEscape.Memory()
+    internal var repairTarget: BlockPos? = null
+    internal var repairTicks = 0
     internal var workCrop: BlockPos? = null
     var assignedFarm: BlockPos? = null
     private val deferredWorkSites = HashMap<BlockPos, Int>()
@@ -186,23 +188,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         isCustomNameVisible = true
     }
 
-    fun wheatCount(): Int {
-        var total = 0
-        for (slot in 0 until inventory.containerSize) {
-            val stack = inventory.getItem(slot)
-            if (!stack.isEmpty && stack.`is`(Items.WHEAT)) total += stack.count
-        }
-        return total
-    }
-
-    fun wheatFull(): Boolean = wheatCount() >= MatchRules.FARMER_WHEAT_CAP
-
-    internal fun takeWheat(amount: Int): Int {
-        val accepted = minOf(amount, (MatchRules.FARMER_WHEAT_CAP - wheatCount()).coerceAtLeast(0))
-        if (accepted == 0) return amount
-        val leftover = inventory.addItem(ItemStack(Items.WHEAT, accepted))
-        return amount - accepted + leftover.count
-    }
+    fun wheatCount(): Int = inventory.countItem(Items.WHEAT)
 
     fun takeBackHoe(player: ServerPlayer): Boolean {
         if (!isFarmer() || mainHandItem.isEmpty || !mainHandItem.`is`(ItemTags.HOES)) return false
@@ -218,6 +204,8 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
         BridgeRepair.cancelFor(this)
         MineralReactorCapture.cancelFor(this)
         mind.finishCall()
+        repairTarget = null
+        repairTicks = 0
         assignedFarm = null
         workCrop = null
         longTravel.reset()
@@ -245,6 +233,7 @@ class SummonedVillager(type: EntityType<out SummonedVillager>, level: Level) : V
             val bound = assignedFarm?.let { FarmlandWork.live(level, it, summonedTeam) }
             return if (bound != null) "在指定农田耕作中" else "自由耕作中"
         }
+        if (repairTarget != null) return if (repairTicks > 0) "修复建筑中" else "前往受损建筑"
         return "空闲待命"
     }
 

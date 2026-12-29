@@ -16,7 +16,7 @@ internal object ScarecrowWork {
     private val snapshots = WeakHashMap<ServerLevel, Snapshot>()
 
     private fun radius(site: SiteCoreBlockEntity): Double =
-        (6.0 + 4 * site.buildingLevel) * if (site.moduleActive(ModuleSlot.DIFFUSION)) 1.5 else 1.0
+        (6.0 + 4 * site.buildingLevel) * if (site.moduleActive(ModuleSlot.PRIMARY)) 1.5 else 1.0
 
     fun target(level: ServerLevel, mob: Mob, team: String, origin: Vec3?, leash: Double): SiteCoreBlockEntity? {
         if (team.isEmpty() || !AgricultureWork.active(level, mob.blockPosition())) return null
@@ -53,7 +53,7 @@ internal object ScarecrowWork {
                 site.setChanged()
             }
         }
-        if (!site.moduleActive(ModuleSlot.PRIMARY) || site.age % 10 != 0) return
+        if (!site.moduleActive(ModuleSlot.DIFFUSION) || site.age % 10 != 0) return
         val center = Vec3.atCenterOf(site.blockPos)
         val range = radius(site)
         val box = AABB.ofSize(center, range * 2, range * 2, range * 2)

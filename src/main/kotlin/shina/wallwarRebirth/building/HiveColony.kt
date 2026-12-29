@@ -66,10 +66,10 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
 
     // Only lethal combat damage releases the garrison. Relocation, unloading and
     // voluntary demolition still use recall(). Do not duplicate airborne bees.
-    fun release(level: ServerLevel, pos: BlockPos, team: String) {
-        for (bee in flying) if (bee.isAlive) bee.depart(team)
+    fun release(level: ServerLevel, pos: BlockPos, team: String, hiveLevel: Int) {
+        for (bee in flying) if (bee.isAlive) bee.depart(team, hiveLevel)
         flying.clear()
-        if (indoor.isNotEmpty()) HiveBudget.forLevel(level).release(level, pos, team, indoor.size)
+        if (indoor.isNotEmpty()) HiveBudget.forLevel(level).release(level, pos, team, hiveLevel, indoor.size)
         indoor.clear()
     }
 
@@ -198,7 +198,7 @@ internal class HiveColony(rest: List<Int> = listOf(0)) {
         val start = exit ?: return false
         if (!budget.launch()) return false
         val bee = HiveBee(type, level)
-        if (aim == null) bee.depart(site.team) else bee.bind(site)
+        if (aim == null) bee.depart(site.team, site.buildingLevel) else bee.bind(site)
         bee.setPos(start)
         if (!level.addFreshEntity(bee)) return false
         if (aim != null) flying.add(bee)

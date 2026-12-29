@@ -41,11 +41,11 @@ internal class HiveBudget {
 
     // Large simultaneous losses share the same per-world spawn budget as normal
     // launches. Store only positions and team names, never removed core entities.
-    private class Burst(val pos: BlockPos, val team: String, var count: Int)
+    private class Burst(val pos: BlockPos, val team: String, val hiveLevel: Int, var count: Int)
     private val pending = ArrayDeque<Burst>()
 
-    fun release(level: ServerLevel, pos: BlockPos, team: String, count: Int) {
-        pending.addLast(Burst(pos, team, count))
+    fun release(level: ServerLevel, pos: BlockPos, team: String, hiveLevel: Int, count: Int) {
+        pending.addLast(Burst(pos, team, hiveLevel, count))
         flush(level)
     }
 
@@ -57,7 +57,7 @@ internal class HiveBudget {
                 continue
             }
             val bee = HiveBee(ModMonsters.HIVE_BEE, level)
-            bee.depart(burst.team)
+            bee.depart(burst.team, burst.hiveLevel)
             val start = Vec3.atBottomCenterOf(burst.pos)
             bee.setPos(if (level.noCollision(bee.type.dimensions.makeBoundingBox(start))) start else start.add(0.0, 1.0, 0.0))
             val angle = burst.count * 2.399963
