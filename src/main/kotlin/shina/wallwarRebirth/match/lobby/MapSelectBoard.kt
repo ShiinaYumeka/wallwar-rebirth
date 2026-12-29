@@ -34,11 +34,26 @@ internal class MapSelectBoard(private val viewer: ServerPlayer) : SimpleGui(Menu
         for ((index, id) in choices.withIndex()) {
             val spec = ArenaMaps.find(id)
             val name = spec?.name ?: "随机地图"
+            val lore = buildList {
+                if (spec != null) {
+                    add(line(spec.subtitle, ChatFormatting.GOLD))
+                    spec.description.forEach { add(line(it)) }
+                    add(line("左键选择 · 右键查看地图详解", ChatFormatting.YELLOW))
+                } else {
+                    add(line("开局时从全部五张地图中等概率抽取"))
+                    add(line("左键选择", ChatFormatting.YELLOW))
+                }
+            }
             val card = named(spec?.icon ?: Items.COMPASS, name, ChatFormatting.AQUA,
-                spec?.description ?: listOf("开局时从全部地图中等概率抽取"), glow = shown == id)
+                glow = shown == id, bold = true, loreComponents = lore)
             setSlot(slots[index], GuiElement(card) { _, click, _, _ ->
-                if (!click.isLeft || click.shift || !Match.canConfigureLobby() ||
-                    !LobbyTerminal.isLobby(viewer)) return@GuiElement
+                if (click.shift || !LobbyTerminal.isLobby(viewer)) return@GuiElement
+                if (click.isRight && spec != null) {
+                    close()
+                    MapDetailBoard(viewer, spec, returnToSelect = true).open()
+                    return@GuiElement
+                }
+                if (!click.isLeft || !Match.canConfigureLobby()) return@GuiElement
                 if (Match.selectedMapId != id) {
                     Match.selectedMapId = id
                     val server = viewer.level().server

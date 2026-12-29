@@ -20,7 +20,7 @@ enum class TutorialStep(
     STEP_6_CAPTURE_REACTOR(6, "【6/10】右键蓝队矿物反应堆核心，点击「占领」(绿宝石)派村民接管"),
     STEP_7_WALL_DEMO(7, "【7/10】观摩防御演示：城墙承伤、墙顶高地布防与弹道遮挡反面案例", BossEvent.BossBarColor.YELLOW),
     STEP_8A_PLACE_TESLA(8, "【8/10】右键传输装置开商店买「特斯拉塔」(24铜)，放在城墙后方标记处", BossEvent.BossBarColor.RED),
-    STEP_8B_MODULE_TWO(8, "【8/10】在传输装置商店买「强化模块 2」(32青金石)，装入电塔「强化槽 II」", BossEvent.BossBarColor.RED),
+    STEP_8B_MODULE_TWO(8, "【8/10】在传输装置商店买「强化模块 II」(32青金石)，装入电塔「强化模块 II」槽", BossEvent.BossBarColor.RED),
     STEP_8C_UPGRADE_TESLA(8, "【8/10】右键电塔点击「升级」(24铜)升至 2 级，回血并提升火力反杀敌人！", BossEvent.BossBarColor.YELLOW),
     STEP_9_WRECKER_RAID(9, "【9/10】前往东北光柱处，右键「娴熟技巧」隐身双倍拆毁敌方兵营（24HP）", BossEvent.BossBarColor.PURPLE),
     STEP_10_FINAL_PUSH(10, "【10/10】红石爆仓！多建兵营爆兵，摧毁敌方基地核心获胜！", BossEvent.BossBarColor.RED),

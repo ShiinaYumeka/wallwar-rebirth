@@ -95,7 +95,15 @@ internal class AgricultureGui(
             setSlot(22, granaryBreadButton(level))
         }
         show(4, info.build())
-        val remove = ItemStackBuilder.of(Items.TNT).setName(line("拆除建筑", ChatFormatting.RED)).build()
+        val remove = ItemStackBuilder.of(Items.TNT)
+            .setName(line("拆除建筑", ChatFormatting.RED))
+            .appendLore(line("不返还建造成本"))
+            .appendLore(
+                line(
+                    if (brewing) "暂存小麦与未领取药水将掉在地上" else "当前储量食物将全部清空，无法返还",
+                ),
+            )
+            .build()
         setSlot(8, GuiElement(remove) { _, click, _, _ ->
             if (click.isLeft && !click.shift && site.demolish(viewer)) close()
         })

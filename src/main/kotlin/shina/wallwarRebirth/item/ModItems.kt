@@ -30,7 +30,8 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("右键打开").withStyle { style -> style.withItalic(false).withColor(ChatFormatting.GRAY) },
+                        Component.literal("右键打开大厅主菜单").withStyle { style -> style.withItalic(false).withColor(ChatFormatting.YELLOW) },
+                        Component.literal("组队选图、新手教程、玩法规则、图鉴与更新公告").withStyle { style -> style.withItalic(false).withColor(ChatFormatting.GRAY) },
                     )),
                 ),
             polymerItem = Items.COMPASS,
@@ -40,7 +41,7 @@ object ModItems {
     @JvmField
     val REINFORCE: Item = module(
         "reinforce_module",
-        "强化模块",
+        "强化模块 I",
         Items.LIGHT_BLUE_GLAZED_TERRACOTTA,
         GameCopy.moduleLines("reinforce"),
     )
@@ -48,7 +49,7 @@ object ModItems {
     @JvmField
     val REINFORCE_TWO: Item = module(
         "reinforce_module_2",
-        "强化模块 2",
+        "强化模块 II",
         Items.LIGHT_GRAY_GLAZED_TERRACOTTA,
         GameCopy.moduleLines("reinforce2"),
     )
@@ -70,6 +71,7 @@ object ModItems {
         "娴熟技巧",
         Items.EXPERIENCE_BOTTLE,
         Classes.spec(Classes.WRECKER).active,
+        Classes.spec(Classes.WRECKER).passive,
         polymerItem = Items.PAPER, // 防止客户端右键时按原版经验瓶扣除物品
     )
 
@@ -119,7 +121,10 @@ object ModItems {
                 .component(
                     DataComponents.LORE,
                     ItemLore(listOf(
-                        Component.literal("右键打开").withStyle { style ->
+                        Component.literal("右键打开本队团队箱与基地总览").withStyle { style ->
+                            style.withItalic(false).withColor(ChatFormatting.YELLOW)
+                        },
+                        Component.literal("基地装配扩散模块后，可远程购买商店物品").withStyle { style ->
                             style.withItalic(false).withColor(ChatFormatting.GRAY)
                         },
                     )),
@@ -166,6 +171,14 @@ object ModItems {
                     Component.literal("掠夺之旗").withStyle { style ->
                         style.withItalic(false).withColor(ChatFormatting.WHITE)
                     },
+                )
+                .component(
+                    DataComponents.LORE,
+                    ItemLore(listOf(
+                        Component.literal("持旗右键方块，更改所属掠夺者哨塔的固守点").withStyle { style ->
+                            style.withItalic(false).withColor(ChatFormatting.GRAY)
+                        },
+                    )),
                 ),
             polymerItem = Items.WHITE_BANNER,
         )
@@ -423,26 +436,30 @@ object ModItems {
 
     private fun professionSkill(path: String, name: String, classId: String, useIcon: Boolean = false): Item {
         val spec = Classes.spec(classId)
-        return skill(path, name, spec.icon, spec.active, polymerItem = if (useIcon) spec.icon else Items.PAPER)
+        return skill(path, name, spec.icon, spec.active, spec.passive, polymerItem = if (useIcon) spec.icon else Items.PAPER)
     }
 
     private fun skill(
         path: String,
         name: String,
         icon: Item,
-        lore: String,
+        active: String,
+        passive: String,
         polymerItem: Item = icon,
     ): Item = register(path) { properties ->
+        val loreLines = buildList {
+            add(DescriptionStyle.plain("主动（右键释放）", ChatFormatting.AQUA))
+            active.removePrefix("$name：").lines().forEach { addAll(DescriptionWrap.lines(DescriptionStyle.plain(it))) }
+            add(DescriptionStyle.plain("职业被动", ChatFormatting.GOLD))
+            passive.lines().forEach { addAll(DescriptionWrap.lines(DescriptionStyle.plain(it))) }
+        }
         SkillItem(
             properties = properties.stacksTo(1)
                 .component(
                     DataComponents.CUSTOM_NAME,
                     Component.literal(name).withStyle { style -> style.withItalic(false).withColor(ChatFormatting.AQUA) },
                 )
-                .component(
-                    DataComponents.LORE,
-                    descriptionLore(lore.removePrefix("$name：").lines()),
-                ),
+                .component(DataComponents.LORE, ItemLore(loreLines)),
             polymerItem = polymerItem,
             icon = icon,
         )
@@ -462,32 +479,41 @@ object ModItems {
     }
 
     private fun egg(path: String, name: String, icon: Item, monsterId: String): Item = register(path) { properties ->
+        val loreLines = buildList {
+            GameCopy.monsterTag(monsterId)?.let { tag ->
+                addAll(DescriptionWrap.lines(DescriptionStyle.plain("定位：$tag", ChatFormatting.GOLD)))
+            }
+            GameCopy.monsterLines(monsterId).forEach { addAll(DescriptionWrap.lines(DescriptionStyle.plain(it))) }
+        }
         SummonEggItem(
             properties = properties
                 .component(
                     DataComponents.CUSTOM_NAME,
                     Component.literal(name).withStyle { style -> style.withItalic(false) },
                 )
-                .component(
-                    DataComponents.LORE,
-                    descriptionLore(GameCopy.monsterLines(monsterId)),
-                ),
+                .component(DataComponents.LORE, ItemLore(loreLines)),
             polymerItem = icon,
             monsterId = monsterId,
         )
     }
 
     private fun core(path: String, name: String, icon: Item, buildingId: String): Item = register(path) { properties ->
+        val loreLines = buildList {
+            GameCopy.buildingTag(buildingId)?.let { tag ->
+                addAll(DescriptionWrap.lines(DescriptionStyle.plain("定位：$tag", ChatFormatting.GOLD)))
+            }
+            GameCopy.buildingFootprint(buildingId)?.let { footprint ->
+                add(DescriptionStyle.plain("占地：$footprint", ChatFormatting.AQUA))
+            }
+            GameCopy.buildingLines(buildingId).forEach { addAll(DescriptionWrap.lines(DescriptionStyle.plain(it))) }
+        }
         BuildingCoreItem(
             properties = properties
                 .component(
                     DataComponents.CUSTOM_NAME,
                     Component.literal(name).withStyle { style -> style.withItalic(false) },
                 )
-                .component(
-                    DataComponents.LORE,
-                    descriptionLore(GameCopy.buildingLines(buildingId)),
-                ),
+                .component(DataComponents.LORE, ItemLore(loreLines)),
             polymerItem = icon,
             buildingId = buildingId,
         )

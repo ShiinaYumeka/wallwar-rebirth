@@ -3,6 +3,77 @@ package shina.wallwarRebirth.copy
 import shina.wallwarRebirth.rules.MatchRules
 
 object GameCopy {
+    private val buildingTags = mapOf(
+        "base" to "阵营核心 · 持续产矿并解锁全队商店",
+        "wall" to "前排屏障 · 低耗阻挡敌人与吸收爆炸",
+        "tower" to "常规防空/点杀 · 稳定直射唤灵与玩家",
+        "hive" to "农业蜂群防塔 · 孵化剧毒蜜蜂巡逻护阵",
+        "tesla" to "反玩家高压电塔 · 强控失明缓慢与虚弱",
+        "barracks" to "常规出兵建筑 · 消耗矿物生产主力唤灵",
+        "cannon" to "抛物线曲射重炮 · 群体轰炸与跨墙拆塔",
+        "relay" to "矿区前哨 · 矿工就近交矿并可直开商店",
+        "farmland" to "农业经济基础 · 绑定农民持续产出小麦",
+        "library" to "农业产书核心 · 巡逻写书入库或供书架",
+        "enchanting_table" to "农矿合流强化 · 自动附魔唤灵与洗词条",
+        "granary" to "农业续航后勤 · 群体回血与换全麦面包",
+        "scarecrow" to "农业嘲讽肉盾 · 吸引敌方唤灵保护后排",
+        "brewing_shed" to "农业高阶支援 · 炼制阵营药水并解锁女巫",
+        "pillager" to "农业系出兵塔 · 生产掠夺者并支持固守",
+        "workshop" to "矿业科技枢钮 · 解锁高阶设施与提钻率",
+        "crystal_furnace" to "资源转化炉 · 铁铜批量转化红石青金石钻石",
+        "guided_cannon" to "超级战略武器 · 全图定点高伤核爆打击",
+        "teleport_spire" to "超级战略武器 · 携带随行唤灵全图空降",
+        "quake" to "穿墙范围强攻 · 高血目标优先并叠易伤",
+        "mineral_reactor" to "中立资源据点 · 无职业村民占领后高速产矿",
+    )
+
+    private val buildingFootprints = mapOf(
+        "base" to "7×7",
+        "wall" to "1×9",
+        "tower" to "1×1",
+        "hive" to "1×1",
+        "tesla" to "3×3",
+        "barracks" to "7×7",
+        "cannon" to "1×1",
+        "relay" to "3×3",
+        "farmland" to "7×7",
+        "library" to "11×9",
+        "enchanting_table" to "9×9",
+        "granary" to "7×7",
+        "scarecrow" to "5×5",
+        "brewing_shed" to "7×7",
+        "pillager" to "7×7",
+        "workshop" to "9×9",
+        "crystal_furnace" to "7×7",
+        "guided_cannon" to "9×9",
+        "teleport_spire" to "9×9",
+        "quake" to "5×5",
+        "mineral_reactor" to "5×5",
+    )
+
+    private val monsterTags = mapOf(
+        "zombie" to "低费基础近战 · 兵营常规前排",
+        "skeleton" to "低费远程弓手 · 15 格高速箭矢压制",
+        "spider" to "绕墙突袭近战 · 无视城墙切入后排",
+        "golem" to "重装拆迁核心 · 高血高甲可用铁锭修复",
+        "miner_zombie" to "经济采矿单位 · 挖矿交仓并可右键指派",
+        "husk" to "高血攻城肉盾 · 只打建筑且抗击退",
+        "armored_husk" to "重甲攻城坦克 · 免疫击退（需晶核工坊）",
+        "death_knight" to "爆发脆皮剑群 · 每轮 3 只高频突击",
+        "creeper" to "自爆破墙专家 · 优先爆破敌方建筑",
+        "charged_creeper" to "高压毁灭自爆 · 双倍爆炸伤害拆防线",
+        "zombie_warrior" to "铜装精锐近战 · 兼顾坦度与近战输出",
+        "villager" to "全能功能村民 · 种田、写书、占点与修桥",
+        "pillager" to "农业基础射手 · 8 格连弩并会拉扯后撤",
+        "vindicator" to "高伤斧兵近战 · 农业线主力近战输出",
+        "illusioner" to "致盲干扰射手 · 施放失明与分身扰敌",
+        "evoker" to "召唤尖牙法师 · 召唤穿墙恼鬼拆防御塔",
+        "vex" to "穿墙飞行单位 · 唤魔者召唤直切目标建筑",
+        "witch" to "群体奶妈辅控 · 奶友军砸减益（需酿造药棚）",
+        "ravager" to "超高血巨兽 · 200 血强推防线或固守巡逻",
+        "bee" to "剧毒飞行守卫 · 蜂巢孵化，附 10 秒中毒",
+    )
+
     private val buildings = mapOf(
         "base" to listOf(
             "生产基础资源，存入团队仓库",
@@ -63,7 +134,7 @@ object GameCopy {
             "管理员巡逻连通己方建筑积累记录（最高 60 点），单座冷却 90 秒",
             "记录点按两站水平直线距离给倍率：<6/6~7/8~13/≥14 格为 ×0.5/1.0/1.5/2.0",
             "批量写书，每本耗小麦 ×2、记录点 ×4，耗时 12 秒起最快 4 秒",
-            "默认【产书入库】直接入团队仓库；可切换【供给书架】（每 3 本制 1 架）",
+            "默认「产书入库」直接入团队仓库；可切换「供给书架」（每 3 本制 1 架）",
             "回收槽放入附魔台掉落的普通书，供给书架时每 3 本直接复用",
         ),
         "enchanting_table" to listOf(
@@ -76,7 +147,7 @@ object GameCopy {
             "被摧毁或拆除时按已摆书架数掉落 2 倍普通书",
         ),
         "granary" to listOf(
-            "每 10 秒按我方农田总等级（上限 9）产出独立【食物】（上限 120）",
+            "每 10 秒按我方农田总等级（上限 9）产出独立「食物」（上限 120）",
             "食物储量 0~39 / 40~79 / 80~120 为 1 / 2 / 3 档，产速倍率 ×1 / ×1.5 / ×2",
             "每 3 秒治疗 12/18/24 格内受伤友方唤灵，回复 2/4/6 点",
             "每次触发消耗 1/2/3 份食物，同一目标 3 秒内不叠加",
@@ -138,17 +209,14 @@ object GameCopy {
             "同队晶震装置共用易伤",
         ),
         "mineral_reactor" to listOf(
-            "开局位于两侧角矿，固定 3 级",
-            "点击占领，派无职业村民前往接管",
-            "占领后也不会扩大己方建筑放置范围",
+            "固定 3 级中立建筑，位置随地图地形分布",
+            "右键面板点击占领，派无职业村民前往接管",
+            "占领后不会扩大己方建筑放置范围",
             "未被占领时生命最低降至 ${MatchRules.MINERAL_REACTOR_NEUTRAL_MIN_HEALTH}/${MatchRules.MINERAL_REACTOR_HEALTH}，占领后才可摧毁",
             "矿物种类与 3 级基地相同，存入团队仓库",
             "基础生产间隔 ${MatchRules.secondsText(MatchRules.MINERAL_REACTOR_PRODUCTION_TICKS)} 秒",
             "宝藏先生占领后，基础间隔改为 ${MatchRules.secondsText(MatchRules.TREASURE_REACTOR_PRODUCTION_TICKS)} 秒",
             "可被夺取，摧毁后本局消失",
-        ),
-        "wonder" to listOf(
-            "尚未上线",
         ),
     )
 
@@ -200,7 +268,8 @@ object GameCopy {
         ),
         "villager" to listOf(
             "生命 40，遇敌自动撤向己方防御建筑绕行避险，脱险后继续原工作",
-            "右键友方村民可打开指派界面，自由分派至农田、大图书馆或反应堆",
+            "右键友方村民可打开指派界面，自由分派至农田、大图书馆、反应堆或断桥",
+            "无职业村民可消耗自身占领反应堆，或修复坍塌桥梁（修好后获 30 秒无敌）",
             "农民优先照看本职农田，空闲时仅帮忙收附近无人看管的农田，不抢他人田",
             "图书管理员巡逻连通建筑积累记录，默认产书入库，也可供给书架",
         ),
@@ -239,17 +308,27 @@ object GameCopy {
             "掠夺模式下只攻击建筑",
             "所属哨塔切换固守后改为巡逻",
         ),
+        "bee" to listOf(
+            "由蜂巢孵化，飞行无视地形，生命 ${MatchRules.HIVE_BEE_HEALTH.toInt()}",
+            "每 1.5 秒蜇击一次：对生物 2 伤害并附 10 秒中毒 I（对亡灵有效）",
+            "对敌方建筑造成 1 点伤害，敌方唤灵可反击",
+            "留守蜂低于 30% 血或超出警戒圈 3 格时返巢休养 8 秒",
+            "蜂巢装扩散模块后溢出蜜蜂、或巢毁后存活蜜蜂会直接出征且不再返巢",
+        ),
     )
 
     private val modules = mapOf(
         "reinforce" to listOf(
-            "装入强化 I 槽，效果见建筑面板",
+            "打开建筑面板，鼠标拿起本模块左键点击「强化模块 I」槽装配",
+            "装配后不可拆卸，各建筑具体加成见建筑面板或图鉴",
         ),
         "reinforce2" to listOf(
-            "装入强化 II 槽，效果见建筑面板",
+            "打开建筑面板，鼠标拿起本模块左键点击「强化模块 II」槽装配",
+            "装配后不可拆卸，各建筑具体加成见建筑面板或图鉴",
         ),
         "diffusion" to listOf(
-            "装入扩散槽，效果见建筑面板",
+            "打开建筑面板，鼠标拿起本模块左键点击「扩散模块」槽装配",
+            "装配后不可拆卸，各建筑具体特殊效果见建筑面板或图鉴",
         ),
     )
 
@@ -260,8 +339,14 @@ object GameCopy {
         "可反击隐身玩家，主动索敌会跳过他们",
         "固守时在指定点 32 格内巡逻",
         "优先保护被攻击的友方建筑，其次打唤灵和玩家",
-        "受困时，近战唤灵可垫木板脱困或拆掉挡路的木板",
+        "受困时，近战唤灵可拆掉挡路木板，或沿可达地形绕行",
     )
+
+    fun buildingTag(id: String): String? = buildingTags[id]
+
+    fun buildingFootprint(id: String): String? = buildingFootprints[id]
+
+    fun monsterTag(id: String): String? = monsterTags[id]
 
     fun buildingLines(id: String): List<String> = buildings[id].orEmpty()
 

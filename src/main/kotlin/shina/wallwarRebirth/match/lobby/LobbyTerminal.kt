@@ -20,8 +20,11 @@ enum class LobbyTab(val title: String, val icon: Item) {
     UPDATES("更新公告", Items.KNOWLEDGE_BOOK),
     JOIN("加入游戏", Items.COMPASS),
     PROFESSION("职业", Items.IRON_SWORD),
+    RULES("玩法规则", Items.BOOK),
+    COMPENDIUM("图鉴", Items.FILLED_MAP),
     MONSTERS("唤灵", Items.ZOMBIE_SPAWN_EGG),
     BUILDINGS("建筑", Items.BRICKS),
+    MAPS("地图图鉴", Items.FILLED_MAP),
 }
 
 object LobbyTerminal {
@@ -39,8 +42,11 @@ object LobbyTerminal {
             LobbyTab.UPDATES -> UpdateNoticeBoard(player, UpdateNotices.latestIndex(), 0).open()
             LobbyTab.JOIN -> JoinGameBoard(player).open()
             LobbyTab.PROFESSION -> ProfessionBoard(player).open()
+            LobbyTab.RULES -> RulesGuideBoard(player).open()
+            LobbyTab.COMPENDIUM -> CompendiumBoard(player).open()
             LobbyTab.MONSTERS -> MonsterHomeBoard(player).open()
             LobbyTab.BUILDINGS -> BuildingHomeBoard(player).open()
+            LobbyTab.MAPS -> MapGuideBoard(player).open()
         }
     }
 }
@@ -49,7 +55,7 @@ class LobbyHomeBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENE
     init {
         title = line("大厅终端", ChatFormatting.YELLOW)
         fillGlass(this)
-        setSlot(8, button(LobbyTab.UPDATES))
+        setSlot(8, button(LobbyTab.UPDATES, listOf("查看版本更新日志与近期改动")))
         setSlot(
             20,
             GuiElement(
@@ -66,14 +72,14 @@ class LobbyHomeBoard(private val viewer: ServerPlayer) : SimpleGui(MenuType.GENE
                 shina.wallwarRebirth.tutorial.TutorialManager.sendToLobbyGate(viewer)
             },
         )
-        setSlot(22, button(LobbyTab.JOIN, "分队、准备和旁观", glow = true))
-        setSlot(38, button(LobbyTab.MONSTERS))
-        setSlot(40, button(LobbyTab.PROFESSION))
-        setSlot(42, button(LobbyTab.BUILDINGS))
+        setSlot(22, button(LobbyTab.JOIN, listOf("分队、选图、调边长、准备与旁观"), glow = true))
+        setSlot(24, button(LobbyTab.PROFESSION, listOf("查看 14 个职业详情并选择开局职业")))
+        setSlot(39, button(LobbyTab.RULES, listOf("胜负条件、建造连通、防护、工人与快捷操作")))
+        setSlot(41, button(LobbyTab.COMPENDIUM, listOf("集中查阅建筑图鉴、唤灵图鉴与地图图鉴")))
     }
 
-    private fun button(tab: LobbyTab, hint: String? = null, glow: Boolean = false) = GuiElement(
-        named(tab.icon, tab.title, ChatFormatting.YELLOW, listOfNotNull(hint), glow = glow),
+    private fun button(tab: LobbyTab, hints: List<String> = emptyList(), glow: Boolean = false) = GuiElement(
+        named(tab.icon, tab.title, ChatFormatting.YELLOW, hints, glow = glow),
     ) { _, click, _, _ ->
         if (!click.isLeft || click.shift) return@GuiElement
         close()

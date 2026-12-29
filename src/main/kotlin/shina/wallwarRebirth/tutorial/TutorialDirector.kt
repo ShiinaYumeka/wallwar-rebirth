@@ -308,7 +308,7 @@ object TutorialDirector {
         if (session.step != TutorialStep.STEP_8B_MODULE_TWO) return
         if (site.team != session.redTeam || site.buildingId != Buildings.TESLA.id) return
         if (slot != ModuleSlot.SECONDARY) return
-        completeCue(server, session, "✔ 强化模块 2 已装配，特斯拉电塔的生命值与生命上限各提高了 10 点！")
+        completeCue(server, session, "✔ 强化模块 II 已装配，特斯拉电塔的生命值与生命上限各提高了 10 点！")
         advanceToStep8C(server, session)
     }
 
@@ -640,11 +640,11 @@ object TutorialDirector {
             raider.digIntervalTicks = 22
             raider.healthFloor = 8f
         }
-        session.broadcastTitle(server, "电塔告急！", "购买「强化模块 2」为特斯拉电塔装配！", ChatFormatting.RED)
+        session.broadcastTitle(server, "电塔告急！", "购买「强化模块 II」为特斯拉电塔装配！", ChatFormatting.RED)
         session.broadcastMessage(server, "在放下特斯拉电塔后，它会自动攻击范围内的敌方玩家/怪物（优先攻击玩家），被命中单位会被施加失明、缓慢、挖掘疲劳与虚弱。", ChatFormatting.WHITE)
         session.broadcastMessage(server, "tips：当你无法保证自己能够凭靠能力击杀敌方玩家时，放一个特斯拉电塔总归是对的。", ChatFormatting.GRAY)
-        session.broadcastMessage(server, "1 级的电塔基础只有 10 点生命，且它的攻击并不高，在没有玩家/防御设施配合时很难防住敌方玩家。我们的团队箱中有很多青金石，可以在「建筑」页购买强化模块 2 为特斯拉电塔装配。", ChatFormatting.YELLOW)
-        session.broadcastMessage(server, "特斯拉电塔装备强化模块 2 后，它的生命值与生命上限都将提高 10 点。", ChatFormatting.AQUA)
+        session.broadcastMessage(server, "1 级的电塔基础只有 10 点生命，且它的攻击并不高，在没有玩家/防御设施配合时很难防住敌方玩家。我们的团队箱中有很多青金石，可以在「建筑」页购买强化模块 II 为特斯拉电塔装配。", ChatFormatting.YELLOW)
+        session.broadcastMessage(server, "特斯拉电塔装备强化模块 II 后，它的生命值与生命上限都将提高 10 点。", ChatFormatting.AQUA)
     }
 
     private fun advanceToStep8C(server: MinecraftServer, session: TutorialSession) {

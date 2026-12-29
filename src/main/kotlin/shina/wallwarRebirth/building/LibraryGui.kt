@@ -139,11 +139,11 @@ class LibraryGui(
         if (shelves) {
             builder.appendLore(line("写出的书每 3 本制成 1 个书架，由管理员运往附魔台"))
             builder.appendLore(line("若无未满级附魔台，写出的书仍直接进入团队仓库"))
-            builder.appendLore(line("左键切换为【产书入库】", ChatFormatting.YELLOW))
+            builder.appendLore(line("左键切换为「产书入库」", ChatFormatting.YELLOW))
         } else {
             builder.appendLore(line("写出的书直接进入团队仓库，供农业线升级与造兵"))
             builder.appendLore(line("不会向附魔台搬运书架（纯农业流推荐）"))
-            builder.appendLore(line("左键切换为【供给附魔台书架】", ChatFormatting.YELLOW))
+            builder.appendLore(line("左键切换为「供给附魔台书架」", ChatFormatting.YELLOW))
         }
         return builder.build()
     }
@@ -166,7 +166,7 @@ class LibraryGui(
     private fun storageHintIcon(): ItemStack = ItemStackBuilder.of(Items.BOOK)
         .setName(line("藏书回收槽与小麦槽", ChatFormatting.YELLOW))
         .appendLore(line("下方可放入附魔台掉落的普通书或小麦"))
-        .appendLore(line("开启【供给附魔台书架】时，每 3 本书制成 1 个书架"))
+        .appendLore(line("开启「供给附魔台书架」时，每 3 本书制成 1 个书架"))
         .appendLore(line("写书优先消耗此处小麦，不足再扣团队仓库"))
         .build()
 

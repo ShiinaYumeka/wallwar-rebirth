@@ -13,8 +13,10 @@ object DescriptionStyle {
         Component.literal(text).withStyle { style -> style.withColor(color).withItalic(false) }
 
     fun moduleSlotOf(text: String): ModuleSlot? = when {
-        text.startsWith("强化模块 2：") || text.startsWith("强化模块 2:") -> ModuleSlot.SECONDARY
-        text.startsWith("强化模块：") || text.startsWith("强化模块:") -> ModuleSlot.PRIMARY
+        text.startsWith("强化模块 II：") || text.startsWith("强化模块 II:") ||
+            text.startsWith("强化模块 2：") || text.startsWith("强化模块 2:") -> ModuleSlot.SECONDARY
+        text.startsWith("强化模块 I：") || text.startsWith("强化模块 I:") ||
+            text.startsWith("强化模块：") || text.startsWith("强化模块:") -> ModuleSlot.PRIMARY
         text.startsWith("扩散模块：") || text.startsWith("扩散模块:") -> ModuleSlot.DIFFUSION
         else -> null
     }

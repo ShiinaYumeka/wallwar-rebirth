@@ -45,12 +45,12 @@ import shina.wallwarRebirth.util.hideTooltip
 object BaseShop {
     enum class Access { CORE, TERMINAL }
 
-    enum class Page(val title: String, val icon: ItemStack, val tabSlot: Int) {
-        WAREHOUSE("团队箱", ItemStack(Items.CHEST), 0),
-        BUILDING("建筑", ItemStack(Items.BRICKS), 1),
-        WEAPON("武器", ItemStack(Items.IRON_SWORD), 2),
-        ARMOR("护甲", ItemStack(Items.IRON_CHESTPLATE), 3),
-        BASE("基地总览", ItemStack(Items.BEACON), 8),
+    enum class Page(val title: String, val icon: ItemStack, val tabSlot: Int, val summary: String) {
+        WAREHOUSE("团队箱", ItemStack(Items.CHEST), 0, "存取本队共享资源（共 2 页）"),
+        BUILDING("建筑", ItemStack(Items.BRICKS), 1, "左起按列：资源 / 生产 / 防御 / 炮台 / 超武 / 模块"),
+        WEAPON("武器", ItemStack(Items.IRON_SWORD), 2, "武器工具、农耕锄、弓弩、木板与投掷 TNT"),
+        ARMOR("护甲", ItemStack(Items.IRON_CHESTPLATE), 3, "铜、铁、钻石护甲与盾牌"),
+        BASE("基地总览", ItemStack(Items.BEACON), 8, "基地升级、模块装配、产矿计时与背水一战"),
     }
 
     private const val ROWS = 3
@@ -96,9 +96,9 @@ object BaseShop {
                 items.add(BuildingOffer(buildingSlot(row, column), item, site))
             }
         } else {
-            for ((row, column, item, requiresWorkshop) in goods) {
+            for ((row, column, item, requiresWorkshop, hints) in goods) {
                 if (row / ROWS != current) continue
-                items.add(Offer(slotOf(row % ROWS, column), item, requiresWorkshop))
+                items.add(Offer(slotOf(row % ROWS, column), item, requiresWorkshop, hints))
             }
             if (sheets > 1) items.add(PageTurn(PAGE_SLOT, site, currentPage, current, sheets, access))
         }
@@ -150,12 +150,18 @@ object BaseShop {
             tool(1, 6, Items.CROSSBOW, "iron", MatchRules.CROSSBOW_IRON),
             tool(1, 7, Items.DIAMOND_SPEAR, "diamond", MatchRules.SPEAR_MATERIAL),
             tool(2, 0, Items.COOKED_BEEF, "iron", MatchRules.BEEF_IRON, MatchRules.BEEF_COUNT),
-            tool(2, 1, Items.OAK_PLANKS, "iron", MatchRules.PLANK_IRON, MatchRules.PLANK_COUNT),
+            tool(
+                2, 1, Items.OAK_PLANKS, "iron", MatchRules.PLANK_IRON, MatchRules.PLANK_COUNT,
+                hints = listOf(
+                    shopLine("可临时搭桥、垫脚或作掩体"),
+                    shopLine("可被弩架射毁、炮台/TNT 炸毁，或被受困唤灵拆掉"),
+                ),
+            ),
             tool(2, 6, Items.ARROW, "iron", MatchRules.ARROW_IRON, MatchRules.ARROW_COUNT),
             listing(
                 2,
                 7,
-                ItemStack(Items.TNT),
+                shopTnt(),
                 mapOf(
                     WallwarMod.idOf("diamond") to MatchRules.SHOP_TNT_DIAMOND,
                     WallwarMod.idOf("redstone") to MatchRules.SHOP_TNT_REDSTONE,
@@ -239,8 +245,33 @@ object BaseShop {
             .build()
     }
 
-    private fun tool(row: Int, column: Int, item: Item, material: String, cost: Int, count: Int = 1, requiresWorkshop: Boolean = false) =
-        listing(row, column, ItemStack(item, count), mapOf(WallwarMod.idOf(material) to cost), requiresWorkshop)
+    private fun shopLine(text: String, color: ChatFormatting = ChatFormatting.GRAY): Component =
+        Component.literal(text).withStyle { it.withColor(color).withItalic(false) }
+
+    private fun shopTnt(): ItemStack {
+        val center = MatchRules.SHOP_TNT_CENTER_DAMAGE.toInt()
+        val building = MatchRules.blastDamage(MatchRules.SHOP_TNT_CENTER_DAMAGE)
+        val reduced = MatchRules.reducedBlastDamage(building)
+        val fuse = MatchRules.secondsText(MatchRules.SHOP_TNT_FUSE_TICKS)
+        return ItemStackBuilder.of(Items.TNT)
+            .appendLore(
+                shopLine("右键投掷 · 引信 $fuse 秒 · 需晶核工坊", ChatFormatting.GOLD),
+                shopLine("中心伤害 $center · 一般建筑 $building 点 · 基地/城墙 $reduced 点"),
+                shopLine("摧毁范围内非建筑木板"),
+            )
+            .build()
+    }
+
+    private fun tool(
+        row: Int,
+        column: Int,
+        item: Item,
+        material: String,
+        cost: Int,
+        count: Int = 1,
+        requiresWorkshop: Boolean = false,
+        hints: List<Component> = emptyList(),
+    ) = listing(row, column, ItemStack(item, count), mapOf(WallwarMod.idOf(material) to cost), requiresWorkshop, hints)
 
     private fun building(row: Int, column: Int, item: Item, definition: BuildingDefinition): Listing {
         val costs = definition.purchaseCosts.associate { cost ->
@@ -261,7 +292,14 @@ object BaseShop {
 
     private fun lapis(count: Int) = mapOf(WallwarMod.idOf("lapis") to count)
 
-    private fun listing(row: Int, column: Int, stack: ItemStack, costs: Map<Identifier, Int>, requiresWorkshop: Boolean = false): Listing {
+    private fun listing(
+        row: Int,
+        column: Int,
+        stack: ItemStack,
+        costs: Map<Identifier, Int>,
+        requiresWorkshop: Boolean = false,
+        hints: List<Component> = emptyList(),
+    ): Listing {
         val item = BaseShopItem(
             stack,
             costs,
@@ -271,11 +309,17 @@ object BaseShop {
             false,
             Component.literal("战斗开始后可购买"),
         )
-        return Listing(row, column, item, requiresWorkshop)
+        return Listing(row, column, item, requiresWorkshop, hints)
     }
 }
 
-private data class Listing(val row: Int, val column: Int, val item: BaseShopItem, val requiresWorkshop: Boolean = false)
+private data class Listing(
+    val row: Int,
+    val column: Int,
+    val item: BaseShopItem,
+    val requiresWorkshop: Boolean = false,
+    val hints: List<Component> = emptyList(),
+)
 
 private fun deliverOffer(player: ServerPlayer, item: BaseShopItem, materialSuffix: Component?) {
     if (!ProfessionEffects.givePurchased(player, item)) {
@@ -381,11 +425,22 @@ private class Tab(
                 })
                 .build()
         }
-        return ItemStackBuilder.of(page.icon.copy())
+        val active = page == current
+        val builder = ItemStackBuilder.of(page.icon.copy())
             .setName(Component.literal(page.title).withStyle { style ->
-                style.withColor(ChatFormatting.YELLOW).withItalic(false)
+                style.withColor(if (active) ChatFormatting.GREEN else ChatFormatting.YELLOW).withItalic(false)
             })
-            .build()
+            .appendLore(Component.literal(page.summary).withStyle { style ->
+                style.withColor(ChatFormatting.GRAY).withItalic(false)
+            })
+        if (active) {
+            builder.appendLore(Component.literal("当前页面").withStyle { style ->
+                style.withColor(ChatFormatting.GREEN).withItalic(false)
+            })
+        }
+        val built = builder.build()
+        if (active) built[DataComponents.ENCHANTMENT_GLINT_OVERRIDE] = true
+        return built
     }
 }
 
@@ -414,7 +469,8 @@ private class PageTurn(
 
     private fun icon(): ItemStack =
         ItemStackBuilder.of(Items.ARROW)
-            .setName(Component.literal("翻页").withStyle { style -> style.withColor(ChatFormatting.WHITE).withItalic(false) })
+            .setName(Component.literal("翻页（第 ${sheet + 1}/$sheets 页）").withStyle { style -> style.withColor(ChatFormatting.WHITE).withItalic(false) })
+            .appendLore(Component.literal("点击切换下一页").withStyle { style -> style.withColor(ChatFormatting.GRAY).withItalic(false) })
             .build()
 }
 
@@ -422,6 +478,7 @@ private class Offer(
     private val slot: Int,
     private val offer: BaseShopItem,
     private val requiresWorkshop: Boolean = false,
+    private val hints: List<Component> = emptyList(),
 ) : ShopItemWithIndex {
     override fun index(): Int = slot
 
@@ -469,10 +526,12 @@ private class Offer(
                 .build()
         }
         val locked = gui != null && !Match.isFighting(gui.player)
+        val builder = ItemStackBuilder.of(offer.icon)
+        for (hint in hints) builder.appendLore(hint)
         val built = if (gui == null) {
-            ItemStackBuilder.of(offer.icon).build()
+            builder.build()
         } else {
-            ItemStackBuilder.of(offer.icon).addCostInfo(gui.player, offer, locked, useTeamWarehouse = true).build()
+            builder.addCostInfo(gui.player, offer, locked, useTeamWarehouse = true).build()
         }
         built.remove(DataComponents.CUSTOM_MODEL_DATA)
         return built
