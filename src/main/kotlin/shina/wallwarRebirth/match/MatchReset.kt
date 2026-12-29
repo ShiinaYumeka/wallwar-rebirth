@@ -118,7 +118,6 @@ internal object MatchReset {
             member.carpenterPassiveReadyAt = 0
             member.ready = false
             member.spectating = false
-            member.started = false
             member.kitGiven = false
             member.respawnAt = 0
             member.championFastRespawn = false

@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import shina.wallwarRebirth.match.BoundItems;
 import shina.wallwarRebirth.match.MatchMenu;
 
 @SuppressWarnings("unused") // Registered in wallwar-rebirth.mixins.json and applied at runtime.
@@ -37,7 +38,7 @@ public class ServerPlayerDropMixin {
     ) {
         ServerPlayer player = (ServerPlayer) (Object) this;
         if (!MatchMenu.isBound(stack)) return;
-        if (!stack.isEmpty()) player.getInventory().placeItemBackInInventory(stack);
+        BoundItems.returnDropped(player, stack);
         cir.setReturnValue(null);
         player.inventoryMenu.broadcastFullState();
     }

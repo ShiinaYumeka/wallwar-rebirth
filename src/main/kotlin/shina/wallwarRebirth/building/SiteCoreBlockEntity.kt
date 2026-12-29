@@ -50,6 +50,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
     var producedMonster: String = "zombie"
     var marching: Boolean = true
     var holding: Boolean = false
+    internal var towerId: UUID? = null
     var holdEpoch: Int = 0
     var holdAnchor: BlockPos? = null
     var eggReleaseAge: Int = 0
@@ -225,6 +226,7 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         producedMonster = defaultMonster(definition)
         marching = true
         holding = false
+        towerId = if (definition.id == Buildings.PILLAGER.id) UUID.randomUUID() else null
         holdEpoch = 0
         holdAnchor = null
         eggReleaseAge = 0
@@ -439,6 +441,10 @@ class SiteCoreBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(ModSit
         val world = level as? ServerLevel ?: return false
         if (!BuildingStyles.hasUpgradeLayout(world, definition, next.toLevel)) {
             player.sendSystemMessage(Component.literal("缺少升级所需的建筑样式"))
+            return false
+        }
+        BuildingStyles.replacementRejection(world, this, definition, next.toLevel)?.let {
+            player.sendSystemMessage(Component.literal(it))
             return false
         }
         InventoryCosts.take(player, storage, warehouse, next.costs)

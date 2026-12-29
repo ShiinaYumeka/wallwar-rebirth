@@ -4,6 +4,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.world.Container
 import org.slf4j.LoggerFactory
+import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.shop.gui.MaterialConsumeAccess
 import shina.wallwarRebirth.targeting.Targeting
 
@@ -17,6 +18,10 @@ internal object ShopPurchase {
     ): MaterialConsumeAccess.DeductResult.Success? {
         val player = access.getPlayer()
         if (Targeting.isAiming(player.uuid)) return null
+        val menu = player.containerMenu
+        val cursor = menu.carried.copy()
+        val member = Match.member(player.uuid)
+        val cooldown = member?.swordPassiveReadyAt
         val restoreInventory = checkpoint(player.inventory)
         val restoreCrafting = checkpoint(player.inventoryMenu.craftSlots)
         val team = player.team
@@ -24,6 +29,8 @@ internal object ShopPurchase {
             TeamStores.find(player, team)?.checkpoint()
         } else null
         fun restore() {
+            menu.carried = cursor
+            if (member != null && cooldown != null) member.swordPassiveReadyAt = cooldown
             restoreInventory()
             restoreCrafting()
             restoreTeam?.invoke()

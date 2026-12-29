@@ -6,10 +6,13 @@ import net.minecraft.world.item.Items
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
 
-internal fun rolled(world: ServerLevel, mineral: MineralOutput, percent: Int = mineral.chancePercent): Boolean = when {
-    percent > 0 -> world.random.nextInt(100) < percent
-    mineral.chance <= 1 -> true
-    else -> world.random.nextInt(mineral.chance) == 0
+internal fun SiteCoreBlockEntity.rolled(world: ServerLevel, mineral: MineralOutput): Boolean {
+    val percent = diamondPercent(mineral)
+    return when {
+        percent > 0 -> world.random.nextInt(100) < percent
+        mineral.chance <= 1 -> true
+        else -> world.random.nextInt(mineral.chance) == 0
+    }
 }
 
 internal fun SiteCoreBlockEntity.diamondPercent(mineral: MineralOutput): Int {
@@ -66,7 +69,7 @@ internal fun SiteCoreBlockEntity.storedProduceCycle() {
     val world = level as? ServerLevel ?: return
     for (mineral in definition.minerals()) {
         if (intervalOf(mineral) == null) continue
-        if (!rolled(world, mineral, diamondPercent(mineral))) continue
+        if (!rolled(world, mineral)) continue
         TeamWarehouses.acceptAll(team, ItemStack(mineral.item, outputCount(mineral)))
     }
     setChanged()

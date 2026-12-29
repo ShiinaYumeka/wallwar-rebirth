@@ -79,7 +79,7 @@ object SummonedUnits {
         val world = site.level as? ServerLevel ?: return
         for (unit in all()) {
             if (unit.living().level() !== world) continue
-            unit.mind.reassertIfHome(site.blockPos)
+            unit.mind.reassertIfHome(site)
         }
     }
 

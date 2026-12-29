@@ -1,7 +1,6 @@
 package shina.wallwarRebirth.building
 
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import shina.wallwarRebirth.item.BuildingCoreItem
 import shina.wallwarRebirth.match.Match
@@ -49,48 +48,20 @@ object SuperWeapons {
         }
     }
 
-    fun teamOwns(
-        level: ServerLevel,
-        team: String,
-        buildingId: String,
-        ignoreStack: ItemStack? = null,
-        ignoreSite: SiteCoreBlockEntity? = null,
-    ): Boolean {
-        if (team.isEmpty()) return false
-        if (placed(level, team, buildingId, ignoreSite)) return true
-        return hasUnplacedCore(level, team, buildingId, ignoreStack)
-    }
-
-    fun hasUnplacedCore(
-        level: ServerLevel,
-        team: String,
-        buildingId: String,
-        ignoreStack: ItemStack? = null,
-    ): Boolean {
-        if (team.isEmpty()) return false
-        val players = level.server.playerList.players
-        for (player in players) {
-            if ((player.team?.name ?: "") != team) continue
-            if (inventoryHas(player.inventory, buildingId, ignoreStack)) return true
-            if (isCore(player.containerMenu.carried, buildingId) && player.containerMenu.carried !== ignoreStack) return true
+    fun hasUnplacedCore(level: ServerLevel, team: String, buildingId: String): Boolean {
+        fun matches(stack: ItemStack) = isCore(stack, buildingId) && CoreReservations.valid(team, buildingId, stack)
+        for (player in level.server.playerList.players) {
+            if (player.team?.name != team) continue
+            if (matches(player.containerMenu.carried)) return true
+            for (index in 0 until player.inventory.containerSize) {
+                if (matches(player.inventory.getItem(index))) return true
+            }
         }
         val box = TeamWarehouses.of(team) ?: return false
-        for (index in 0 until box.containerSize) {
-            val stack = box.getItem(index)
-            if (stack !== ignoreStack && isCore(stack, buildingId)) return true
-        }
-        return false
+        return (0 until box.containerSize).any { matches(box.getItem(it)) }
     }
 
-    private fun inventoryHas(inventory: Inventory, buildingId: String, ignore: ItemStack?): Boolean {
-        for (index in 0 until inventory.containerSize) {
-            val stack = inventory.getItem(index)
-            if (stack !== ignore && isCore(stack, buildingId)) return true
-        }
-        return false
-    }
-
-    fun isCore(stack: ItemStack, buildingId: String): Boolean {
+    private fun isCore(stack: ItemStack, buildingId: String): Boolean {
         if (stack.isEmpty) return false
         val item = stack.item as? BuildingCoreItem ?: return false
         return item.coreBuildingId() == buildingId

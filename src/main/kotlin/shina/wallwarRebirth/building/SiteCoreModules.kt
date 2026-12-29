@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Containers
-import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
@@ -93,18 +92,6 @@ internal fun SiteCoreBlockEntity.dropInstalledModules() {
     setChanged()
 }
 
-internal fun SiteCoreBlockEntity.storedSetMineral(slot: ModuleSlot, item: Item) {
-    val definition = Buildings.byId(buildingId) ?: return
-    val key = SiteCoreBlockEntity.itemKey(item)
-    when (slot) {
-        ModuleSlot.PRIMARY -> reinforceMineral = key
-        ModuleSlot.SECONDARY -> reinforceTwoMineral = key
-        ModuleSlot.DIFFUSION -> return
-    }
-    sanitizeMinerals(definition)
-    setChanged()
-}
-
 internal fun SiteCoreBlockEntity.storedModuleRefusal(slot: ModuleSlot, stack: ItemStack): String? {
     val definition = Buildings.byId(buildingId) ?: return "这座建筑不能装模块"
     if (!definition.acceptsModules) return "这座建筑不能装模块"
@@ -118,17 +105,6 @@ internal fun SiteCoreBlockEntity.storedExchangeModule(slot: ModuleSlot, incoming
     setModule(slot, incoming.copyWithCount(1))
     Ports.gameplayEvents.onModuleInstalled(this, slot)
     return previous
-}
-
-internal fun SiteCoreBlockEntity.storedMineralLabel(slot: ModuleSlot): String {
-    val key = when (slot) {
-        ModuleSlot.PRIMARY -> reinforceMineral
-        ModuleSlot.SECONDARY -> reinforceTwoMineral
-        ModuleSlot.DIFFUSION -> ""
-    }
-    if (key.isEmpty()) return "未选择"
-    val definition = Buildings.byId(buildingId) ?: return "未选择"
-    return definition.minerals().firstOrNull { SiteCoreBlockEntity.itemKey(it.item) == key }?.name ?: "未选择"
 }
 
 internal fun SiteCoreBlockEntity.storedTakeModule(slot: ModuleSlot, player: ServerPlayer): String? {
@@ -149,14 +125,5 @@ internal fun SiteCoreBlockEntity.storedModuleStack(slot: ModuleSlot): ItemStack 
     ModuleSlot.PRIMARY -> reinforce
     ModuleSlot.SECONDARY -> reinforceTwo
     ModuleSlot.DIFFUSION -> diffuse
-}
-
-internal fun SiteCoreBlockEntity.storedChoicesFor(slot: ModuleSlot, definition: BuildingDefinition): List<MineralOutput> {
-    val unlocked = definition.minerals().filter { buildingLevel >= it.minLevel }
-    return when (slot) {
-        ModuleSlot.PRIMARY -> unlocked
-        ModuleSlot.SECONDARY -> emptyList()
-        ModuleSlot.DIFFUSION -> emptyList()
-    }
 }
 

@@ -72,11 +72,11 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private var summonPos: BlockPos? = null
     private var callRequesterId: UUID? = null
     private var homePos: BlockPos? = null
+    private var homeTowerId: UUID? = null
     private var commandMode = CommandMode.EXPEDITION
     private var followOwnerId: UUID? = null
     private var returningToOwner = false
     private var holdEpochSeen = 0
-    private var returningHome = false
     private var fuseLive = false
     var enchantedByTable: Boolean = false
     private val travelSpeed = when (mob) {
@@ -158,23 +158,26 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     }
 
     fun bindHome(pos: BlockPos?) {
-        homePos = pos?.immutable()
-        val world = mob.level() as? ServerLevel
-        holdEpochSeen = if (world != null) homeSite(world)?.holdEpoch ?: 0 else 0
+        val level = mob.level() as? ServerLevel
+        val site = pos?.let { level?.getBlockEntity(it) as? SiteCoreBlockEntity }
+        homePos = site?.blockPos
+        homeTowerId = site?.towerId
+        holdEpochSeen = site?.holdEpoch ?: 0
     }
 
-    fun homePos(): BlockPos? = homePos
+    private fun belongsTo(site: SiteCoreBlockEntity): Boolean =
+        !site.isRemoved && site.health > 0 && site.buildingId == Buildings.PILLAGER.id &&
+            site.team == unit.summonedTeam && homeTowerId == site.towerId
 
     fun homeSite(level: ServerLevel): SiteCoreBlockEntity? {
         val pos = homePos ?: return null
         val site = level.getBlockEntity(pos) as? SiteCoreBlockEntity ?: return null
-        if (site.isRemoved || site.buildingId != Buildings.PILLAGER.id || site.health <= 0) return null
-        return site
+        return site.takeIf(::belongsTo)
     }
 
     fun rebindBuilding(from: BlockPos, site: SiteCoreBlockEntity) {
-        if (homePos == from) homePos = site.blockPos.immutable()
         if (site.team != unit.summonedTeam) return
+        if (homePos == from && belongsTo(site)) homePos = site.blockPos
         if (stats.miner && (site.buildingId == Buildings.RELAY.id || site.buildingId == Buildings.BASE.id)) {
             if (summonPos == from) {
                 summonPos = site.blockPos.immutable()
@@ -205,11 +208,10 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }
     }
 
-    fun reassertIfHome(pos: BlockPos) {
-        if (homePos != pos) return
+    fun reassertIfHome(site: SiteCoreBlockEntity) {
+        if (homePos != site.blockPos || !belongsTo(site)) return
         if (commandMode == CommandMode.FOLLOW) return
         enterPath()
-        returningHome = false
     }
 
     fun holdingActive(level: ServerLevel): Boolean {
@@ -247,7 +249,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             tickHold(level)
             return
         }
-        returningHome = false
         when (phase) {
             Phase.COUNTER -> tickCounter(level)
             else -> if (!tryTaunt(level) && (!stats.fangs || !kiteIfThreatened(level))) tickSeek(level)
@@ -304,7 +305,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             tickFollow(level)
             return
         }
-        returningHome = false
         if (phase == Phase.COUNTER) {
             tickCounter(level)
             return
@@ -577,6 +577,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         mining.save(output)
         writeBrainPos(output, "Summon", summonPos)
         writeBrainPos(output, "Home", homePos)
+        homeTowerId?.let { output.putString("HomeTowerId", it.toString()) }
         output.putString("CommandMode", commandMode.name)
         output.putString("FollowOwner", followOwnerId?.toString() ?: "")
         output.putBoolean("ReturningToOwner", returningToOwner)
@@ -613,6 +614,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         mining.load(input)
         summonPos = readBrainPos(input, "Summon")
         homePos = readBrainPos(input, "Home")
+        homeTowerId = readId(input, "HomeTowerId")
         commandMode = runCatching {
             CommandMode.valueOf(input.getStringOr("CommandMode", CommandMode.EXPEDITION.name))
         }.getOrDefault(CommandMode.EXPEDITION)
@@ -627,7 +629,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     private fun tickHold(level: ServerLevel) {
         val site = homeSite(level)
         if (site == null) {
-            returningHome = false
             when (phase) {
                 Phase.COUNTER -> tickCounter(level)
                 else -> tickSeek(level)
@@ -638,7 +639,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         val range = MatchRules.PILLAGER_HOLD_RANGE
         val distance = Targeting.distanceToBox(origin, mob.boundingBox)
         if (distance > range) {
-            returningHome = true
             phase = Phase.PATH
             focusId = null
             counterSourceId = null
@@ -646,7 +646,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
             travelNear(level, Travel.HOLD_RETURN, origin, 4.0)
             return
         }
-        returningHome = false
         if (phase == Phase.COUNTER) {
             tickHoldCounter(level, origin, range)
             return
@@ -900,10 +899,10 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
         }
     }
 
-    private fun tickChase(level: ServerLevel, stick: Boolean = false) {
+    private fun tickChase(level: ServerLevel) {
         val target = living(level, focusId)?.let(targets::redirectActor)
         if (target == null || !Targeting.canSeek(target) ||
-            (!stick && (!targets.inReach(target, chaseRadius) || !targets.canRouteLiving(level, target, chaseRadius)))
+            !targets.inReach(target, chaseRadius) || !targets.canRouteLiving(level, target, chaseRadius)
         ) {
             enterPath()
             return
@@ -922,7 +921,7 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
                 radiusClock = 0
             }
         }
-        if (!stick && !targets.inReach(target, chaseRadius)) enterPath()
+        if (!targets.inReach(target, chaseRadius)) enterPath()
     }
 
     private fun tickCounter(level: ServerLevel) {
@@ -1144,11 +1143,10 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
     }
 
     fun recallHold(site: SiteCoreBlockEntity) {
-        if (homePos != site.blockPos) return
+        if (homePos != site.blockPos || !belongsTo(site)) return
         if (commandMode == CommandMode.FOLLOW) return
         holdEpochSeen = site.holdEpoch
         enterPath()
-        returningHome = false
     }
 
     private fun becomeExpedition(leaveHold: Boolean) {
@@ -1204,7 +1202,6 @@ class SummonedBrain(private val mob: Mob, private val unit: SummonedUnit) {
                 tickHold(level)
                 return
             }
-            returningHome = false
             when (phase) {
                 Phase.COUNTER -> tickCounter(level)
                 else -> tickSeek(level)

@@ -8,7 +8,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents
 import shina.wallwarRebirth.bootstrap.LiveTargetWorld
 import shina.wallwarRebirth.building.HiveBudget
 import shina.wallwarRebirth.building.ModSites
-import shina.wallwarRebirth.building.SiteBuildingQuery
 import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.command.WallwarCommands
 import shina.wallwarRebirth.contract.Ports
@@ -19,7 +18,6 @@ import shina.wallwarRebirth.match.Match
 import shina.wallwarRebirth.world.ArenaRuntime
 import shina.wallwarRebirth.match.MatchHooks
 import shina.wallwarRebirth.monster.ModMonsters
-import shina.wallwarRebirth.monster.SummonPorts
 import shina.wallwarRebirth.monster.SummonedUnits
 import shina.wallwarRebirth.monster.navigation.SummonPathBudget
 import shina.wallwarRebirth.targeting.TargetWorlds
@@ -35,8 +33,6 @@ import shina.wallwarRebirth.tutorial.TutorialGameplayEvents
 class WallwarRebirth : ModInitializer {
     override fun onInitialize() {
         Ports.match = Match
-        Ports.buildings = SiteBuildingQuery
-        Ports.summons = SummonPorts
         Ports.teams = WallwarTeams
         Ports.gameplayEvents = TutorialGameplayEvents
         Ports.buildingRules = TutorialBuildingRules

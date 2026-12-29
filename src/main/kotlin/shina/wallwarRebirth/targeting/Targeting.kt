@@ -9,7 +9,6 @@ import java.util.UUID
 import kotlin.math.sqrt
 
 object Targeting {
-    const val TIE = 0.001
     private val aiming = HashSet<UUID>()
 
     fun hostile(left: String, right: String): Boolean = WallwarTeams.hostile(left, right)

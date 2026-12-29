@@ -6,7 +6,7 @@ import net.minecraft.tags.ItemTags
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
-import net.minecraft.world.entity.ai.attributes.Attributes
+import shina.wallwarRebirth.monster.SummonedGear
 import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.rules.MatchRules
 import shina.wallwarRebirth.shop.match.TeamWarehouses
@@ -251,7 +251,7 @@ object BarracksWork {
             if (spawned is SummonedZombie && enhances(site, definition)) spawned.applyEdgarVariant(fill = true)
         } ?: return null
         if (producer?.plated == true && !site.reinforce.isEmpty) {
-            mob.getAttribute(Attributes.ARMOR)?.baseValue = MatchRules.PILLAGER_REINFORCE_ARMOR
+            SummonedGear.reinforceTowerArmor(mob)
         }
         return mob
     }

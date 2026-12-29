@@ -36,18 +36,24 @@ object BuildingFootprints {
         definition: BuildingDefinition,
         facing: Direction,
     ): String? {
-        val rx = definition.footprint.rx(facing)
-        val rz = definition.footprint.rz(facing)
         for (core in SiteCores.inLevel(level)) {
             val pos = core.blockPos
-            if (pos.y != origin.y || pos == origin || core.buildingId.isEmpty()) continue
+            if (pos == origin || core.buildingId.isEmpty()) continue
             val other = Buildings.byId(core.buildingId)?.footprint ?: continue
-            val direction = core.facingDirection()
-            if (abs(pos.x - origin.x) <= rx + other.rx(direction) &&
-                abs(pos.z - origin.z) <= rz + other.rz(direction)) return "占地和另一座建筑重叠"
+            if (overlaps(definition.footprint, origin, facing, other, pos, core.facingDirection())) {
+                return "占地和另一座建筑重叠"
+            }
         }
         return null
     }
+
+    // Core height varies by template. The reserved footprint is horizontal.
+    internal fun overlaps(
+        a: Footprint, origin: BlockPos, facing: Direction,
+        b: Footprint, pos: BlockPos, direction: Direction,
+    ): Boolean =
+        abs(pos.x - origin.x) <= a.rx(facing) + b.rx(direction) &&
+            abs(pos.z - origin.z) <= a.rz(facing) + b.rz(direction)
 
     fun inside(definition: BuildingDefinition, x: Int, z: Int): Boolean = with(definition.footprint) {
         (abs(x) <= halfWidth && abs(z) <= halfDepth) || (abs(x) <= halfDepth && abs(z) <= halfWidth)

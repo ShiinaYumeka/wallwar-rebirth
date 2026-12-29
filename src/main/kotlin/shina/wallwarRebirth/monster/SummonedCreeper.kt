@@ -169,11 +169,18 @@ class SummonedCreeper(type: EntityType<out SummonedCreeper>, level: Level) : Cre
     override fun addAdditionalSaveData(output: net.minecraft.world.level.storage.ValueOutput) {
         super.addAdditionalSaveData(output)
         mind.save(output)
+        output.putBoolean("Doomed", doomed)
+        if (doomed) output.putInt("DoomedSwell", swell)
     }
 
     override fun readAdditionalSaveData(input: net.minecraft.world.level.storage.ValueInput) {
         super.readAdditionalSaveData(input)
         mind.load(input)
+        doomed = input.getBooleanOr("Doomed", false)
+        if (doomed) {
+            swell = input.getIntOr("DoomedSwell", 0).coerceAtLeast(0)
+            arm(true)
+        }
         SummonedGear.apply(this, this)
         refreshLook()
     }

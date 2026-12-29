@@ -28,14 +28,23 @@ internal class SiegeTargets(
 
     fun nearest(range: Double, only: SiteCoreBlockEntity? = null): SiegeHit? {
         val now = mob.tickCount
-        if (restriction == only?.blockPos && scannedAt != Int.MIN_VALUE && now - scannedAt < RESCAN_TICKS &&
-            cachedHit?.core?.let(targets::skipsBuilding) != true
-        ) return cachedHit
+        if (restriction == only?.blockPos && scannedAt != Int.MIN_VALUE && now - scannedAt < RESCAN_TICKS) {
+            val hit = cachedHit ?: return null
+            val core = hit.core
+            if ((only == null || only === core) && eligible(core) &&
+                hit.pos.distToCenterSqr(mob.position()) <= range * range &&
+                (hit.pos == core.blockPos || hit.pos in core.partPositions)
+            ) return hit
+        }
         scannedAt = now
         restriction = only?.blockPos
         cachedHit = scan(range, only)
         return cachedHit
     }
+
+    private fun eligible(core: SiteCoreBlockEntity) =
+        !core.isRemoved && core.health > 0 && core.team != unit.summonedTeam &&
+            !targets.skipsBuilding(core) && !Buildings.neutral(core.buildingId)
 
     private fun scan(range: Double, only: SiteCoreBlockEntity?): SiegeHit? {
         val world = mob.level() as? ServerLevel ?: return null
@@ -43,9 +52,6 @@ internal class SiegeTargets(
         val origin = mob.position()
         var best: SiegeHit? = null
         var bestDist = Double.POSITIVE_INFINITY
-        fun eligible(core: SiteCoreBlockEntity) =
-            !core.isRemoved && core.health > 0 && core.team != unit.summonedTeam &&
-                !targets.skipsBuilding(core) && !Buildings.neutral(core.buildingId)
 
         fun consider(core: SiteCoreBlockEntity) {
             // Bounds include the core and all template parts, even long walls.

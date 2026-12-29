@@ -26,6 +26,7 @@ object MatchMenu {
     }
 
     fun give(player: ServerPlayer) {
+        if (player.isAlive && !player.isSpectator) BoundItems.retryOverflow(player)
         if (shina.wallwarRebirth.tutorial.TutorialManager.inTutorial(player)) {
             shina.wallwarRebirth.tutorial.TutorialManager.syncItems(player)
             return

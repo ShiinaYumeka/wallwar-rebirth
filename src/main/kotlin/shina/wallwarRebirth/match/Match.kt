@@ -45,7 +45,6 @@ object Match : MatchPort {
         var carpenterPassiveReadyAt: Long = 0
         var ready: Boolean = false
         var spectating: Boolean = false
-        var started: Boolean = false
         var kitGiven: Boolean = false
         var respawnAt: Int = 0
         var championFastRespawn: Boolean = false
@@ -92,7 +91,6 @@ object Match : MatchPort {
     internal var readyCountdownSecond: Int = -1
     internal var watchEndsAt: Int = 0
     internal var watchSecond: Int = -1
-    internal var settleResetAt: Int = -1
     private val settleAgreed = HashSet<UUID>()
     private val pendingLobby = LinkedHashSet<UUID>()
     internal var server: MinecraftServer? = null
@@ -230,7 +228,6 @@ object Match : MatchPort {
         val member = members.getOrPut(player.uuid) { Member(player.uuid) }
         if (member.team != team) {
             member.ready = false
-            member.started = false
         }
         member.team = team
         member.spectating = false
@@ -361,7 +358,6 @@ object Match : MatchPort {
         if (member == null || member.team.isEmpty()) return
         member.team = ""
         member.ready = false
-        member.started = false
         current.scoreboard.removePlayerFromTeam(player.scoreboardName)
         MatchPersistence.save(current)
         if (phase == Phase.LOBBY) MatchFlow.tryBeginWatch(current)
@@ -464,7 +460,6 @@ object Match : MatchPort {
     }
 
     internal fun clearResetRequests() {
-        settleResetAt = -1
         settleAgreed.clear()
         testMode = false
         pendingLobby.clear()
@@ -539,7 +534,6 @@ object Match : MatchPort {
         if (member.team.isNotEmpty()) current.scoreboard.removePlayerFromTeam(player.scoreboardName)
         member.team = ""
         member.ready = false
-        member.started = false
         member.spectating = true
         MatchPersistence.save(current)
         if (phase == Phase.LOBBY) MatchFlow.tryBeginWatch(current)
@@ -605,7 +599,6 @@ object Match : MatchPort {
         phase = Phase.SETTLE
         ArenaRuntime.finish()
         MatchSurrender.clear()
-        settleResetAt = -1
         settleAgreed.clear()
         shina.wallwarRebirth.building.CannonCrew.settle(current, true)
         shina.wallwarRebirth.building.SuperWeaponAim.settle(current)
@@ -661,6 +654,9 @@ object Match : MatchPort {
         }
     }
 
+    internal fun isFormalParticipant(id: UUID): Boolean =
+        phase != Phase.LOBBY && members[id]?.let(::isTeamed) == true
+
     fun isGamePlayer(player: ServerPlayer): Boolean {
         if (shina.wallwarRebirth.tutorial.TutorialManager.isPlaying(player)) return true
         if (player.level().dimension() != MatchRules.DIMENSION) return false
@@ -685,7 +681,6 @@ object Match : MatchPort {
             if (needsSettleConsent(player)) player.showActionBar(text)
         }
         if (done >= needed) {
-            settleResetAt = -1
             reset(null)
         }
     }

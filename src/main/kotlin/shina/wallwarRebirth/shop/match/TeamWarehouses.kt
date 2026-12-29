@@ -13,6 +13,7 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.scores.PlayerTeam
 import shina.wallwarRebirth.contract.WallwarTeams
+import shina.wallwarRebirth.building.CoreReservations
 import shina.wallwarRebirth.match.BoundItems
 import shina.wallwarRebirth.shop.TeamMaterialStore
 import shina.wallwarRebirth.shop.ShopPurchase
@@ -98,6 +99,7 @@ object TeamWarehouses {
     }
 
     fun clearTeam(team: String) {
+        CoreReservations.clearTeam(team)
         boxes.remove(team)?.clearContent()
     }
 
@@ -105,7 +107,11 @@ object TeamWarehouses {
 
     fun clear() {
         val formal = listOf(WallwarTeams.RED, WallwarTeams.BLUE)
-        for (team in formal) boxes.remove(team)?.clearContent()
+        // Open warehouse slots retain the same container across WATCH → FIGHT.
+        for (team in formal) {
+            CoreReservations.clearTeam(team)
+            boxes[team]?.clearContent()
+        }
     }
 
     fun write(tag: CompoundTag, ops: DynamicOps<Tag>) {

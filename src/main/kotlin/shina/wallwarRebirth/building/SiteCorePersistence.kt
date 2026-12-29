@@ -75,6 +75,7 @@ internal fun SiteCoreBlockEntity.writeState(output: ValueOutput) {
     if (lordFortified) output.putBoolean("LordFortified", true)
     if (defenseFormationUntil > 0) output.putLong("DefenseFormationUntil", defenseFormationUntil)
     output.putBoolean("Holding", holding)
+    towerId?.let { output.store("TowerId", UUIDUtil.CODEC, it) }
     output.putInt("HoldEpoch", holdEpoch)
     output.putBoolean("HasHoldAnchor", holdAnchor != null)
     holdAnchor?.let { anchor ->
@@ -167,6 +168,8 @@ internal fun SiteCoreBlockEntity.readState(input: ValueInput) {
     edgarBarracks = input.getBooleanOr("EdgarBarracks", false)
     treasureReactor = buildingId == Buildings.MINERAL_REACTOR.id && team.isNotEmpty() && input.getBooleanOr("TreasureReactor", false)
     holding = input.getBooleanOr("Holding", false)
+    // Both old towers and their old units lack an ID. Newly built towers always have one.
+    towerId = input.read("TowerId", UUIDUtil.CODEC).orElse(null)
     holdEpoch = input.getIntOr("HoldEpoch", 0)
     holdAnchor = if (input.getBooleanOr("HasHoldAnchor", false)) {
         BlockPos(

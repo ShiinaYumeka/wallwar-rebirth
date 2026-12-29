@@ -18,11 +18,13 @@ import net.minecraft.world.phys.BlockHitResult
 import shina.wallwarRebirth.building.BuildingPlacement
 import shina.wallwarRebirth.building.BuildingDeployment
 import shina.wallwarRebirth.building.BuildingStyles
+import shina.wallwarRebirth.building.CoreReservations
 import shina.wallwarRebirth.building.SuperWeapons
 import shina.wallwarRebirth.building.Buildings
 import shina.wallwarRebirth.building.OminousBanners
 import shina.wallwarRebirth.building.ModSites
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
+import shina.wallwarRebirth.building.SiteCores
 import shina.wallwarRebirth.building.reportBuilding
 import shina.wallwarRebirth.contract.Ports
 import shina.wallwarRebirth.item.core.PolymerInteractionType
@@ -71,7 +73,11 @@ class BuildingCoreItem(
         }
         val definition = Buildings.byId(buildingId) ?: return InteractionResult.FAIL
         val teamName = player.team?.name ?: ""
-        if (definition.teamUnique && SuperWeapons.teamOwns(world, teamName, definition.id, ignoreStack = context.itemInHand)) {
+        if (definition.teamUnique && !CoreReservations.valid(teamName, definition.id, context.itemInHand)) {
+            player.reportBuilding("这个核心已失效或不属于本队")
+            return InteractionResult.FAIL
+        }
+        if (definition.teamUnique && SuperWeapons.placed(world, teamName, definition.id)) {
             player.reportBuilding("本队已有一座${definition.displayName}")
             return InteractionResult.FAIL
         }
@@ -97,7 +103,7 @@ class BuildingCoreItem(
             }
         }
         val feet = context.clickedPos.relative(context.clickedFace)
-        if (world.isOutsideBuildHeight(feet)) {
+        if (world.isOutsideBuildHeight(feet) || SiteCores.ownsBlock(world, feet)) {
             player.reportBuilding("这个位置不能放置")
             return InteractionResult.FAIL
         }
@@ -174,8 +180,9 @@ class BuildingCoreItem(
             placed.edgarBarracks = true
             placed.setChanged()
         }
+        if (definition.teamUnique) CoreReservations.placed(teamName, definition.id)
         context.itemInHand.shrink(1)
-        if (carpenterUpgrade) MatchPersistence.save(world.server)
+        if (carpenterUpgrade || (definition.teamUnique && world.dimension() == MatchRules.DIMENSION)) MatchPersistence.save(world.server)
         Ports.gameplayEvents.onBuildingPlaced(player, placed)
         player.sendSystemMessage(Component.literal("已放置${definition.displayName}"))
         return InteractionResult.SUCCESS

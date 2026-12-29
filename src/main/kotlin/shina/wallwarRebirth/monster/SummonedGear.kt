@@ -18,12 +18,26 @@ import net.minecraft.world.item.component.DyedItemColor
 import net.minecraft.world.item.component.ItemAttributeModifiers
 import shina.wallwarRebirth.WallwarMod
 import shina.wallwarRebirth.contract.WallwarTeams
+import shina.wallwarRebirth.rules.MatchRules
 
 object SummonedGear {
+    internal fun reinforceTowerArmor(mob: LivingEntity) {
+        val armor = mob.getAttribute(Attributes.ARMOR) ?: return
+        val id = WallwarMod.idOf("tower_armor")
+        if (!armor.hasModifier(id)) {
+            armor.addPermanentModifier(AttributeModifier(id, MatchRules.PILLAGER_REINFORCE_ARMOR, AttributeModifier.Operation.ADD_VALUE))
+        }
+    }
+
     fun applyStats(mob: LivingEntity, definition: MonsterDefinition, fill: Boolean) {
         mob.getAttribute(Attributes.MAX_HEALTH)?.baseValue = definition.health
         val worn = if (definition.wornArmor || definition.copperGear) 0.0 else definition.armor
-        mob.getAttribute(Attributes.ARMOR)?.baseValue = worn
+        // Old tower units saved their reinforcement directly in the vanilla base value.
+        val armor = mob.getAttribute(Attributes.ARMOR)
+        val legacyArmor = !fill && definition.source == MonsterSource.TOWER &&
+            armor?.baseValue == MatchRules.PILLAGER_REINFORCE_ARMOR
+        armor?.baseValue = worn
+        if (legacyArmor) reinforceTowerArmor(mob)
         mob.getAttribute(Attributes.ATTACK_DAMAGE)?.baseValue = definition.playerAttack
         val speed = mob.getAttribute(Attributes.MOVEMENT_SPEED)
         if (speed != null) {

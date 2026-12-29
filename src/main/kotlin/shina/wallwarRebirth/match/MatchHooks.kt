@@ -120,8 +120,8 @@ object MatchHooks {
             ArenaRuntime.constructionTerrain(world)?.decorations?.forget(pos)
         }
         PlayerBlockBreakEvents.BEFORE.register { world, player, pos, state, _ ->
-            if (player !is ServerPlayer) return@register true
             if (BuildingMining.holds(world, pos, state)) return@register false
+            if (player !is ServerPlayer) return@register true
             if (Match.restricted(player)) return@register false
             if (!SurfaceOres.harvest(world, player, pos, state)) return@register false
             if (Match.isArena(world) && !keepsDrop(state) && world is ServerLevel) {

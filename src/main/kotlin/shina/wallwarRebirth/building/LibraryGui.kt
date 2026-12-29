@@ -23,13 +23,13 @@ class LibraryGui(
     private val viewer: ServerPlayer,
     private val site: SiteCoreBlockEntity,
     private val definition: BuildingDefinition,
-) : SimpleGui(MenuType.GENERIC_9x4, viewer, false) {
+) : SimpleGui(MenuType.GENERIC_9x6, viewer, false) {
     private val blank = GuiElement(ItemStack(Items.GRAY_STAINED_GLASS_PANE).hideTooltip(), GuiElementInterface.EMPTY_CALLBACK)
 
     init {
         title = Component.literal(definition.displayName)
         for (slot in 0 until STORAGE_ORIGIN) setSlot(slot, blank)
-        for (slot in 0 until STORAGE_SLOTS) {
+        for (slot in 0 until site.storage.containerSize) {
             setSlotRedirect(
                 STORAGE_ORIGIN + slot,
                 FilterSlot(site.storage, slot) { it.`is`(Items.BOOK) || it.`is`(Items.WHEAT) },
@@ -185,8 +185,7 @@ class LibraryGui(
         const val STATUS_SLOT = 11
         const val MODE_SLOT = 13
         const val CALL_SLOT = 15
-        const val STORAGE_HINT_SLOT = 22
-        const val STORAGE_ORIGIN = 27
-        const val STORAGE_SLOTS = 9
+        const val STORAGE_HINT_SLOT = 17
+        const val STORAGE_ORIGIN = 18
     }
 }

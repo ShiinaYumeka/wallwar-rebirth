@@ -38,14 +38,14 @@ class SummonedVex(type: EntityType<out SummonedVex>, level: Level) :
     override fun registerGoals() {
         super.registerGoals()
         targetSelector.removeAllGoals { true }
-        goalSelector.removeAllGoals { it.javaClass.simpleName == "VexRandomMoveGoal" }
+        goalSelector.removeAllGoals { it is VexRandomMoveGoal }
     }
 
     fun inheritFrom(owner: SummonedUnit, bound: net.minecraft.core.BlockPos?) {
         summonedTeam = owner.summonedTeam
         kindId = VEX_ID
         SummonedGear.applyStats(this, Monsters.VEX, fill = true)
-        mind.bindHome(owner.mind.homePos() ?: bound)
+        mind.bindHome(bound)
         setOwner(owner as Mob)
         summonerId = owner.living().uuid
         setBoundOrigin(owner.living().blockPosition())

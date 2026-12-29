@@ -7,6 +7,7 @@ import net.minecraft.nbt.NbtOps
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.storage.LevelResource
+import shina.wallwarRebirth.building.CoreReservations
 import shina.wallwarRebirth.profession.Classes
 import shina.wallwarRebirth.profession.Observer
 import shina.wallwarRebirth.rules.MatchRules
@@ -50,9 +51,8 @@ object MatchPersistence {
             entry.putLong("CarpenterPassiveReadyAt", member.carpenterPassiveReadyAt)
             entry.putBoolean("Ready", member.ready)
             entry.putBoolean("Spectating", member.spectating)
-            entry.putBoolean("Started", member.started)
             entry.putBoolean("KitGiven", member.kitGiven)
-            entry.putInt("RespawnAt", member.respawnAt)
+            writeRespawn(entry, member.respawnAt, current.tickCount)
             entry.putBoolean("ChampionFastRespawn", member.championFastRespawn)
             val zombies = ListTag()
             for (id in member.edgarZombies) {
@@ -60,6 +60,7 @@ object MatchPersistence {
             }
             entry.put("EdgarZombies", zombies)
             entry.putBoolean("PendingReset", member.pendingReset)
+            if (Match.isFormalParticipant(member.id)) BoundItems.writePending(member.id, entry, ops)
             entry.putInt("HeldLevel", member.heldLevel)
             entry.putFloat("HeldProgress", member.heldProgress)
             val items = ListTag()
@@ -72,6 +73,7 @@ object MatchPersistence {
         }
         tag.put("Members", list)
         TeamWarehouses.write(tag, ops)
+        CoreReservations.write(tag)
         if (Match.isFight() && arena != null) Observer.write(tag, arena)
         MatchSaveFile.write(file(current), tag)
         if (arena != null) ArenaRuntime.saved(arena)
@@ -89,6 +91,7 @@ object MatchPersistence {
         val stepped = (loadedSize - MatchRules.MAP_SIZE) % MatchRules.MAP_SIZE_STEP == 0
         val ops = current.registryAccess().createSerializationContext(NbtOps.INSTANCE)
         val members = LinkedHashMap<UUID, Match.Member>()
+        BoundItems.forgetAll()
         val list = tag.getListOrEmpty("Members")
         for (index in list.indices) {
             val entry = list.getCompoundOrEmpty(index)
@@ -102,9 +105,8 @@ object MatchPersistence {
             member.carpenterPassiveReadyAt = entry.getLongOr("CarpenterPassiveReadyAt", 0L)
             member.ready = entry.getBooleanOr("Ready", false)
             member.spectating = entry.getBooleanOr("Spectating", false)
-            member.started = entry.getBooleanOr("Started", false)
             member.kitGiven = entry.getBooleanOr("KitGiven", entry.getBooleanOr("IronGiven", false))
-            member.respawnAt = entry.getIntOr("RespawnAt", 0)
+            member.respawnAt = restoredRespawnAt(entry, current.tickCount)
             member.championFastRespawn = entry.getBooleanOr("ChampionFastRespawn", false)
             val zombies = entry.getListOrEmpty("EdgarZombies")
             for (zombieIndex in zombies.indices) {
@@ -112,6 +114,7 @@ object MatchPersistence {
                 runCatching { UUID.fromString(saved) }.getOrNull()?.let { member.edgarZombies.add(it) }
             }
             member.pendingReset = entry.getBooleanOr("PendingReset", false)
+            BoundItems.readPending(id, entry, ops)
             member.heldLevel = entry.getIntOr("HeldLevel", 0)
             member.heldProgress = entry.getFloatOr("HeldProgress", 0f)
             val items = entry.getListOrEmpty("HeldItems")
@@ -141,12 +144,24 @@ object MatchPersistence {
         Match.redSpawn = readSpawn(tag, "RedSpawn")
         Match.blueSpawn = readSpawn(tag, "BlueSpawn")
         TeamWarehouses.restore(warehouses)
+        CoreReservations.read(tag)
         Match.members.clear()
         Match.members.putAll(members)
         Match.restorePhase(phase, tag.getBooleanOr("ResetPending", false))
         if (Match.worldReady) {
             current.getLevel(MatchRules.DIMENSION)?.let { ArenaRuntime.restore(it, tag) }
         }
+    }
+
+    internal fun writeRespawn(entry: CompoundTag, deadline: Int, now: Int) {
+        entry.putInt("RespawnRemaining", (deadline - now).coerceAtLeast(0))
+    }
+
+    internal fun restoredRespawnAt(entry: CompoundTag, now: Int): Int {
+        // Legacy saves contain a process-local deadline. Retain the old upper bound for those.
+        val legacy = (entry.getIntOr("RespawnAt", 0) - now).coerceAtLeast(0)
+        val left = entry.getIntOr("RespawnRemaining", legacy).coerceIn(0, MatchRules.RESPAWN_TICKS)
+        return if (left > 0) now + left else 0
     }
 
     internal fun writeSpawn(tag: CompoundTag, key: String, spawn: Match.Spawn) {

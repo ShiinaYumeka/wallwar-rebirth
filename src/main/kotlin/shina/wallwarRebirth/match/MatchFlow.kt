@@ -149,7 +149,6 @@ object MatchFlow {
         Match.advancePhase(Match.Phase.LOBBY, Match.Phase.WATCH)
         Match.watchEndsAt = current.tickCount + MatchRules.WATCH_TICKS
         Match.watchSecond = -1
-        for (member in Match.members.values) member.started = false
         clearTerrainTitle(current)
         for (player in MatchRoster.onlineMembers(current)) {
             val member = Match.members[player.uuid] ?: continue

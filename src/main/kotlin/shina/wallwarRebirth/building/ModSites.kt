@@ -1,7 +1,6 @@
 package shina.wallwarRebirth.building
 
 import eu.pb4.polymer.core.api.block.PolymerBlockUtils
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
 import net.fabricmc.fabric.api.`object`.builder.v1.block.entity.FabricBlockEntityTypeBuilder
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
@@ -40,9 +39,6 @@ object ModSites {
         )
         PolymerBlockUtils.registerBlockEntity(TYPE)
         PolymerBlockUtils.registerBlockEntity(STRUCTURE_TYPE)
-        PlayerBlockBreakEvents.BEFORE.register { world, _, pos, state, _ ->
-            !BuildingMining.holds(world, pos, state)
-        }
     }
 
     private fun partProperties(key: ResourceKey<Block>): BlockBehaviour.Properties =

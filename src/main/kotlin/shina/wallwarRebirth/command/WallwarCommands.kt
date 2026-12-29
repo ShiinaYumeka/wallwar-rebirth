@@ -59,9 +59,6 @@ object WallwarCommands {
                     executes { toggleTeamRepo() }
                 }
             }
-            literal("build") {
-                executes { placeSite() }
-            }
             literal("zombie") {
                 executes { placeZombie() }
             }
@@ -114,11 +111,6 @@ object WallwarCommands {
         }
         sendSystemMessage(Component.translatable(key))
         return Command.SINGLE_SUCCESS
-    }
-
-    private fun CommandContext.placeSite(): Int {
-        context.source.sendFailure(Component.literal("对局里要购买建筑核心再放置"))
-        return 0
     }
 
     private fun CommandContext.saveStyle(): Int {

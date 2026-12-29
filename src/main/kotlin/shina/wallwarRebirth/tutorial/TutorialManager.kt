@@ -137,6 +137,13 @@ object TutorialManager {
         customLobbyGateFacing = if (facing.axis.isHorizontal) facing else Direction.EAST
     }
 
+    private fun canEnter(player: ServerPlayer): Boolean {
+        if (!player.isAlive || player.uuid in pendingLobbyReturns) return false
+        if (!Match.isFormalParticipant(player.uuid)) return true
+        player.sendSystemMessage(Component.literal("你正在正式对局中，无法进入新手教程").withStyle(ChatFormatting.RED))
+        return false
+    }
+
     /** Called by Lobby Terminal「新手教程」button: teleports player right in front of the lobby gate. */
     fun sendToLobbyGate(player: ServerPlayer) {
         val server = player.level().server
@@ -144,6 +151,7 @@ object TutorialManager {
             player.sendSystemMessage(Component.literal("你已经在教程中了，使用 /ww tutorial leave 可退出").withStyle(ChatFormatting.YELLOW))
             return
         }
+        if (!canEnter(player)) return
         val overworld = server.overworld()
         val gate = lobbyGatePos(server)
         val stand = gate.relative(customLobbyGateFacing, 5)
@@ -163,12 +171,7 @@ object TutorialManager {
     /** Enters the tutorial dimension into a WAITING_READY slot (joining an existing waiting room if present, else allocating a new slot). */
     fun enter(player: ServerPlayer) {
         val server = player.level().server
-        if (!player.isAlive || inTutorial(player) || player.uuid in pendingLobbyReturns) return
-        // Do not pull players out of an active formal match.
-        if (Match.isGamePlayer(player) && Match.phase != Match.Phase.LOBBY) {
-            player.sendSystemMessage(Component.literal("你正在正式对局中，无法进入新手教程").withStyle(ChatFormatting.RED))
-            return
-        }
+        if (inTutorial(player) || !canEnter(player)) return
         val tutorialLevel = server.getLevel(MatchRules.TUTORIAL_DIMENSION)
         if (tutorialLevel == null) {
             player.sendSystemMessage(Component.literal("教学维度未加载，请重启服务器后重试").withStyle(ChatFormatting.RED))
@@ -265,6 +268,7 @@ object TutorialManager {
     }
 
     internal fun landPlayerForPlay(player: ServerPlayer, level: ServerLevel, session: TutorialSession, pos: BlockPos, yaw: Float) {
+        if (!MatchRoster.teleport(player, level, pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5, yaw)) return
         MatchRoster.clearBelongings(player)
         MatchRoster.resetVitals(player)
         player.removeAllEffects()
@@ -286,7 +290,7 @@ object TutorialManager {
             ServerPlayer.RespawnConfig(LevelData.RespawnData.of(MatchRules.TUTORIAL_DIMENSION, pos, yaw, 0f), true),
             false,
         )
-        MatchRoster.teleport(player, level, pos.x + 0.5, pos.y.toDouble(), pos.z + 0.5, yaw)
+        session.memberStates.getValue(player.uuid).kitGiven = true
         syncItems(player)
     }
 
@@ -369,6 +373,10 @@ object TutorialManager {
             // Clamp any player drifting outside their slot bounds.
             for (player in session.onlinePlayers(server)) {
                 if (!isTutorialWorld(player.level())) continue
+                // JOIN can run before the player is in the world. Catch up on the first live tick.
+                if (session.step != TutorialStep.WAITING_READY && player.isAlive &&
+                    session.memberStates[player.uuid]?.kitGiven == false
+                ) TutorialDirector.startPlayer(player, tutorialLevel, session)
                 clampToSlot(player, tutorialLevel, session)
                 if (session.step == TutorialStep.WAITING_READY) {
                     val skyY = TutorialMap.skyHeight(tutorialLevel)

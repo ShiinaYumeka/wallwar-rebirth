@@ -45,16 +45,17 @@ import kotlin.math.sin
 object TutorialDirector {
     private const val STEP_4B_ORE_GOAL = 10
 
+    internal fun startPlayer(player: ServerPlayer, level: ServerLevel, session: TutorialSession) {
+        val spawn = TutorialMap.at(session.originX, TutorialMap.RED_SPAWN_OFFSET)
+        TutorialManager.landPlayerForPlay(player, level, session, spawn, yawToward(spawn, session.redBasePos))
+    }
+
     fun beginStep1(server: MinecraftServer, level: ServerLevel, session: TutorialSession) {
         session.step = TutorialStep.STEP_1_BASE_LV2
         session.stepTicks = 0
         session.updateBossBar()
 
-        val spawn = TutorialMap.at(session.originX, TutorialMap.RED_SPAWN_OFFSET)
-        val yaw = yawToward(spawn, session.redBasePos)
-        for (player in session.onlinePlayers(server)) {
-            TutorialManager.landPlayerForPlay(player, level, session, spawn, yaw)
-        }
+        for (player in session.onlinePlayers(server)) startPlayer(player, level, session)
         // Grant standard starting resources to warehouse / first player (128 iron + 128 copper).
         TeamWarehouses.deposit(session.redTeam, ItemStack(Items.IRON_INGOT, 64))
         TeamWarehouses.deposit(session.redTeam, ItemStack(Items.IRON_INGOT, 64))

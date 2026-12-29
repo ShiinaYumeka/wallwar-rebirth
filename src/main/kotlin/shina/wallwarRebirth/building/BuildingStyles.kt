@@ -27,18 +27,45 @@ object BuildingStyles {
         definition: BuildingDefinition,
         rank: Int,
         facing: Direction,
-        checkBlocks: Boolean = true,
         except: BlockPos? = null,
+        replacing: SiteCoreBlockEntity? = null,
     ): String? {
         val loaded = BuildingTemplates.load(level, definition, rank) ?: return null
         val rotation = rotation(definition, loaded.axis, facing)
         val placed = loaded.pieces.map { rotate(it, rotation) }
         if (placed.any { !BuildingFootprints.inside(definition, it.x, it.z) }) return "样式超出占地"
-        if (checkBlocks && placed.any { piece ->
+        // Upgrades may replace ordinary terrain, never another building.
+        fun foreign(pos: BlockPos): Boolean {
+            if (pos == except || pos == replacing?.blockPos) return false
+            val state = level.getBlockState(pos)
+            if (state.block is SiteCoreBlock) {
+                // During assign() the new, as yet unconfigured core is already in the world.
+                val core = level.getBlockEntity(pos) as? SiteCoreBlockEntity
+                return replacing != null || pos != origin || core?.buildingId != ""
+            }
+            if (state.block is SiteStructureBlock) {
+                val owner = (level.getBlockEntity(pos) as? SiteStructureBlockEntity)?.corePos
+                return replacing == null || owner != replacing.blockPos
+            }
+            return SiteCores.partOwner(level, pos, replacing) != null
+        }
+        if (foreign(origin)) return BLOCKED
+        if (definition.id == Buildings.RELAY.id && (1..2).any { foreign(origin.above(it)) }) return BLOCKED
+        if (placed.any { piece ->
             val pos = origin.offset(piece.x, piece.y, piece.z)
-            blocked(level, pos, origin, except) && (!canCover(definition, piece.y) || !coverable(level, pos))
+            foreign(pos) || (replacing == null && blocked(level, pos, origin, except) &&
+                (!canCover(definition, piece.y) || !coverable(level, pos)))
         }) return BLOCKED
         return null
+    }
+
+    internal fun replacementRejection(
+        level: ServerLevel, site: SiteCoreBlockEntity, definition: BuildingDefinition, rank: Int,
+        origin: BlockPos = site.blockPos,
+    ): String? {
+        val facing = site.facingDirection()
+        return BuildingFootprints.rejection(level, site.blockPos, definition, facing)
+            ?: rejection(level, origin, definition, rank, facing, replacing = site)
     }
 
     internal fun hasUpgradeLayout(level: ServerLevel, definition: BuildingDefinition, rank: Int): Boolean =
@@ -299,10 +326,6 @@ object BuildingStyles {
         if (pos == origin || pos == except) return false
         val state = level.getBlockState(pos)
         if (state.isAir) return false
-        if (state.block is SiteStructureBlock) {
-            val owner = (level.getBlockEntity(pos) as? SiteStructureBlockEntity)?.corePos
-            return owner != origin
-        }
         return !isNonSolid(level, pos) && !ArenaRuntime.replaceableDecoration(level, pos)
     }
 

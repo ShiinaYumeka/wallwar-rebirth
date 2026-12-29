@@ -1,5 +1,8 @@
 package shina.wallwarRebirth.match
 
+import com.mojang.serialization.DynamicOps
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.Tag
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.player.Inventory
@@ -49,6 +52,30 @@ object BoundItems {
     fun holds(player: Player, matches: (ItemStack) -> Boolean): Boolean =
         locate(player, matches).isNotEmpty()
 
+    // Inventory.placeItemBackInInventory calls drop again on overflow.
+    @JvmStatic
+    fun returnDropped(player: ServerPlayer, stack: ItemStack) {
+        val saved = pending[player.uuid].orEmpty()
+        if (saved.none { sameBoundRole(it.second, stack) }) {
+            pending[player.uuid] = saved + (CARRIED_SLOT to stack.copy())
+        }
+        stack.count = 0
+    }
+
+    internal fun writePending(id: UUID, entry: CompoundTag, ops: DynamicOps<Tag>) {
+        val saved = pending[id] ?: return
+        entry.put("PendingBound", ItemStack.CODEC.listOf().encodeStart(ops, saved.map { it.second }).orThrow)
+    }
+
+    internal fun readPending(id: UUID, entry: CompoundTag, ops: DynamicOps<Tag>) {
+        val list = entry.getListOrEmpty("PendingBound")
+        if (list.isEmpty()) return
+        val saved = list.mapNotNull { tag ->
+            ItemStack.CODEC.parse(ops, tag).result().orElse(null)?.takeIf(::isBound)?.let { CARRIED_SLOT to it }
+        }
+        if (saved.isNotEmpty()) pending[id] = saved
+    }
+
     fun stash(player: ServerPlayer) {
         val saved = ArrayList<Pair<Int, ItemStack>>()
         val seen = HashSet<ItemStack>()
@@ -69,7 +96,11 @@ object BoundItems {
             saved.add(CARRIED_SLOT to carried.copy())
             player.containerMenu.carried = ItemStack.EMPTY
         }
-        if (saved.isNotEmpty()) pending[player.uuid] = saved
+        if (saved.isNotEmpty()) pending[player.uuid] = pending[player.uuid].orEmpty() + saved
+    }
+
+    fun retryOverflow(player: ServerPlayer) {
+        if (player.uuid in pending && player.inventory.freeSlot >= 0) restore(player)
     }
 
     fun restore(player: ServerPlayer) {
@@ -79,8 +110,8 @@ object BoundItems {
             if (alreadyHas(player, stack)) continue
             if (slot in 0 until MAIN_SLOTS && inventory.getItem(slot).isEmpty) {
                 inventory.setItem(slot, stack)
-            } else {
-                offerToMain(player, stack)
+            } else if (!offerToMain(player, stack)) {
+                returnDropped(player, stack)
             }
         }
     }
@@ -106,7 +137,7 @@ object BoundItems {
             moved.add(player.offhandItem.copy())
             player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY)
         }
-        for (stack in moved) offerToMain(player, stack)
+        for (stack in moved) if (!offerToMain(player, stack)) returnDropped(player, stack)
     }
 
     @JvmStatic

@@ -23,7 +23,6 @@ object MatchRules {
     const val BASE_INSET = 16
     const val BASE_FORBID = 4
     const val BUILDING_BORDER_CLEARANCE = 2
-    const val MINERAL_REACTOR_RADIUS = 2
     const val MINERAL_REACTOR_CAPTURE_RANGE = 2.5
     const val BASE_HEALTH = 100
     const val CORNER_ORE_COLUMNS = 128
@@ -262,7 +261,6 @@ object MatchRules {
     const val LIBRARY_WRITE_MIN_TICKS = 4 * TICKS_PER_SECOND
     const val LIBRARY_RECORD_TICKS = 2 * TICKS_PER_SECOND
     const val LIBRARY_RECORD_COOLDOWN_TICKS = 90 * TICKS_PER_SECOND
-    const val LIBRARY_CALL_RANGE = RELAY_INTERACT_RANGE
 
     const val GRANARY_HEALTH = 40
     const val GRANARY_PRICE_WHEAT = 32
@@ -351,7 +349,6 @@ object MatchRules {
     const val MINER_ZOMBIE_HEALTH = 60.0
     const val MINER_ZOMBIE_ARMOR = 15.0
     const val MINER_ZOMBIE_ATTACK = 3.0
-    const val IRON_PICKAXE_ATTACK = 3.0
     const val MINER_CARGO = 10
     const val MINER_INTERACT_RANGE = 3.0
     const val MINER_ORES_PER_CYCLE = 2

@@ -6,6 +6,32 @@ import org.junit.jupiter.api.Test
 
 class BuildingFootprintsTest {
     @Test
+    fun scarecrowAndTowerReserveColumnsAtDifferentCoreHeights() {
+        val core = BlockPos(0, 72, 0)
+        fun overlaps(dx: Int) = BuildingFootprints.overlaps(
+            Footprint.SQUARE_5, core, Direction.NORTH,
+            Footprint.SQUARE_1, core.offset(dx, -1, 0), Direction.SOUTH,
+        )
+        check(overlaps(2))
+        check(!overlaps(3))
+    }
+
+    @Test
+    fun wallRotationChangesReservedAxisButNotElevation() {
+        val origin = BlockPos.ZERO
+        for (facing in Direction.Plane.HORIZONTAL) {
+            val cells = BuildingFootprints.cells(Footprint.WALL_9, origin, facing)
+            for (x in -5..5) for (z in -5..5) {
+                val tower = BlockPos(x, 3, z)
+                val overlap = BuildingFootprints.overlaps(
+                    Footprint.WALL_9, origin, facing, Footprint.SQUARE_1, tower, Direction.NORTH,
+                )
+                check(overlap == (tower.below(3) in cells))
+            }
+        }
+    }
+
+    @Test
     fun rotatedDistanceMatchesEnumeratingEveryCell() {
         val core = BlockPos(-8, 72, 4)
         val counts = listOf(49, 81, 25, 9, 1, 9, 99)

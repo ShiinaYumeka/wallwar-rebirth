@@ -21,6 +21,8 @@ import shina.wallwarRebirth.building.BuildingDefinition
 import shina.wallwarRebirth.building.SuperWeaponAim
 import shina.wallwarRebirth.building.BuildingMenus
 import shina.wallwarRebirth.building.Buildings
+import shina.wallwarRebirth.building.CoreReservations
+import shina.wallwarRebirth.match.MatchPersistence
 import shina.wallwarRebirth.building.ModuleSlot
 import shina.wallwarRebirth.building.SiteCoreBlockEntity
 import shina.wallwarRebirth.building.SiteCores
@@ -483,13 +485,19 @@ private class BuildingOffer(
     private val offer: BaseShopItem,
     private val site: SiteCoreBlockEntity,
 ) : ShopItemWithIndex {
+    private val uniqueId = (offer.icon.item as? BuildingCoreItem)?.coreBuildingId()
+        ?.takeIf { Buildings.byId(it)?.teamUnique == true }
+
+    private fun replacement() = uniqueId != null && CoreReservations.pending(site.team, uniqueId)
+
     override fun index(): Int = slot
 
     override fun getDefaultIcon(): ItemStack = shown(null, lockReason(null))
 
     override fun getIcon(gui: ShopGui, viewModel: ShopItemViewModel): ItemStack = shown(gui, lockReason(gui))
 
-    override fun getBaseItem(gui: ShopGui, clickType: ClickType, viewModel: ShopItemViewModel): BaseShopItem = offer
+    override fun getBaseItem(gui: ShopGui, clickType: ClickType, viewModel: ShopItemViewModel): BaseShopItem =
+        if (replacement()) offer.copy(costs = emptyMap()) else offer
 
     override fun isLocked(gui: ShopGui, item: BaseShopItem?): Boolean = !Match.isFighting(gui.player) || lockReason(gui) != null
 
@@ -500,6 +508,24 @@ private class BuildingOffer(
 
     override fun executeBuying(item: BaseShopItem, gui: ShopGui, clickType: ClickType, materialSuffix: Component?) {
         check(lockReason(gui) == null)
+        val id = uniqueId
+        if (id != null) {
+            val player = gui.player
+            check(site.team == player.team?.name)
+            val replacing = replacement()
+            check(item.costs == if (replacing) emptyMap() else offer.costs)
+            val stack = item.icon.copy()
+            CoreReservations.issue(site.team, id, stack) {
+                player.inventory.add(stack)
+                check(stack.isEmpty) { "无法把核心放入背包" }
+                if (!shina.wallwarRebirth.tutorial.TutorialManager.isTutorialTeam(site.team)) {
+                    MatchPersistence.save(player.level().server)
+                }
+            }
+            player.sendSystemMessage(if (replacing) Component.literal("已免费补领，原核心已失效")
+                else ProfessionEffects.boughtMessage(item, materialSuffix))
+            return
+        }
         deliverOffer(gui.player, item, materialSuffix)
         ProfessionEffects.refundIfBastionWall(gui.player, item)
     }
@@ -510,14 +536,16 @@ private class BuildingOffer(
         val team = site.team.ifEmpty { player.team?.name ?: "" }
         val item = offer.icon.item as? BuildingCoreItem ?: return null
         val definition = Buildings.byId(item.coreBuildingId()) ?: return null
+        if (definition.teamUnique) {
+            if (SuperWeapons.placed(world, team, definition.id)) return "本队已有一座${definition.displayName}"
+            if (SuperWeapons.hasUnplacedCore(world, team, definition.id)) return "本队背包或仓库中已有此核心"
+            if (replacement()) return null
+        }
         if (definition.requiresWorkshop && !SiteCores.hasLiveWorkshop(world, team)) {
             return "需要本队已放下且仍存在的晶核工坊"
         }
         if (definition.id == Buildings.BREWING_SHED.id && !SiteCores.hasLiveBuilding(world, team, Buildings.LIBRARY.id)) {
             return "需要本队已放下且仍存在的大图书馆"
-        }
-        if (definition.teamUnique && SuperWeapons.teamOwns(world, team, definition.id)) {
-            return "本队已有一座${definition.displayName}"
         }
         if (definition.id == Buildings.BARRACKS.id) {
             val member = Match.member(player.uuid)
@@ -537,6 +565,11 @@ private class BuildingOffer(
                 .appendLore(Component.literal(reason).withStyle { style ->
                     style.withColor(ChatFormatting.GRAY).withItalic(false)
                 })
+                .build()
+        }
+        if (gui != null && replacement()) {
+            return ItemStackBuilder.of(offer.icon)
+                .appendLore(Component.literal("免费补领，原核心将失效").withStyle(ChatFormatting.YELLOW))
                 .build()
         }
         val built = if (gui == null) {

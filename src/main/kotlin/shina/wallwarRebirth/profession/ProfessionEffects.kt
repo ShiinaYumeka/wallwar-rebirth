@@ -52,15 +52,17 @@ object ProfessionEffects {
         if (!item.icon.`is`(ItemTags.SWORDS) && !item.icon.`is`(ItemTags.SPEARS)) return false
         val stack = item.icon.copy()
         val member = Match.member(player.uuid)
-        if (member != null && Classes.isSwordsman(member.classLocked, member.classId)) {
-            val now = player.level().server.overworld().gameTime
-            if (member.swordPassiveReadyAt <= now) {
-                Classes.applySwordEnchants(player, stack)
-                member.swordPassiveReadyAt = now + MatchRules.SWORDSMAN_PASSIVE_COOLDOWN_TICKS
-                MatchPersistence.save(player.level().server)
-            }
+        val now = player.level().server.overworld().gameTime
+        val enchanted = member?.takeIf {
+            Classes.isSwordsman(it.classLocked, it.classId) && it.swordPassiveReadyAt <= now
         }
-        if (!player.inventory.add(stack)) player.drop(stack, false)
+        if (enchanted != null) Classes.applySwordEnchants(player, stack)
+        player.inventory.add(stack)
+        check(stack.isEmpty) { "无法把商品放入背包" }
+        if (enchanted != null) {
+            enchanted.swordPassiveReadyAt = now + MatchRules.SWORDSMAN_PASSIVE_COOLDOWN_TICKS
+            MatchPersistence.save(player.level().server)
+        }
         return true
     }
 
@@ -166,8 +168,12 @@ object ProfessionEffects {
             knockback?.addOrUpdateTransientModifier(championKnockback)
             return
         }
-        health?.removeModifier(championHealth.id)
-        knockback?.removeModifier(championKnockback.id)
+        clearChampion(player)
+    }
+
+    internal fun clearChampion(player: ServerPlayer) {
+        player.getAttribute(Attributes.MAX_HEALTH)?.removeModifier(championHealth.id)
+        player.getAttribute(Attributes.KNOCKBACK_RESISTANCE)?.removeModifier(championKnockback.id)
         if (player.health > player.maxHealth) player.health = player.maxHealth
     }
 

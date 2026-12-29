@@ -40,8 +40,8 @@ object SiteCores {
     fun find(level: Level, pos: BlockPos): SiteCoreBlockEntity? =
         byLevel[level]?.get(pos)?.takeUnless { it.isRemoved }
 
-    internal fun partOwner(level: Level, pos: BlockPos): SiteCoreBlockEntity? =
-        byLevel[level]?.values?.firstOrNull { !it.isRemoved && pos in it.partPositions }
+    internal fun partOwner(level: Level, pos: BlockPos, except: SiteCoreBlockEntity? = null): SiteCoreBlockEntity? =
+        byLevel[level]?.values?.firstOrNull { it !== except && !it.isRemoved && pos in it.partPositions }
 
     fun ownsBlock(level: Level, pos: BlockPos): Boolean =
         find(level, pos) != null || partOwner(level, pos) != null

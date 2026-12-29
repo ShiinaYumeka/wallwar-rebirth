@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.inventory.MenuType
-import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import shina.wallwarRebirth.contract.Ports
@@ -31,7 +30,7 @@ class BuildingPanelGui(
     private val site: SiteCoreBlockEntity,
     private val definition: BuildingDefinition,
 ) : SimpleGui(
-    if (definition.showsContainer || isProducer(definition)) MenuType.GENERIC_9x6 else MenuType.GENERIC_9x3,
+    if (isProducer(definition)) MenuType.GENERIC_9x6 else MenuType.GENERIC_9x3,
     viewer,
     false,
 ) {
@@ -41,13 +40,7 @@ class BuildingPanelGui(
 
     init {
         title = Component.literal(definition.displayName)
-        val decorated = if (definition.showsContainer) STORAGE_ORIGIN else size
-        for (slot in 0 until decorated) setSlot(slot, blank)
-        if (definition.showsContainer) {
-            for (slot in 0 until site.storage.containerSize) {
-                setSlotRedirect(STORAGE_ORIGIN + slot, Slot(site.storage, slot, 0, 0))
-            }
-        }
+        for (slot in 0 until size) setSlot(slot, blank)
         if (producer) {
             MATERIAL_SLOTS.forEachIndexed { index, slot ->
                 setSlotRedirect(slot, FilterSlot(site.barracksMaterials, index) { BarracksSlots.acceptsMaterial(it, wheat = pillagerTower) })
@@ -383,7 +376,6 @@ class BuildingPanelGui(
         const val INFO_SLOT = 4
         const val DEMOLISH_SLOT = 8
         const val ACTION_SLOT = 22
-        const val STORAGE_ORIGIN = 18
         const val MARCH_SLOT = 53
         const val HOLD_SLOT = 52
         val MATERIAL_SLOTS = intArrayOf(18, 19, 20, 27, 28, 29, 36, 37, 38)

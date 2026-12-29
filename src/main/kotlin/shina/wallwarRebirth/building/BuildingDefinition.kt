@@ -76,7 +76,6 @@ data class BuildingDefinition(
     val icon: Item,
     val summary: String,
     val details: List<LevelNote> = emptyList(),
-    val showsContainer: Boolean = false,
     val footprint: Footprint = Footprint.SQUARE_7,
     val acceptsModules: Boolean = false,
     val acceptsDiffusion: Boolean = false,

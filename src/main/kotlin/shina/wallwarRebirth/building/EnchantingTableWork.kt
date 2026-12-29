@@ -59,6 +59,7 @@ object EnchantingTableWork {
         }
         val rankUp = targetLevel > site.buildingLevel
         val layoutRank = maxOf(site.buildingLevel, targetLevel)
+        if (BuildingStyles.replacementRejection(level, site, Buildings.ENCHANTING_TABLE, layoutRank) != null) return false
         val shelfPos = BuildingStyles.enchantingBookshelfPos(level, site.blockPos, layoutRank, site.facingDirection(), slotIndex)
             ?: return false
         if (!BuildingStyles.canPlaceBookshelf(level, site, shelfPos, replacingOwnParts = rankUp)) return false

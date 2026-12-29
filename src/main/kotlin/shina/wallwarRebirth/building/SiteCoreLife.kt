@@ -63,6 +63,7 @@ internal fun SiteCoreBlockEntity.descend(level: ServerLevel, definition: Buildin
     val supports = supportCells(level)
     if (supports.isEmpty() || supports.any { level.isOutsideBuildHeight(it) }) return false
     if (!unsupported(level, definition, supports) || !pathClear(level)) return false
+    if (BuildingStyles.replacementRejection(level, this, definition, buildingLevel, to) != null) return false
     for (pos in supports) {
         if (!level.getBlockState(pos).`is`(BlockTags.PLANKS)) continue
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
@@ -161,6 +162,7 @@ internal fun SiteCoreBlockEntity.absorb(from: SiteCoreBlockEntity) {
     defenseFormationUntil = from.defenseFormationUntil
     marching = from.marching
     holding = from.holding
+    towerId = from.towerId
     holdEpoch = from.holdEpoch
     holdAnchor = from.holdAnchor?.immutable()
     eggReleaseAge = from.eggReleaseAge

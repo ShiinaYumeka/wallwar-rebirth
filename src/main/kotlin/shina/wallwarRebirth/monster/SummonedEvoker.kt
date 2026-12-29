@@ -46,7 +46,7 @@ class SummonedEvoker(type: EntityType<out SummonedEvoker>, level: Level) :
         super.registerGoals()
         targetSelector.removeAllGoals { true }
         goalSelector.removeAllGoals { goal ->
-            goal is AvoidEntityGoal<*> || goal is EvokerSummonSpellGoal || goal.javaClass.simpleName == "EvokerAttackSpellGoal"
+            goal is AvoidEntityGoal<*> || goal is EvokerSummonSpellGoal || goal is EvokerAttackSpellGoal
         }
         val speed = MatchRules.EVOKER_RETREAT_SPEED
         goalSelector.addGoal(2, AvoidEntityGoal(this, Player::class.java, 8f, speed, speed))
@@ -163,7 +163,7 @@ class SummonedEvoker(type: EntityType<out SummonedEvoker>, level: Level) :
         val ox = (random.nextDouble() * 2.0 - 1.0) * 1.5
         val oz = (random.nextDouble() * 2.0 - 1.0) * 1.5
         summoned.snapTo(x + ox, y + 1.0, z + oz, yRot, xRot)
-        summoned.inheritFrom(this, mind.homePos() ?: blockPosition())
+        summoned.inheritFrom(this, mind.homeSite(level)?.blockPos)
         summoned.setLimitedLife(20 * (30 + random.nextInt(90)))
         if (level.addFreshEntity(summoned) && !summoned.isRemoved) {
             nextVexSummonAt = now + MatchRules.EVOKER_VEX_COOLDOWN_TICKS

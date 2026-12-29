@@ -1,5 +1,6 @@
 package shina.wallwarRebirth.match
 import shina.wallwarRebirth.profession.Classes
+import shina.wallwarRebirth.profession.ProfessionEffects
 import shina.wallwarRebirth.profession.CommandPosts
 import shina.wallwarRebirth.profession.SkillInventory
 
@@ -35,9 +36,6 @@ object MatchRoster {
                 member.respawnAt = 0
                 changed = true
                 continue
-            }
-            if (member.respawnAt > current.tickCount + MatchRules.RESPAWN_TICKS) {
-                member.respawnAt = current.tickCount + MatchRules.RESPAWN_TICKS
             }
             val left = member.respawnAt - current.tickCount
             if (left > 0) {
@@ -75,14 +73,15 @@ object MatchRoster {
     internal fun applyBodyReset(player: ServerPlayer, member: Match.Member): Boolean {
         if (!member.pendingReset) return false
         member.pendingReset = false
-        resetVitals(player)
         clearBelongings(player)
+        resetVitals(player)
         SkillInventory.strip(player)
         MatchMenu.give(player)
         return true
     }
 
     internal fun clearBelongings(player: ServerPlayer) {
+        ProfessionEffects.clearChampion(player)
         BoundItems.forget(player)
         player.inventory.clearContent()
         player.containerMenu.carried = ItemStack.EMPTY
@@ -205,6 +204,7 @@ object MatchRoster {
         val overworld = current.overworld()
         val spawn = overworld.respawnData.pos()
         if (!teleport(player, overworld, spawn.x + 0.5, spawn.y.toDouble(), spawn.z + 0.5, player.yRot)) return false
+        ProfessionEffects.clearChampion(player)
         player.setGameMode(GameType.ADVENTURE)
         val abilities = player.abilities
         abilities.mayfly = false

@@ -434,6 +434,7 @@ object TutorialMap {
         level.setBlock(origin, ModSites.CORE.defaultBlockState(), Block.UPDATE_ALL)
         val site = level.getBlockEntity(origin) as? SiteCoreBlockEntity ?: return null
         site.buildingId = definition.id
+        if (definition.id == Buildings.PILLAGER.id) site.towerId = java.util.UUID.randomUUID()
         site.buildingLevel = rank
         site.health = definition.maxHealth(rank)
         site.team = team

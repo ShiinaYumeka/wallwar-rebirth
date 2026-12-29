@@ -1,6 +1,9 @@
 package shina.wallwarRebirth.monster
 
 import eu.pb4.polymer.core.api.entity.PolymerEntity
+import net.minecraft.world.entity.ai.goal.BreakDoorGoal
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Entity
@@ -30,8 +33,7 @@ class SummonedVindicator(type: EntityType<out SummonedVindicator>, level: Level)
         super.registerGoals()
         targetSelector.removeAllGoals { true }
         goalSelector.removeAllGoals { goal ->
-            val name = goal.javaClass.simpleName
-            name.contains("Stroll") || name.contains("BreakDoor") || name.contains("OpenDoor")
+            goal is RandomStrollGoal || goal is BreakDoorGoal || goal is OpenDoorGoal
         }
     }
 
